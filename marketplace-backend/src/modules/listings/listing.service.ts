@@ -1,0 +1,650 @@
+import {
+  ListingCondition,
+  ListingStatus,
+  Prisma,
+  PrismaClient,
+  RoleName,
+} from '@prisma/client';
+import { AppError } from '../../middleware/error_handler';
+import {
+  CreateListingInput,
+  MyListingsQuery,
+  SearchListingsQuery,
+  UpdateListingInput,
+} from './listing.validation';
+
+const uuidRegex =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const listingInclude = {
+  seller: {
+    select: {
+      id: true,
+      name: true,
+      avatarUrl: true,
+      isVerified: true,
+      createdAt: true,
+    },
+  },
+  category: {
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+    },
+  },
+  subcategory: {
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+    },
+  },
+  images: {
+    orderBy: { sortOrder: 'asc' as const },
+    select: {
+      id: true,
+      url: true,
+      publicId: true,
+      sortOrder: true,
+      isMain: true,
+    },
+  },
+  attributes: {
+    select: {
+      attributeKey: true,
+      attributeValue: true,
+    },
+  },
+} as const;
+
+type ListingWithRelations = Prisma.ListingGetPayload<{
+  include: typeof listingInclude;
+}>;
+
+export interface ListingDto {
+  id: string;
+  sellerId: string;
+  categoryId: string;
+  subcategoryId: string | null;
+  locationId: string | null;
+  title: string;
+  description: string;
+  price: number;
+  condition: ListingCondition;
+  status: ListingStatus;
+  isFeatured: boolean;
+  isNegotiable: boolean;
+  province: string;
+  district: string;
+  area: string;
+  contactPhone: string | null;
+  viewsCount: number;
+  expiresAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  seller: {
+    id: string;
+    name: string;
+    avatarUrl: string | null;
+    isVerified: boolean;
+    memberSince: string;
+  };
+  category: { id: string; name: string; slug: string };
+  subcategory: { id: string; name: string; slug: string } | null;
+  images: Array<{
+    id: string;
+    url: string;
+    publicId: string;
+    sortOrder: number;
+    isMain: boolean;
+  }>;
+  attributes: Array<{ key: string; value: string }>;
+  isFavorited: boolean;
+}
+
+function toListingDto(
+  listing: ListingWithRelations,
+  favoritedIds?: Set<string>,
+): ListingDto {
+  return {
+    id: listing.id,
+    sellerId: listing.sellerId,
+    categoryId: listing.categoryId,
+    subcategoryId: listing.subcategoryId,
+    locationId: listing.locationId,
+    title: listing.title,
+    description: listing.description,
+    price: Number(listing.price),
+    condition: listing.condition,
+    status: listing.status,
+    isFeatured: listing.isFeatured,
+    isNegotiable: listing.isNegotiable,
+    province: listing.province,
+    district: listing.district,
+    area: listing.area,
+    contactPhone: listing.contactPhone,
+    viewsCount: listing.viewsCount,
+    expiresAt: listing.expiresAt ? listing.expiresAt.toISOString() : null,
+    createdAt: listing.createdAt.toISOString(),
+    updatedAt: listing.updatedAt.toISOString(),
+    seller: {
+      id: listing.seller.id,
+      name: listing.seller.name,
+      avatarUrl: listing.seller.avatarUrl,
+      isVerified: listing.seller.isVerified,
+      memberSince: listing.seller.createdAt.toISOString(),
+    },
+    category: listing.category,
+    subcategory: listing.subcategory,
+    images: listing.images,
+    attributes: listing.attributes.map((attr) => ({
+      key: attr.attributeKey,
+      value: attr.attributeValue,
+    })),
+    isFavorited: favoritedIds ? favoritedIds.has(listing.id) : false,
+  };
+}
+
+function isWildcardFilter(value: string | undefined, wildcards: string[]): boolean {
+  if (!value) return true;
+  return wildcards.includes(value.trim().toLowerCase());
+}
+
+export class ListingService {
+  constructor(private readonly prisma: PrismaClient) {}
+
+  private async getModerationConfig(): Promise<{
+    autoApprove: boolean;
+    defaultExpiryDays: number;
+  }> {
+    const setting = await this.prisma.appSetting.findUnique({
+      where: { key: 'listing_moderation' },
+      select: { value: true },
+    });
+
+    const raw =
+      setting && typeof setting.value === 'object' && setting.value !== null
+        ? (setting.value as Record<string, unknown>)
+        : {};
+
+    return {
+      autoApprove: raw.autoApprove === true,
+      defaultExpiryDays:
+        typeof raw.defaultExpiryDays === 'number' && raw.defaultExpiryDays > 0
+          ? raw.defaultExpiryDays
+          : 30,
+    };
+  }
+
+  private async validateCategoryRefs(
+    categoryId: string,
+    subcategoryId: string | null | undefined,
+  ): Promise<void> {
+    const category = await this.prisma.category.findFirst({
+      where: { id: categoryId, isActive: true },
+      select: { id: true },
+    });
+    if (!category) {
+      throw new AppError(404, 'Selected category does not exist or is inactive');
+    }
+
+    if (subcategoryId) {
+      const sub = await this.prisma.category.findFirst({
+        where: { id: subcategoryId, isActive: true },
+        select: { id: true, parentId: true },
+      });
+      if (!sub) {
+        throw new AppError(
+          404,
+          'Selected subcategory does not exist or is inactive',
+        );
+      }
+      if (sub.parentId !== categoryId) {
+        throw new AppError(
+          400,
+          'Subcategory does not belong to the selected category',
+        );
+      }
+    }
+  }
+
+  async createListing(sellerId: string, input: CreateListingInput) {
+    await this.validateCategoryRefs(input.categoryId, input.subcategoryId);
+
+    if (input.locationId) {
+      const location = await this.prisma.location.findFirst({
+        where: { id: input.locationId, isActive: true },
+        select: { id: true },
+      });
+      if (!location) {
+        throw new AppError(404, 'Selected location not found');
+      }
+    }
+
+    const moderation = await this.getModerationConfig();
+    const expiresAt = new Date(
+      Date.now() + moderation.defaultExpiryDays * 24 * 60 * 60 * 1000,
+    );
+
+    const created = await this.prisma.listing.create({
+      data: {
+        sellerId,
+        categoryId: input.categoryId,
+        subcategoryId: input.subcategoryId ?? null,
+        locationId: input.locationId ?? null,
+        title: input.title,
+        description: input.description,
+        price: new Prisma.Decimal(input.price),
+        condition: input.condition,
+        status: moderation.autoApprove
+          ? ListingStatus.APPROVED
+          : ListingStatus.PENDING,
+        isNegotiable: input.isNegotiable,
+        province: input.province,
+        district: input.district,
+        area: input.area,
+        contactPhone: input.contactPhone ?? null,
+        expiresAt,
+        ...(input.attributes && input.attributes.length > 0
+          ? {
+              attributes: {
+                create: input.attributes.map((attr) => ({
+                  attributeKey: attr.key,
+                  attributeValue: attr.value,
+                })),
+              },
+            }
+          : {}),
+      },
+      include: listingInclude,
+    });
+
+    return toListingDto(created);
+  }
+
+  async searchPublicListings(
+    query: SearchListingsQuery,
+    viewerUserId?: string,
+  ) {
+    if (
+      query.minPrice !== undefined &&
+      query.maxPrice !== undefined &&
+      query.minPrice > query.maxPrice
+    ) {
+      throw new AppError(400, 'minPrice cannot be greater than maxPrice');
+    }
+
+    let blockedSellerIds: string[] = [];
+    let favoritedIds: Set<string> | undefined;
+
+    if (viewerUserId) {
+      const [blocks, favs] = await Promise.all([
+        this.prisma.userBlock.findMany({
+          where: { blockerId: viewerUserId },
+          select: { blockedId: true },
+        }),
+        this.prisma.favorite.findMany({
+          where: { userId: viewerUserId },
+          select: { listingId: true },
+        }),
+      ]);
+      blockedSellerIds = blocks.map((b) => b.blockedId);
+      favoritedIds = new Set(favs.map((f) => f.listingId));
+    }
+
+    const terms = query.q
+      ? query.q
+          .trim()
+          .split(/\s+/)
+          .filter((t) => t.length > 0)
+      : [];
+
+    const where: Prisma.ListingWhereInput = {
+      deletedAt: null,
+      status: query.showSold ? ListingStatus.SOLD : ListingStatus.APPROVED,
+      ...(blockedSellerIds.length > 0
+        ? { sellerId: { notIn: blockedSellerIds } }
+        : {}),
+      ...(query.categoryId ? { categoryId: query.categoryId } : {}),
+      ...(query.categorySlug
+        ? { category: { slug: query.categorySlug } }
+        : {}),
+      ...(query.subcategoryId ? { subcategoryId: query.subcategoryId } : {}),
+      ...(!isWildcardFilter(query.province, ['all', 'all pakistan'])
+        ? { province: { equals: query.province, mode: 'insensitive' } }
+        : {}),
+      ...(!isWildcardFilter(query.district, ['all', 'all districts'])
+        ? { district: { equals: query.district, mode: 'insensitive' } }
+        : {}),
+      ...(!isWildcardFilter(query.area, ['all', 'all areas'])
+        ? { area: { equals: query.area, mode: 'insensitive' } }
+        : {}),
+      ...(query.condition ? { condition: query.condition } : {}),
+      ...(query.featured !== undefined ? { isFeatured: query.featured } : {}),
+      ...(query.minPrice !== undefined || query.maxPrice !== undefined
+        ? {
+            price: {
+              ...(query.minPrice !== undefined
+                ? { gte: new Prisma.Decimal(query.minPrice) }
+                : {}),
+              ...(query.maxPrice !== undefined
+                ? { lte: new Prisma.Decimal(query.maxPrice) }
+                : {}),
+            },
+          }
+        : {}),
+      ...(terms.length > 0
+        ? {
+            AND: terms.map((term) => ({
+              OR: [
+                { title: { contains: term, mode: 'insensitive' } },
+                { description: { contains: term, mode: 'insensitive' } },
+                { province: { contains: term, mode: 'insensitive' } },
+                { district: { contains: term, mode: 'insensitive' } },
+                { area: { contains: term, mode: 'insensitive' } },
+              ],
+            })),
+          }
+        : {}),
+    };
+
+    const orderBy: Prisma.ListingOrderByWithRelationInput[] =
+      query.sort === 'price_asc'
+        ? [{ price: 'asc' }, { createdAt: 'desc' }]
+        : query.sort === 'price_desc'
+          ? [{ price: 'desc' }, { createdAt: 'desc' }]
+          : query.sort === 'featured'
+            ? [{ isFeatured: 'desc' }, { createdAt: 'desc' }]
+            : [{ createdAt: 'desc' }];
+
+    const skip = (query.page - 1) * query.limit;
+
+    const [items, total] = await Promise.all([
+      this.prisma.listing.findMany({
+        where,
+        orderBy,
+        skip,
+        take: query.limit,
+        include: listingInclude,
+      }),
+      this.prisma.listing.count({ where }),
+    ]);
+
+    return {
+      items: items.map((item) => toListingDto(item, favoritedIds)),
+      pagination: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / query.limit)),
+      },
+    };
+  }
+
+  async getMyListings(sellerId: string, query: MyListingsQuery) {
+    const where: Prisma.ListingWhereInput = {
+      sellerId,
+      deletedAt: null,
+      ...(query.status ? { status: query.status } : {}),
+    };
+
+    const skip = (query.page - 1) * query.limit;
+    const [items, total] = await Promise.all([
+      this.prisma.listing.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: query.limit,
+        include: listingInclude,
+      }),
+      this.prisma.listing.count({ where }),
+    ]);
+
+    return {
+      items: items.map((item) => toListingDto(item)),
+      pagination: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / query.limit)),
+      },
+    };
+  }
+
+  async getListingById(
+    listingId: string,
+    viewerUserId?: string,
+    viewerRoles: RoleName[] = [],
+  ) {
+    if (!uuidRegex.test(listingId)) {
+      throw new AppError(400, 'Invalid listing ID');
+    }
+
+    const listing = await this.prisma.listing.findUnique({
+      where: { id: listingId },
+      include: listingInclude,
+    });
+
+    if (!listing || listing.deletedAt !== null) {
+      throw new AppError(404, 'Listing not found');
+    }
+
+    const isOwner = viewerUserId === listing.sellerId;
+    const isStaff = viewerRoles.some((r) =>
+      ([RoleName.ADMIN, RoleName.SUPER_ADMIN, RoleName.MODERATOR] as RoleName[]).includes(
+        r,
+      ),
+    );
+    const isPubliclyVisible =
+      listing.status === ListingStatus.APPROVED ||
+      listing.status === ListingStatus.SOLD;
+
+    if (!isPubliclyVisible && !isOwner && !isStaff) {
+      throw new AppError(404, 'Listing not found');
+    }
+
+    let isFavorited = false;
+    if (viewerUserId) {
+      const fav = await this.prisma.favorite.findUnique({
+        where: {
+          userId_listingId: {
+            userId: viewerUserId,
+            listingId: listing.id,
+          },
+        },
+        select: { id: true },
+      });
+      isFavorited = Boolean(fav);
+    }
+
+    if (!isOwner && isPubliclyVisible) {
+      await this.prisma.listing.update({
+        where: { id: listing.id },
+        data: { viewsCount: { increment: 1 } },
+      });
+      listing.viewsCount += 1;
+    }
+
+    return toListingDto(
+      listing,
+      isFavorited ? new Set([listing.id]) : undefined,
+    );
+  }
+
+  private async getOwnedListingOrThrow(listingId: string, actorUserId: string) {
+    if (!uuidRegex.test(listingId)) {
+      throw new AppError(400, 'Invalid listing ID');
+    }
+
+    const existing = await this.prisma.listing.findUnique({
+      where: { id: listingId },
+      include: listingInclude,
+    });
+
+    if (!existing || existing.deletedAt !== null) {
+      throw new AppError(404, 'Listing not found');
+    }
+
+    if (existing.sellerId !== actorUserId) {
+      throw new AppError(403, 'Forbidden: you do not own this listing');
+    }
+
+    return existing;
+  }
+
+  async updateListing(
+    listingId: string,
+    actorUserId: string,
+    input: UpdateListingInput,
+  ) {
+    const existing = await this.getOwnedListingOrThrow(listingId, actorUserId);
+
+    const nextCategoryId = input.categoryId ?? existing.categoryId;
+    const nextSubcategoryId =
+      input.subcategoryId !== undefined
+        ? input.subcategoryId
+        : existing.subcategoryId;
+
+    if (input.categoryId !== undefined || input.subcategoryId !== undefined) {
+      await this.validateCategoryRefs(nextCategoryId, nextSubcategoryId);
+    }
+
+    if (input.locationId) {
+      const location = await this.prisma.location.findFirst({
+        where: { id: input.locationId, isActive: true },
+        select: { id: true },
+      });
+      if (!location) {
+        throw new AppError(404, 'Selected location not found');
+      }
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (input.attributes !== undefined) {
+        await tx.listingAttribute.deleteMany({
+          where: { listingId },
+        });
+        if (input.attributes.length > 0) {
+          await tx.listingAttribute.createMany({
+            data: input.attributes.map((attr) => ({
+              listingId,
+              attributeKey: attr.key,
+              attributeValue: attr.value,
+            })),
+          });
+        }
+      }
+
+      return tx.listing.update({
+        where: { id: listingId },
+        data: {
+          ...(input.categoryId !== undefined
+            ? { categoryId: input.categoryId }
+            : {}),
+          ...(input.subcategoryId !== undefined
+            ? { subcategoryId: input.subcategoryId }
+            : {}),
+          ...(input.locationId !== undefined
+            ? { locationId: input.locationId }
+            : {}),
+          ...(input.title !== undefined ? { title: input.title } : {}),
+          ...(input.description !== undefined
+            ? { description: input.description }
+            : {}),
+          ...(input.price !== undefined
+            ? { price: new Prisma.Decimal(input.price) }
+            : {}),
+          ...(input.condition !== undefined
+            ? { condition: input.condition }
+            : {}),
+          ...(input.isNegotiable !== undefined
+            ? { isNegotiable: input.isNegotiable }
+            : {}),
+          ...(input.province !== undefined ? { province: input.province } : {}),
+          ...(input.district !== undefined ? { district: input.district } : {}),
+          ...(input.area !== undefined ? { area: input.area } : {}),
+          ...(input.contactPhone !== undefined
+            ? { contactPhone: input.contactPhone }
+            : {}),
+        },
+        include: listingInclude,
+      });
+    });
+
+    return toListingDto(updated);
+  }
+
+  async pauseListing(listingId: string, actorUserId: string) {
+    const existing = await this.getOwnedListingOrThrow(listingId, actorUserId);
+    if (
+      existing.status !== ListingStatus.APPROVED &&
+      existing.status !== ListingStatus.PENDING
+    ) {
+      throw new AppError(
+        400,
+        `Cannot pause a listing with status ${existing.status}`,
+      );
+    }
+
+    const updated = await this.prisma.listing.update({
+      where: { id: listingId },
+      data: { status: ListingStatus.PAUSED },
+      include: listingInclude,
+    });
+    return toListingDto(updated);
+  }
+
+  async resumeListing(listingId: string, actorUserId: string) {
+    const existing = await this.getOwnedListingOrThrow(listingId, actorUserId);
+    if (existing.status !== ListingStatus.PAUSED) {
+      throw new AppError(
+        400,
+        `Only PAUSED listings can be resumed (current: ${existing.status})`,
+      );
+    }
+
+    const moderation = await this.getModerationConfig();
+    const updated = await this.prisma.listing.update({
+      where: { id: listingId },
+      data: {
+        status: moderation.autoApprove
+          ? ListingStatus.APPROVED
+          : ListingStatus.PENDING,
+      },
+      include: listingInclude,
+    });
+    return toListingDto(updated);
+  }
+
+  async markAsSold(listingId: string, actorUserId: string) {
+    const existing = await this.getOwnedListingOrThrow(listingId, actorUserId);
+    if (
+      existing.status !== ListingStatus.APPROVED &&
+      existing.status !== ListingStatus.PAUSED
+    ) {
+      throw new AppError(
+        400,
+        `Cannot mark listing with status ${existing.status} as SOLD`,
+      );
+    }
+
+    const updated = await this.prisma.listing.update({
+      where: { id: listingId },
+      data: { status: ListingStatus.SOLD },
+      include: listingInclude,
+    });
+    return toListingDto(updated);
+  }
+
+  async deleteListing(listingId: string, actorUserId: string) {
+    await this.getOwnedListingOrThrow(listingId, actorUserId);
+    await this.prisma.listing.update({
+      where: { id: listingId },
+      data: {
+        deletedAt: new Date(),
+        status: ListingStatus.PAUSED,
+      },
+    });
+  }
+}

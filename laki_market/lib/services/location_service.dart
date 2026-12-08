@@ -1,0 +1,125 @@
+import 'dart:async';
+
+import 'package:geolocator/geolocator.dart';
+
+import '../data/pakistan_locations.dart';
+
+enum LocationFetchStatus {
+  success,
+  gpsDisabled,
+  permissionDenied,
+  permissionDeniedForever,
+  unavailable,
+}
+
+class LocationFetchResult {
+  const LocationFetchResult({
+    required this.status,
+    this.area,
+    this.errorMessage,
+  });
+
+  final LocationFetchStatus status;
+  final PakistanArea? area;
+  final String? errorMessage;
+
+  bool get isSuccess => status == LocationFetchStatus.success && area != null;
+}
+
+/// Abstract gateway so GPS can be tested cleanly without platform channels.
+abstract class LocationPlatformAdapter {
+  Future<bool> isLocationServiceEnabled();
+  Future<LocationPermission> checkPermission();
+  Future<LocationPermission> requestPermission();
+  Future<Position> getCurrentPosition();
+  Future<bool> openLocationSettings();
+  Future<bool> openAppSettings();
+}
+
+class GeolocatorPlatformAdapter implements LocationPlatformAdapter {
+  @override
+  Future<bool> isLocationServiceEnabled() =>
+      Geolocator.isLocationServiceEnabled();
+
+  @override
+  Future<LocationPermission> checkPermission() => Geolocator.checkPermission();
+
+  @override
+  Future<LocationPermission> requestPermission() =>
+      Geolocator.requestPermission();
+
+  @override
+  Future<Position> getCurrentPosition() => Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+          timeLimit: Duration(seconds: 10),
+        ),
+      );
+
+  @override
+  Future<bool> openLocationSettings() => Geolocator.openLocationSettings();
+
+  @override
+  Future<bool> openAppSettings() => Geolocator.openAppSettings();
+}
+
+/// Handles GPS permission requests, error handling, and offline Pakistan area matching.
+class LocationService {
+  LocationService({LocationPlatformAdapter? adapter})
+      : _adapter = adapter ?? GeolocatorPlatformAdapter();
+
+  final LocationPlatformAdapter _adapter;
+
+  Future<bool> openLocationSettings() => _adapter.openLocationSettings();
+
+  Future<bool> openAppSettings() => _adapter.openAppSettings();
+
+  Future<LocationFetchResult> detectCurrentPakistanArea() async {
+    try {
+      final serviceEnabled = await _adapter.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        return const LocationFetchResult(
+          status: LocationFetchStatus.gpsDisabled,
+          errorMessage: 'GPS is disabled. Please enable location services.',
+        );
+      }
+
+      var permission = await _adapter.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await _adapter.requestPermission();
+      }
+
+      if (permission == LocationPermission.denied) {
+        return const LocationFetchResult(
+          status: LocationFetchStatus.permissionDenied,
+          errorMessage: 'Location permission denied. Select manually.',
+        );
+      }
+
+      if (permission == LocationPermission.deniedForever) {
+        return const LocationFetchResult(
+          status: LocationFetchStatus.permissionDeniedForever,
+          errorMessage:
+              'Location permission permanently denied. Enable in app settings or select manually.',
+        );
+      }
+
+      final pos = await _adapter.getCurrentPosition();
+      final nearest = PakistanLocations.nearestArea(pos.latitude, pos.longitude);
+      return LocationFetchResult(
+        status: LocationFetchStatus.success,
+        area: nearest,
+      );
+    } on TimeoutException {
+      return const LocationFetchResult(
+        status: LocationFetchStatus.unavailable,
+        errorMessage: 'Location request timed out. Please select manually.',
+      );
+    } catch (e) {
+      return LocationFetchResult(
+        status: LocationFetchStatus.unavailable,
+        errorMessage: 'Location unavailable: $e',
+      );
+    }
+  }
+}

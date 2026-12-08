@@ -1,0 +1,44 @@
+# Secrets & Environment Files
+.env
+.env.*
+*.env
+*.example
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+android/key.properties
+**/key.properties
+**/google-services.json
+**/GoogleService-Info.plist
+*firebase-adminsdk*.json
+*service-account*.json
+*serviceAccount*.json
+*api_key*
+*apikey*
+*.secret
+*secret*
+secrets.*
+
+# Node.js (marketplace-backend)
+marketplace-backend/node_modules/
+marketplace-backend/dist/
+marketplace-backend/coverage/
+npm-debug.log*
+
+# Flutter / Dart (laki_market)
+laki_market/.dart_tool/
+laki_market/.flutter-plugins
+laki_market/.flutter-plugins-dependencies
+laki_market/build/
+laki_market/.packages
+laki_market/ios/Flutter/ephemeral/
+laki_market/macos/Flutter/ephemeral/
+laki_market/windows/flutter/ephemeral/
+laki_market/linux/flutter/ephemeral/
+*.iml
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

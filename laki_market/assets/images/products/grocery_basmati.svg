@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260">
+  <rect width="400" height="260" fill="#F8F4EA"/>
+  <rect x="75" y="196" width="250" height="18" rx="6" fill="#D5C7B2"/>
+  <rect x="98" y="88" width="88" height="110" rx="14" fill="#FFFFFF" stroke="#13771D" stroke-width="4"/>
+  <rect x="114" y="114" width="56" height="44" rx="8" fill="#13771D" opacity="0.18"/>
+  <text x="142" y="142" text-anchor="middle" font-size="16" font-weight="bold" fill="#13771D">RICE</text>
+  <rect x="218" y="72" width="64" height="126" rx="14" fill="#F2B705"/>
+  <rect x="236" y="54" width="28" height="20" rx="4" fill="#AD0101"/>
+  <rect x="230" y="112" width="40" height="36" rx="6" fill="#FFFFFF" opacity="0.88"/>
+</svg>

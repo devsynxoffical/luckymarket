@@ -1,0 +1,102 @@
+import { PrismaClient } from '@prisma/client';
+import { NextFunction, Response, Router } from 'express';
+import { FirebaseAuthProvider } from '../../config/firebase';
+import {
+  AuthenticatedRequest,
+  createAuthMiddleware,
+} from '../../middleware/auth.middleware';
+import { AppError } from '../../middleware/error_handler';
+import { sendSuccess } from '../../utils/api_response';
+import { ReportAndBlockService } from './report.service';
+import {
+  blockUserSchema,
+  reportListingSchema,
+  reportUserSchema,
+} from './report.validation';
+
+export function createReportRouter(
+  prisma: PrismaClient,
+  firebaseAuth: FirebaseAuthProvider,
+): Router {
+  const router = Router();
+  const { requireAuth } = createAuthMiddleware({ prisma, firebaseAuth });
+  const service = new ReportAndBlockService(prisma);
+
+  router.get(
+    '/blocks',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        if (!req.authUser) throw new AppError(401, 'Authentication required');
+        const items = await service.listBlockedUsers(req.authUser.id);
+        return sendSuccess(res, items, 'Blocked users fetched');
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/blocks',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        if (!req.authUser) throw new AppError(401, 'Authentication required');
+        const payload = blockUserSchema.parse(req.body ?? {});
+        const block = await service.blockUser(req.authUser.id, payload.userId);
+        return sendSuccess(res, block, 'User blocked', 201);
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.delete(
+    '/blocks/:userId',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        if (!req.authUser) throw new AppError(401, 'Authentication required');
+        const result = await service.unblockUser(
+          req.authUser.id,
+          String(req.params.userId),
+        );
+        return sendSuccess(res, result, 'User unblocked');
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/users',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        if (!req.authUser) throw new AppError(401, 'Authentication required');
+        const payload = reportUserSchema.parse(req.body ?? {});
+        const report = await service.reportUser(req.authUser.id, payload);
+        return sendSuccess(res, report, 'User report submitted', 201);
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/listings',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        if (!req.authUser) throw new AppError(401, 'Authentication required');
+        const payload = reportListingSchema.parse(req.body ?? {});
+        const report = await service.reportListing(req.authUser.id, payload);
+        return sendSuccess(res, report, 'Listing report submitted', 201);
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  return router;
+}
