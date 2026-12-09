@@ -693,6 +693,41 @@ void main() {
       // Let 2-second timer expire cleanly so no pending timers remain
       await tester.pump(const Duration(seconds: 3));
     });
+
+    testWidgets(
+        'CreatePostScreen hides 5 free posts banner and Use Current Location checkbox fills location',
+        (tester) async {
+      final state = AppState(
+        locationService: LocationService(
+          adapter: _FakeLocationAdapter(
+            lat: 31.4697,
+            lon: 74.2728, // Lahore Johar Town
+          ),
+        ),
+      );
+      await state.signIn(name: 'Tariq Mahmood');
+
+      await tester.pumpWidget(
+        wrap(state, const Scaffold(body: CreatePostScreen())),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('free posts remaining'), findsNothing);
+
+      final checkboxFinder = find.text('Use my current location');
+      await tester.scrollUntilVisible(
+        checkboxFinder,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(checkboxFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(checkboxFinder);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Punjab'), findsWidgets);
+      expect(find.text('Lahore'), findsWidgets);
+    });
   });
 }
 

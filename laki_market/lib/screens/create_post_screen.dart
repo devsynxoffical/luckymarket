@@ -7,6 +7,7 @@ import '../data/pakistan_locations.dart';
 import '../l10n/app_localizations.dart';
 import '../models/marketplace_models.dart';
 import '../services/backend_service.dart';
+import '../services/location_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../widgets/auth_widgets.dart';
@@ -54,6 +55,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   String _district = 'Lakki Marwat';
   bool _negotiable = true;
   bool _sameWhatsApp = true;
+  bool _useCurrentLocation = false;
+  bool _detectingLocation = false;
   final List<String> _photos = [];
   String? _videoPath;
 
@@ -117,6 +120,72 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message), backgroundColor: AppColors.accentRed),
+    );
+  }
+
+  Future<void> _toggleUseCurrentLocation(bool? checked) async {
+    final enabled = checked ?? false;
+    if (!enabled) {
+      setState(() => _useCurrentLocation = false);
+      return;
+    }
+
+    setState(() {
+      _useCurrentLocation = true;
+      _detectingLocation = true;
+    });
+
+    final state = AppScope.of(context);
+    final result = await state.detectLocationViaGps();
+    if (!mounted) return;
+    setState(() => _detectingLocation = false);
+
+    if (result.isSuccess && result.area != null) {
+      final area = result.area!;
+      final provinces = PakistanLocations.selectableProvinces;
+      final nextProvince =
+          provinces.contains(area.province) ? area.province : _province;
+      final districts = PakistanLocations.districtsFor(nextProvince);
+      final nextDistrict = districts.contains(area.district)
+          ? area.district
+          : (districts.isNotEmpty ? districts.first : area.district);
+      setState(() {
+        _province = nextProvince;
+        _district = nextDistrict;
+        _areaController.text = area.name;
+      });
+      return;
+    }
+
+    setState(() => _useCurrentLocation = false);
+    if (result.status == LocationFetchStatus.gpsDisabled) {
+      final shouldOpen = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog.adaptive(
+          title: const Text('Enable Location'),
+          content: const Text('Turn on location to detect your current area.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Enable'),
+            ),
+          ],
+        ),
+      );
+      if (shouldOpen == true && mounted) {
+        await state.openLocationSettings();
+      }
+      return;
+    }
+
+    _showError(
+      result.status == LocationFetchStatus.permissionDeniedForever
+          ? 'Location permission denied. Please enable it in Settings.'
+          : 'Unable to detect current location.',
     );
   }
 
@@ -492,8 +561,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-
     final content = SafeArea(
       child: Column(
         children: [
@@ -529,55 +596,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                   const SizedBox(height: 12),
                 ],
                 if (!_isAnnouncement) ...[
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppColors.charcoal.withValues(alpha: 0.05),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: AppColors.charcoal.withValues(alpha: 0.12),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.check_circle_outline,
-                          color: AppColors.primaryGreen,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: RichText(
-                            text: TextSpan(
-                              style: TextStyle(
-                                fontSize: 12,
-                                height: 1.35,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                              ),
-                              children: [
-                                TextSpan(
-                                  text:
-                                      '${state.freePostsRemaining} of 5 free posts remaining. ',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    color:
-                                        Theme.of(context).colorScheme.onSurface,
-                                  ),
-                                ),
-                                const TextSpan(
-                                  text:
-                                      'After 5 free posts, each post is Rs. 50 via manual WhatsApp verification.',
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
                   LakkiFormCard(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -920,7 +938,34 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  CheckboxListTile(
+                    value: _useCurrentLocation,
+                    onChanged:
+                        _detectingLocation ? null : _toggleUseCurrentLocation,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    activeColor: AppColors.primaryGreen,
+                    title: Row(
+                      children: [
+                        Text(
+                          'Use my current location',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: Theme.of(context).colorScheme.onSurface,
+                          ),
+                        ),
+                        if (_detectingLocation) ...[
+                          const SizedBox(width: 8),
+                          const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
                   LakkiLabeledField(
                     label: 'Contact number',
                     hintText: '0300-5551234',
