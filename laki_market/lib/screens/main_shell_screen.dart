@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
@@ -22,6 +25,49 @@ class MainShellScreen extends StatefulWidget {
 
 class _MainShellScreenState extends State<MainShellScreen> {
   late int _currentIndex = widget.initialIndex;
+  DateTime? _lastBackPressedAt;
+  Timer? _exitResetTimer;
+
+  bool get _canExitOnBack {
+    if (_currentIndex != 0 || _lastBackPressedAt == null) return false;
+    return DateTime.now().difference(_lastBackPressedAt!) <
+        const Duration(seconds: 2);
+  }
+
+  @override
+  void dispose() {
+    _exitResetTimer?.cancel();
+    super.dispose();
+  }
+
+  void _handleBackAttempt() {
+    if (_currentIndex != 0) {
+      _exitResetTimer?.cancel();
+      setState(() {
+        _lastBackPressedAt = null;
+        _currentIndex = 0;
+      });
+      return;
+    }
+
+    _exitResetTimer?.cancel();
+    setState(() {
+      _lastBackPressedAt = DateTime.now();
+    });
+    _exitResetTimer = Timer(const Duration(seconds: 2), () {
+      if (!mounted) return;
+      setState(() => _lastBackPressedAt = null);
+    });
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Press back again to exit'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+  }
 
   void _onTabSelected(int index) {
     final state = AppScope.of(context);
@@ -49,12 +95,23 @@ class _MainShellScreenState extends State<MainShellScreen> {
       const ProfileScreen(),
     ];
 
-    return Scaffold(
-      body: IndexedStack(
-        index: _currentIndex,
-        children: screens,
-      ),
-      bottomNavigationBar: Container(
+    return PopScope(
+      canPop: _canExitOnBack,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) {
+          if (Navigator.of(context).canPop() == false) {
+            SystemNavigator.pop();
+          }
+          return;
+        }
+        _handleBackAttempt();
+      },
+      child: Scaffold(
+        body: IndexedStack(
+          index: _currentIndex,
+          children: screens,
+        ),
+        bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor,
           border: Border(
@@ -105,6 +162,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

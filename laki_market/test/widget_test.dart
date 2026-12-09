@@ -667,6 +667,32 @@ void main() {
         isTrue,
       );
     });
+
+    testWidgets(
+        'MainShellScreen back button returns to Home first and requires double-back to exit',
+        (tester) async {
+      final state = AppState();
+      await tester.pumpWidget(
+        wrap(state, const MainShellScreen(initialIndex: 1)),
+      );
+      await tester.pumpAndSettle();
+
+      // Starting on Explore (index 1); simulate system Back -> switches to Home (index 0)
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      final navBar = tester.widget<BottomNavigationBar>(
+        find.byType(BottomNavigationBar),
+      );
+      expect(navBar.currentIndex, 0);
+
+      // First Back on Home shows 2-second confirmation instead of exiting
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.text('Press back again to exit'), findsOneWidget);
+
+      // Let 2-second timer expire cleanly so no pending timers remain
+      await tester.pump(const Duration(seconds: 3));
+    });
   });
 }
 
