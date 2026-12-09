@@ -19,6 +19,11 @@ export interface CloudinaryProvider {
     options: CloudinaryUploadOptions,
   ): Promise<CloudinaryUploadResult>;
   deleteImage(publicId: string): Promise<void>;
+  uploadVideo?(
+    buffer: Buffer,
+    options: CloudinaryUploadOptions,
+  ): Promise<CloudinaryUploadResult>;
+  deleteVideo?(publicId: string): Promise<void>;
 }
 
 let configured = false;
@@ -91,8 +96,51 @@ export async function deleteImageFromCloudinary(publicId: string): Promise<void>
   await cloudinary.uploader.destroy(publicId, { resource_type: 'image' });
 }
 
+export async function uploadVideoToCloudinary(
+  buffer: Buffer,
+  options: CloudinaryUploadOptions,
+): Promise<CloudinaryUploadResult> {
+  ensureCloudinaryConfigured();
+
+  return new Promise<CloudinaryUploadResult>((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: options.folder,
+        public_id: options.publicId,
+        resource_type: 'video',
+        overwrite: false,
+        unique_filename: false,
+      },
+      (error, result) => {
+        if (error || !result) {
+          return reject(
+            new AppError(
+              502,
+              `Video upload to Cloudinary failed: ${error?.message ?? 'Unknown error'}`,
+            ),
+          );
+        }
+        return resolve({
+          url: result.secure_url,
+          publicId: result.public_id,
+        });
+      },
+    );
+
+    stream.end(buffer);
+  });
+}
+
+export async function deleteVideoFromCloudinary(publicId: string): Promise<void> {
+  if (!isCloudinaryConfigured() || !publicId) return;
+  ensureCloudinaryConfigured();
+  await cloudinary.uploader.destroy(publicId, { resource_type: 'video' });
+}
+
 export const defaultCloudinaryProvider: CloudinaryProvider = {
   isConfigured: isCloudinaryConfigured,
   uploadImage: uploadImageToCloudinary,
   deleteImage: deleteImageFromCloudinary,
+  uploadVideo: uploadVideoToCloudinary,
+  deleteVideo: deleteVideoFromCloudinary,
 };

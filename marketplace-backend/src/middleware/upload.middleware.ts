@@ -2,13 +2,23 @@ import multer from 'multer';
 import { AppError } from './error_handler';
 
 export const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
-export const MAX_LISTING_IMAGES = 8;
+export const MAX_LISTING_IMAGES = 15;
+export const MAX_VIDEO_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB (2 min max)
+export const MAX_VIDEO_DURATION_SECONDS = 120; // 2 minutes
 
 const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
   'image/jpg',
   'image/png',
   'image/webp',
+]);
+
+const ALLOWED_VIDEO_MIME_TYPES = new Set([
+  'video/mp4',
+  'video/quicktime',
+  'video/webm',
+  'video/x-m4v',
+  'video/3gpp',
 ]);
 
 export function detectImageMimeType(buffer: Buffer): string | null {
@@ -77,6 +87,73 @@ export const imageUploadMiddleware = multer({
         new AppError(
           400,
           `Unsupported image format (${file.mimetype}). Allowed formats: JPEG, PNG, WebP`,
+        ),
+      );
+    }
+    return cb(null, true);
+  },
+});
+
+export function detectVideoMimeType(buffer: Buffer): string | null {
+  if (buffer.length < 12) return null;
+
+  // ISO BMFF / MP4 / MOV / M4V / 3GP: ....ftyp
+  if (buffer.subarray(4, 8).toString('ascii') === 'ftyp') {
+    return 'video/mp4';
+  }
+
+  // WebM / Matroska: 1A 45 DF A3
+  if (
+    buffer[0] === 0x1a &&
+    buffer[1] === 0x45 &&
+    buffer[2] === 0xdf &&
+    buffer[3] === 0xa3
+  ) {
+    return 'video/webm';
+  }
+
+  return null;
+}
+
+export function validateUploadedVideoFile(file: Express.Multer.File): void {
+  if (!ALLOWED_VIDEO_MIME_TYPES.has(file.mimetype.toLowerCase())) {
+    throw new AppError(
+      400,
+      `Unsupported video format (${file.mimetype}). Allowed formats: MP4, MOV, WebM, M4V, 3GP`,
+    );
+  }
+
+  if (
+    file.size > MAX_VIDEO_SIZE_BYTES ||
+    file.buffer.length > MAX_VIDEO_SIZE_BYTES
+  ) {
+    throw new AppError(
+      413,
+      'Video file exceeds maximum allowed size (50MB / 2 min max)',
+    );
+  }
+
+  const detected = detectVideoMimeType(file.buffer);
+  if (!detected) {
+    throw new AppError(
+      400,
+      'Invalid video content: file signature does not match MP4, MOV, or WebM',
+    );
+  }
+}
+
+export const videoUploadMiddleware = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: MAX_VIDEO_SIZE_BYTES,
+    files: 1,
+  },
+  fileFilter: (_req, file, cb) => {
+    if (!ALLOWED_VIDEO_MIME_TYPES.has(file.mimetype.toLowerCase())) {
+      return cb(
+        new AppError(
+          400,
+          `Unsupported video format (${file.mimetype}). Allowed formats: MP4, MOV, WebM, M4V, 3GP`,
         ),
       );
     }

@@ -240,6 +240,8 @@ model Listing {
   district      String
   area          String
   contactPhone  String?          @map("contact_phone")
+  videoUrl      String?          @map("video_url")
+  videoPublicId String?          @map("video_public_id")
   viewsCount    Int              @default(0) @map("views_count")
   expiresAt     DateTime?        @map("expires_at")
   deletedAt     DateTime?        @map("deleted_at")

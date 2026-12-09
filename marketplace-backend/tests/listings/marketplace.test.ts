@@ -34,6 +34,7 @@ interface ListingRow {
   district: string;
   area: string;
   contactPhone: string | null;
+  videoUrl: string | null;
   viewsCount: number;
   expiresAt: Date | null;
   deletedAt: Date | null;
@@ -224,6 +225,7 @@ function createMarketplaceMockPrisma() {
           district: data.district,
           area: data.area,
           contactPhone: data.contactPhone,
+          videoUrl: null,
           viewsCount: 0,
           expiresAt: data.expiresAt,
           deletedAt: null,

@@ -25,6 +25,7 @@ import 'package:laki_market/screens/profile_screen.dart';
 import 'package:laki_market/screens/settings_screen.dart';
 import 'package:laki_market/screens/sign_in_screen.dart';
 import 'package:laki_market/services/auth_service.dart';
+import 'package:laki_market/services/backend_service.dart';
 import 'package:laki_market/services/contact_service.dart';
 import 'package:laki_market/services/location_service.dart';
 import 'package:laki_market/services/share_service.dart';
@@ -310,17 +311,45 @@ void main() {
       await tester.tap(find.text('Camera'));
       await tester.pumpAndSettle();
       expect(find.text('My Test Bike'), findsOneWidget);
-      expect(find.text('0 / 8 added'), findsOneWidget);
+      expect(find.text('0 / 15 added'), findsOneWidget);
 
       // Gallery adds 2 photos
       await tester.tap(find.text('Gallery'));
       await tester.pumpAndSettle();
-      expect(find.text('2 / 8 added'), findsOneWidget);
+      expect(find.text('2 / 15 added'), findsOneWidget);
 
       // Remove one photo
       await tester.tap(find.byIcon(Icons.close).first);
       await tester.pumpAndSettle();
-      expect(find.text('1 / 8 added'), findsOneWidget);
+      expect(find.text('1 / 15 added'), findsOneWidget);
+    });
+
+    testWidgets('Create Post Option A supports 2-min video via Camera and Gallery',
+        (tester) async {
+      final state = AppState();
+      await state.signIn(name: 'Tariq Mahmood');
+      expect(BackendService.maxImagesPerPost, 15);
+      expect(BackendService.maxVideoDuration, const Duration(minutes: 2));
+
+      await tester.pumpWidget(
+        wrap(
+          state,
+          Scaffold(
+            body: CreatePostScreen(
+              onPickFromGallery: () async => [AppTheme.onboardingBikeAsset],
+              onPickVideoFromGallery: () async => '/tmp/product_demo.mp4',
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Gallery'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose Video (Max 2 min)'), findsOneWidget);
+
+      await tester.tap(find.text('Choose Video (Max 2 min)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Video attached: product_demo.mp4'), findsOneWidget);
     });
 
     testWidgets('Chat 3-dot menu allows Block User (with Settings unblock) and Report User',

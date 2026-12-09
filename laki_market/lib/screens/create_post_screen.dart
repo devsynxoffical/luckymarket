@@ -20,11 +20,15 @@ class CreatePostScreen extends StatefulWidget {
     this.onPublished,
     this.onPickFromCamera,
     this.onPickFromGallery,
+    this.onPickVideoFromCamera,
+    this.onPickVideoFromGallery,
   });
 
   final VoidCallback? onPublished;
   final Future<String?> Function()? onPickFromCamera;
   final Future<List<String>> Function()? onPickFromGallery;
+  final Future<String?> Function()? onPickVideoFromCamera;
+  final Future<String?> Function()? onPickVideoFromGallery;
 
   @override
   State<CreatePostScreen> createState() => _CreatePostScreenState();
@@ -48,6 +52,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   bool _negotiable = true;
   bool _sameWhatsApp = true;
   final List<String> _photos = [];
+  String? _videoPath;
 
   // Announcement state
   final _announcementController = TextEditingController(
@@ -80,6 +85,131 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message), backgroundColor: AppColors.accentRed),
     );
+  }
+
+  Future<void> _onCameraPressed() async {
+    if (widget.onPickFromCamera != null &&
+        widget.onPickVideoFromCamera == null) {
+      await _pickCamera();
+      return;
+    }
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(
+                Icons.photo_camera_outlined,
+                color: AppColors.primaryGreen,
+              ),
+              title: const Text('Take Photo'),
+              onTap: () => Navigator.of(ctx).pop('photo'),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.videocam_outlined,
+                color: AppColors.primaryGreen,
+              ),
+              title: const Text('Record Video (Max 2 min)'),
+              onTap: () => Navigator.of(ctx).pop('video'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'photo') {
+      await _pickCamera();
+    } else if (choice == 'video') {
+      await _pickVideo(ImageSource.camera);
+    }
+  }
+
+  Future<void> _onGalleryPressed() async {
+    if (widget.onPickFromGallery != null &&
+        widget.onPickVideoFromGallery == null) {
+      await _pickGallery();
+      return;
+    }
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(
+                Icons.photo_library_outlined,
+                color: AppColors.primaryGreen,
+              ),
+              title: const Text(
+                'Choose Photos (Up to ${BackendService.maxImagesPerPost})',
+              ),
+              onTap: () => Navigator.of(ctx).pop('photo'),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.video_library_outlined,
+                color: AppColors.primaryGreen,
+              ),
+              title: const Text('Choose Video (Max 2 min)'),
+              onTap: () => Navigator.of(ctx).pop('video'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'photo') {
+      await _pickGallery();
+    } else if (choice == 'video') {
+      await _pickVideo(ImageSource.gallery);
+    }
+  }
+
+  Future<void> _pickVideo(ImageSource source) async {
+    final l10n = AppLocalizations.of(context);
+    try {
+      final path = source == ImageSource.camera
+          ? (widget.onPickVideoFromCamera != null
+              ? await widget.onPickVideoFromCamera!()
+              : (await _picker.pickVideo(
+                  source: ImageSource.camera,
+                  maxDuration: BackendService.maxVideoDuration,
+                ))
+                  ?.path)
+          : (widget.onPickVideoFromGallery != null
+              ? await widget.onPickVideoFromGallery!()
+              : (await _picker.pickVideo(
+                  source: ImageSource.gallery,
+                  maxDuration: BackendService.maxVideoDuration,
+                ))
+                  ?.path);
+      if (!mounted || path == null) return;
+      if (!BackendService.isSupportedVideoPath(path)) {
+        _showError('Unsupported video format. Please select MP4, MOV, or WebM.');
+        return;
+      }
+      setState(() => _videoPath = path);
+    } on PlatformException {
+      _showError(
+        l10n.t(
+          source == ImageSource.camera
+              ? 'camera_permission_error'
+              : 'gallery_permission_error',
+        ),
+      );
+    } catch (_) {
+      _showError(
+        l10n.t(
+          source == ImageSource.camera
+              ? 'camera_permission_error'
+              : 'gallery_permission_error',
+        ),
+      );
+    }
   }
 
   Future<void> _pickCamera() async {
@@ -181,6 +311,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       phone: _phoneController.text.trim(),
       isNegotiable: _negotiable,
       images: _photos.isEmpty ? const [AppTheme.onboardingBikeAsset] : _photos,
+      videoUrl: _videoPath,
     );
 
     if (!mounted) return;
@@ -195,6 +326,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     _titleController.clear();
     _descriptionController.clear();
     _photos.clear();
+    _videoPath = null;
     if (!BackendConfig.isApiEnabled) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -233,6 +365,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       phone: phone,
       isNegotiable: false,
       images: List<String>.from(_photos),
+      videoUrl: _videoPath,
     );
     if (!res.success) {
       _showError(l10n.t(res.errorKey ?? 'invalid_post_fields'));
@@ -240,6 +373,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     }
     _announcementController.clear();
     _photos.clear();
+    _videoPath = null;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
@@ -357,7 +491,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                               ),
                             ),
                             Text(
-                              '${_photos.length} / 8 added',
+                              '${_photos.length} / ${BackendService.maxImagesPerPost} added',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: Theme.of(context)
@@ -372,7 +506,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                           children: [
                             Expanded(
                               child: OutlinedButton.icon(
-                                onPressed: _isUploading ? null : _pickCamera,
+                                onPressed:
+                                    _isUploading ? null : _onCameraPressed,
                                 icon: const Icon(
                                   Icons.photo_camera_outlined,
                                   size: 18,
@@ -387,7 +522,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: OutlinedButton.icon(
-                                onPressed: _isUploading ? null : _pickGallery,
+                                onPressed:
+                                    _isUploading ? null : _onGalleryPressed,
                                 icon: const Icon(
                                   Icons.photo_library_outlined,
                                   size: 18,
@@ -488,6 +624,59 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                             );
                           }),
                         ),
+                        if (_videoPath != null) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryGreen.withValues(
+                                alpha: 0.1,
+                              ),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: AppColors.primaryGreen.withValues(
+                                  alpha: 0.3,
+                                ),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.videocam,
+                                  size: 18,
+                                  color: AppColors.primaryGreen,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Video attached: ${_videoPath!.split(RegExp(r'[/\\]')).last}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface,
+                                    ),
+                                  ),
+                                ),
+                                InkWell(
+                                  onTap: () =>
+                                      setState(() => _videoPath = null),
+                                  child: const Icon(
+                                    Icons.close,
+                                    size: 18,
+                                    color: AppColors.accentRed,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),

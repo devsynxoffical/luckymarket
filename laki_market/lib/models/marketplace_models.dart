@@ -25,6 +25,7 @@ class ListingItem {
     required this.sellerPhone,
     required this.sellerSince,
     required this.images,
+    this.videoUrl,
     this.ownerId = '',
     this.keywords = const [],
     this.createdAtMs = 0,
@@ -47,6 +48,7 @@ class ListingItem {
   final String sellerPhone;
   final String sellerSince;
   final List<String> images;
+  final String? videoUrl;
   final String ownerId;
   final List<String> keywords;
   final int createdAtMs;
@@ -96,6 +98,7 @@ class ListingItem {
         'sellerPhone': sellerPhone,
         'sellerSince': sellerSince,
         'images': images,
+        if (videoUrl != null) 'videoUrl': videoUrl,
         'ownerId': ownerId,
         'keywords': keywords,
         'createdAtMs': createdAtMs,
@@ -128,6 +131,7 @@ class ListingItem {
               ?.map((e) => e.toString())
               .toList() ??
           const ['assets/images/onboarding_bike.jpg'],
+      videoUrl: json['videoUrl'] as String?,
       ownerId: json['ownerId'] as String? ?? '',
       keywords: (json['keywords'] as List<dynamic>?)
               ?.map((e) => e.toString())
@@ -149,6 +153,7 @@ class ListingItem {
     String? area,
     String? description,
     List<String>? images,
+    String? videoUrl,
     bool? isNegotiable,
     PostStatus? status,
   }) {
@@ -167,6 +172,7 @@ class ListingItem {
       sellerPhone: sellerPhone,
       sellerSince: sellerSince,
       images: images ?? this.images,
+      videoUrl: videoUrl ?? this.videoUrl,
       ownerId: ownerId,
       keywords: keywords,
       createdAtMs: createdAtMs,

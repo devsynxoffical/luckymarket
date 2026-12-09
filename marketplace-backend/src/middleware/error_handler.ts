@@ -33,7 +33,11 @@ export function errorHandler(
   }
   if (err instanceof MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
-      return sendError(res, 'Image file exceeds maximum allowed size (5MB)', 413);
+      return sendError(
+        res,
+        'Uploaded file exceeds maximum allowed size limit',
+        413,
+      );
     }
     if (err.code === 'LIMIT_FILE_COUNT') {
       return sendError(res, 'Too many images uploaded in a single request', 400);

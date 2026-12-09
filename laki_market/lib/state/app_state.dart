@@ -585,6 +585,7 @@ class AppState extends ChangeNotifier {
     required String phone,
     required bool isNegotiable,
     List<String>? images,
+    String? videoUrl,
   }) {
     if (!_isLoggedIn) {
       return const BackendActionResult(
@@ -634,6 +635,9 @@ class AppState extends ChangeNotifier {
       sellerPhone: phone.trim(),
       sellerSince: 'Member since 2024',
       images: validImages,
+      videoUrl: videoUrl != null && BackendService.isSupportedVideoPath(videoUrl)
+          ? videoUrl.trim()
+          : null,
       ownerId: _userId,
       createdAtMs: nowMs,
       isNegotiable: isNegotiable,

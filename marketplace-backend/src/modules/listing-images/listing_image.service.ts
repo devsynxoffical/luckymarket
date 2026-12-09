@@ -7,7 +7,9 @@ import {
 import { AppError } from '../../middleware/error_handler';
 import {
   MAX_LISTING_IMAGES,
+  MAX_VIDEO_DURATION_SECONDS,
   validateUploadedImageFile,
+  validateUploadedVideoFile,
 } from '../../middleware/upload.middleware';
 import { ReorderListingImagesInput } from './listing_image.validation';
 
@@ -250,5 +252,138 @@ export class ListingImageService {
     }
 
     return { deleted: true, imageId };
+  }
+
+  async uploadVideo(
+    listingId: string,
+    actorUserId: string,
+    file: Express.Multer.File | undefined,
+    durationSeconds?: number,
+  ) {
+    if (!this.cloudinary.uploadVideo || !this.cloudinary.deleteVideo) {
+      throw new AppError(503, 'Cloudinary video service is not configured');
+    }
+    if (!file) {
+      throw new AppError(400, 'Video file is required');
+    }
+    if (
+      durationSeconds !== undefined &&
+      durationSeconds > MAX_VIDEO_DURATION_SECONDS
+    ) {
+      throw new AppError(
+        400,
+        `Video duration cannot exceed ${MAX_VIDEO_DURATION_SECONDS} seconds (2 minutes)`,
+      );
+    }
+
+    validateUploadedVideoFile(file);
+
+    if (!uuidRegex.test(listingId)) {
+      throw new AppError(400, 'Invalid listing ID');
+    }
+
+    const listing = await this.prisma.listing.findUnique({
+      where: { id: listingId },
+      select: {
+        id: true,
+        sellerId: true,
+        deletedAt: true,
+        videoPublicId: true,
+      },
+    });
+
+    if (!listing || listing.deletedAt !== null) {
+      throw new AppError(404, 'Listing not found');
+    }
+    if (listing.sellerId !== actorUserId) {
+      throw new AppError(
+        403,
+        'Forbidden: only the listing owner can upload a video',
+      );
+    }
+
+    const uploaded = await this.cloudinary.uploadVideo(file.buffer, {
+      folder: `lakki-market/listings/${listingId}/videos`,
+      publicId: crypto.randomUUID(),
+    });
+
+    try {
+      const updated = await this.prisma.listing.update({
+        where: { id: listingId },
+        data: {
+          videoUrl: uploaded.url,
+          videoPublicId: uploaded.publicId,
+        },
+        select: {
+          id: true,
+          videoUrl: true,
+          videoPublicId: true,
+        },
+      });
+
+      if (
+        listing.videoPublicId &&
+        listing.videoPublicId !== uploaded.publicId
+      ) {
+        try {
+          await this.cloudinary.deleteVideo(listing.videoPublicId);
+        } catch {
+          // Old video cleanup failure is non-fatal.
+        }
+      }
+
+      return updated;
+    } catch (err) {
+      try {
+        await this.cloudinary.deleteVideo(uploaded.publicId);
+      } catch {
+        // Ignore rollback failure.
+      }
+      throw err;
+    }
+  }
+
+  async deleteVideo(listingId: string, actorUserId: string) {
+    if (!uuidRegex.test(listingId)) {
+      throw new AppError(400, 'Invalid listing ID');
+    }
+
+    const listing = await this.prisma.listing.findUnique({
+      where: { id: listingId },
+      select: {
+        id: true,
+        sellerId: true,
+        deletedAt: true,
+        videoPublicId: true,
+      },
+    });
+
+    if (!listing || listing.deletedAt !== null) {
+      throw new AppError(404, 'Listing not found');
+    }
+    if (listing.sellerId !== actorUserId) {
+      throw new AppError(
+        403,
+        'Forbidden: only the listing owner can delete the video',
+      );
+    }
+
+    await this.prisma.listing.update({
+      where: { id: listingId },
+      data: {
+        videoUrl: null,
+        videoPublicId: null,
+      },
+    });
+
+    if (listing.videoPublicId && this.cloudinary.deleteVideo) {
+      try {
+        await this.cloudinary.deleteVideo(listing.videoPublicId);
+      } catch {
+        // Non-fatal cleanup.
+      }
+    }
+
+    return { deleted: true, listingId };
   }
 }

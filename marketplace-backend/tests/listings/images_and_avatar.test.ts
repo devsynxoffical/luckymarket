@@ -18,6 +18,9 @@ const VALID_PNG = Buffer.from([
 const VALID_JPEG = Buffer.from([
   0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01,
 ]);
+const VALID_MP4 = Buffer.from([
+  0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32,
+]);
 const FAKE_IMAGE = Buffer.from('<html>not a real image</html>', 'utf8');
 
 interface MockListingImage {
@@ -95,6 +98,8 @@ function createMediaMockPrisma() {
   ]);
 
   const listingImages: MockListingImage[] = [];
+  let listingVideoUrl: string | null = null;
+  let listingVideoPublicId: string | null = null;
   let failNextImageInsert = false;
 
   const client = {
@@ -141,9 +146,29 @@ function createMediaMockPrisma() {
           id: listingId,
           sellerId: ownerId,
           deletedAt: null,
+          videoUrl: listingVideoUrl,
+          videoPublicId: listingVideoPublicId,
           images: listingImages
             .filter((img) => img.listingId === listingId)
             .sort((a, b) => a.sortOrder - b.sortOrder),
+        };
+      },
+      update: async ({
+        where,
+        data,
+      }: {
+        where: { id: string };
+        data: { videoUrl?: string | null; videoPublicId?: string | null };
+      }) => {
+        if (where.id !== listingId) throw new Error('Listing not found');
+        if (data.videoUrl !== undefined) listingVideoUrl = data.videoUrl;
+        if (data.videoPublicId !== undefined) {
+          listingVideoPublicId = data.videoPublicId;
+        }
+        return {
+          id: listingId,
+          videoUrl: listingVideoUrl,
+          videoPublicId: listingVideoPublicId,
         };
       },
     },
@@ -234,6 +259,17 @@ function createMockCloudinary() {
       };
     },
     deleteImage: async (publicId) => {
+      deletedPublicIds.push(publicId);
+    },
+    uploadVideo: async (_buffer, options) => {
+      const fullId = `${options.folder}/${options.publicId}`;
+      uploadedPublicIds.push(fullId);
+      return {
+        url: `https://res.cloudinary.com/demo/video/upload/${fullId}.mp4`,
+        publicId: fullId,
+      };
+    },
+    deleteVideo: async (publicId) => {
       deletedPublicIds.push(publicId);
     },
   };
@@ -421,9 +457,9 @@ test('Phase 5: Listing image upload, limits, validation, reorder, delete, avatar
     assert.equal(reorderBody.data[1].id, img1Id);
     assert.equal(reorderBody.data[1].isMain, true);
 
-    // 7. Max 8 images check (already 2, uploading 7 more = 9 -> 400)
+    // 7. Max 15 images check (already 2, uploading 14 more = 16 -> 400)
     const tooManyForm = new FormData();
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 14; i++) {
       tooManyForm.append(
         'images',
         new Blob([VALID_PNG], { type: 'image/png' }),
@@ -541,6 +577,54 @@ test('Phase 5: Listing image upload, limits, validation, reorder, delete, avatar
     };
     assert.equal(avatarDelBody.data.avatarUrl, null);
     assert.equal(mockCloud.deletedPublicIds.length, deletedBeforeReplace + 2);
+
+    // 12. Listing video upload (2-min max), duration > 120s rejection, and deletion
+    const tooLongVideoForm = new FormData();
+    tooLongVideoForm.append(
+      'video',
+      new Blob([VALID_MP4], { type: 'video/mp4' }),
+      'long.mp4',
+    );
+    tooLongVideoForm.append('durationSeconds', '150');
+    const tooLongRes = await fetch(
+      `${baseUrl}/api/v1/listings/${mockDb.listingId}/video`,
+      {
+        method: 'POST',
+        headers: { Authorization: 'Bearer owner-token' },
+        body: tooLongVideoForm,
+      },
+    );
+    assert.equal(tooLongRes.status, 400);
+
+    const validVideoForm = new FormData();
+    validVideoForm.append(
+      'video',
+      new Blob([VALID_MP4], { type: 'video/mp4' }),
+      'demo.mp4',
+    );
+    validVideoForm.append('durationSeconds', '90');
+    const videoUploadRes = await fetch(
+      `${baseUrl}/api/v1/listings/${mockDb.listingId}/video`,
+      {
+        method: 'POST',
+        headers: { Authorization: 'Bearer owner-token' },
+        body: validVideoForm,
+      },
+    );
+    assert.equal(videoUploadRes.status, 201);
+    const videoBody = (await videoUploadRes.json()) as {
+      data: { videoUrl: string | null };
+    };
+    assert.ok(videoBody.data.videoUrl?.endsWith('.mp4'));
+
+    const videoDelRes = await fetch(
+      `${baseUrl}/api/v1/listings/${mockDb.listingId}/video`,
+      {
+        method: 'DELETE',
+        headers: { Authorization: 'Bearer owner-token' },
+      },
+    );
+    assert.equal(videoDelRes.status, 200);
   } finally {
     await new Promise<void>((resolve, reject) =>
       server.close((err) => (err ? reject(err) : resolve())),

@@ -76,13 +76,21 @@ class BackendService {
   static const _kCustomListingsKey = 'lakki_custom_listings_v1';
   static const _kUserPhotoPathKey = 'lakki_user_photo_path_v1';
 
-  static const int maxImagesPerPost = 8;
+  static const int maxImagesPerPost = 15;
+  static const Duration maxVideoDuration = Duration(minutes: 2);
   static const List<String> allowedImageExtensions = [
     '.jpg',
     '.jpeg',
     '.png',
     '.webp',
     '.heic',
+  ];
+  static const List<String> allowedVideoExtensions = [
+    '.mp4',
+    '.mov',
+    '.m4v',
+    '.webm',
+    '.3gp',
   ];
 
   SharedPreferences? _prefs;
@@ -301,5 +309,12 @@ class BackendService {
     if (lower.isEmpty) return false;
     if (lower.startsWith('assets/')) return true;
     return allowedImageExtensions.any(lower.endsWith);
+  }
+
+  /// Validates video paths/extensions before attaching to a listing.
+  static bool isSupportedVideoPath(String path) {
+    final lower = path.trim().toLowerCase();
+    if (lower.isEmpty) return false;
+    return allowedVideoExtensions.any(lower.endsWith);
   }
 }

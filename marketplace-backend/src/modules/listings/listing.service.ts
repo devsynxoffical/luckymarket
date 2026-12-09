@@ -79,6 +79,7 @@ export interface ListingDto {
   district: string;
   area: string;
   contactPhone: string | null;
+  videoUrl: string | null;
   viewsCount: number;
   expiresAt: string | null;
   createdAt: string;
@@ -124,6 +125,7 @@ function toListingDto(
     district: listing.district,
     area: listing.area,
     contactPhone: listing.contactPhone,
+    videoUrl: listing.videoUrl,
     viewsCount: listing.viewsCount,
     expiresAt: listing.expiresAt ? listing.expiresAt.toISOString() : null,
     createdAt: listing.createdAt.toISOString(),

@@ -260,42 +260,85 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                   if (images.length > 1)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                      child: Row(
-                        children: List.generate(images.length, (i) {
-                          final active = i == _selectedImageIndex;
-                          return Expanded(
-                            child: GestureDetector(
-                              onTap: () =>
-                                  setState(() => _selectedImageIndex = i),
-                              child: Container(
-                                margin: EdgeInsets.only(
-                                  right: i < images.length - 1 ? 8 : 0,
-                                ),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                    color: active
-                                        ? AppColors.primaryGreen
-                                        : AppColors.charcoal.withValues(
-                                            alpha: 0.14,
-                                          ),
-                                    width: active ? 2 : 1,
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: List.generate(images.length, (i) {
+                            final active = i == _selectedImageIndex;
+                            return SizedBox(
+                              width: 76,
+                              child: GestureDetector(
+                                onTap: () =>
+                                    setState(() => _selectedImageIndex = i),
+                                child: Container(
+                                  margin: EdgeInsets.only(
+                                    right: i < images.length - 1 ? 8 : 0,
                                   ),
-                                ),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: AspectRatio(
-                                    aspectRatio: 4 / 3,
-                                    child: LakkiListingImage(
-                                      path: images[i],
-                                      fit: BoxFit.cover,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: active
+                                          ? AppColors.primaryGreen
+                                          : AppColors.charcoal.withValues(
+                                              alpha: 0.14,
+                                            ),
+                                      width: active ? 2 : 1,
+                                    ),
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: AspectRatio(
+                                      aspectRatio: 4 / 3,
+                                      child: LakkiListingImage(
+                                        path: images[i],
+                                        fit: BoxFit.cover,
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
+                            );
+                          }),
+                        ),
+                      ),
+                    ),
+                  if (item.videoUrl != null && item.videoUrl!.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryGreen.withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: AppColors.primaryGreen.withValues(alpha: 0.28),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.videocam_outlined,
+                              size: 20,
+                              color: AppColors.primaryGreen,
                             ),
-                          );
-                        }),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Product video attached: ${item.videoUrl!.split(RegExp(r'[/\\]')).last}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: onSurface,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   Padding(

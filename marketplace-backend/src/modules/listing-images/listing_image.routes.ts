@@ -10,12 +10,14 @@ import { AppError } from '../../middleware/error_handler';
 import {
   imageUploadMiddleware,
   MAX_LISTING_IMAGES,
+  videoUploadMiddleware,
 } from '../../middleware/upload.middleware';
 import { sendSuccess } from '../../utils/api_response';
 import { ListingImageService } from './listing_image.service';
 import {
   reorderListingImagesSchema,
   uploadListingImagesBodySchema,
+  uploadListingVideoBodySchema,
 } from './listing_image.validation';
 
 export function createListingImageRouter(
@@ -86,6 +88,48 @@ export function createListingImageRouter(
           req.authUser.id,
         );
         return sendSuccess(res, result, 'Listing image deleted');
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/:id/video',
+    requireAuth,
+    videoUploadMiddleware.single('video'),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        if (!req.authUser) {
+          throw new AppError(401, 'Authentication required');
+        }
+        const body = uploadListingVideoBodySchema.parse(req.body ?? {});
+        const updated = await listingImageService.uploadVideo(
+          String(req.params.id),
+          req.authUser.id,
+          req.file,
+          body.durationSeconds,
+        );
+        return sendSuccess(res, updated, 'Listing video uploaded', 201);
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.delete(
+    '/:id/video',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        if (!req.authUser) {
+          throw new AppError(401, 'Authentication required');
+        }
+        const result = await listingImageService.deleteVideo(
+          String(req.params.id),
+          req.authUser.id,
+        );
+        return sendSuccess(res, result, 'Listing video deleted');
       } catch (err) {
         return next(err);
       }
