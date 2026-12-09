@@ -586,6 +586,7 @@ class AppState extends ChangeNotifier {
     required bool isNegotiable,
     List<String>? images,
     String? videoUrl,
+    int? announcementColor,
   }) {
     if (!_isLoggedIn) {
       return const BackendActionResult(
@@ -642,6 +643,7 @@ class AppState extends ChangeNotifier {
       videoUrl: videoUrl != null && BackendService.isSupportedVideoPath(videoUrl)
           ? videoUrl.trim()
           : null,
+      announcementColor: announcementColor,
       ownerId: _userId,
       createdAtMs: nowMs,
       isNegotiable: isNegotiable,
@@ -710,6 +712,7 @@ class AppState extends ChangeNotifier {
     List<String>? images,
     String? videoUrl,
     bool clearVideo = false,
+    int? announcementColor,
   }) {
     final item = _listings.where((e) => e.id == id).firstOrNull;
     if (item == null) {
@@ -769,6 +772,7 @@ class AppState extends ChangeNotifier {
                   images: nextImages,
                   videoUrl: nextVideo,
                   clearVideo: clearVideo,
+                  announcementColor: announcementColor ?? e.announcementColor,
                 )
               : e,
         )

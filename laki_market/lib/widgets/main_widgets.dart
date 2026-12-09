@@ -313,143 +313,135 @@ class ListingFeedCard extends StatelessWidget {
                   ),
               ],
             ),
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      item.formattedPrice,
-                      style: const TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.primaryGreen,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: onSurface.withValues(alpha: 0.06),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: dividerColor),
-                  ),
-                  child: Text(
-                    item.category,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              item.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                height: 1.25,
-                color: onSurface,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              item.description,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.4,
-                color: onSurfaceVariant,
-              ),
-            ),
-            if (item.images.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: AspectRatio(
-                  aspectRatio: 16 / 10,
-                  child: LakkiListingImage(
-                    path: item.images.first,
-                    fit: BoxFit.cover,
-                  ),
-                ),
-              ),
-              if (extraThumbs.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Row(
-                  children: extraThumbs
-                      .map(
-                        (img) => Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: AspectRatio(
-                                aspectRatio: 4 / 3,
-                                child: LakkiListingImage(
-                                  path: img,
-                                  fit: BoxFit.cover,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      )
-                      .toList(),
-                ),
-              ],
-            ] else if (item.videoUrl != null && item.videoUrl!.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              LakkiVideoPlayerBox(path: item.videoUrl!, aspectRatio: 16 / 10),
-            ] else ...[
+            if (item.category == 'Announcement') ...[
               const SizedBox(height: 12),
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 22,
+                  horizontal: 20,
+                  vertical: 28,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.primaryGreen.withValues(alpha: 0.10),
+                  color: Color(
+                    item.announcementColor ??
+                        AppColors.announcementPalette.first.toARGB32(),
+                  ),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: AppColors.primaryGreen.withValues(alpha: 0.28),
+                ),
+                child: Text(
+                  item.description,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w700,
+                    height: 1.45,
+                    color: AppColors.white,
                   ),
                 ),
-                child: Column(
-                  children: [
-                    const Icon(
-                      Icons.campaign_outlined,
-                      size: 28,
-                      color: AppColors.primaryGreen,
+              ),
+            ] else ...[
+              if (item.images.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: AspectRatio(
+                    aspectRatio: 16 / 10,
+                    child: LakkiListingImage(
+                      path: item.images.first,
+                      fit: BoxFit.cover,
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      item.description,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        height: 1.45,
-                        color: onSurface,
+                  ),
+                ),
+                if (extraThumbs.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: extraThumbs
+                        .map(
+                          (img) => Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: AspectRatio(
+                                  aspectRatio: 4 / 3,
+                                  child: LakkiListingImage(
+                                    path: img,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ],
+              ] else if (item.videoUrl != null &&
+                  item.videoUrl!.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                LakkiVideoPlayerBox(path: item.videoUrl!, aspectRatio: 16 / 10),
+              ],
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        item.formattedPrice,
+                        style: const TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primaryGreen,
+                        ),
                       ),
                     ),
-                  ],
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: onSurface.withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: dividerColor),
+                    ),
+                    child: Text(
+                      item.category,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                item.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  height: 1.25,
+                  color: onSurface,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${item.locationText} • ${item.timeAgo}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: onSurfaceVariant,
                 ),
               ),
             ],

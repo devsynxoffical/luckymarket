@@ -26,6 +26,7 @@ class ListingItem {
     required this.sellerSince,
     required this.images,
     this.videoUrl,
+    this.announcementColor,
     this.ownerId = '',
     this.keywords = const [],
     this.createdAtMs = 0,
@@ -49,6 +50,7 @@ class ListingItem {
   final String sellerSince;
   final List<String> images;
   final String? videoUrl;
+  final int? announcementColor;
   final String ownerId;
   final List<String> keywords;
   final int createdAtMs;
@@ -99,6 +101,7 @@ class ListingItem {
         'sellerSince': sellerSince,
         'images': images,
         if (videoUrl != null) 'videoUrl': videoUrl,
+        if (announcementColor != null) 'announcementColor': announcementColor,
         'ownerId': ownerId,
         'keywords': keywords,
         'createdAtMs': createdAtMs,
@@ -132,6 +135,7 @@ class ListingItem {
               .toList() ??
           const ['assets/images/onboarding_bike.jpg'],
       videoUrl: json['videoUrl'] as String?,
+      announcementColor: (json['announcementColor'] as num?)?.toInt(),
       ownerId: json['ownerId'] as String? ?? '',
       keywords: (json['keywords'] as List<dynamic>?)
               ?.map((e) => e.toString())
@@ -155,6 +159,7 @@ class ListingItem {
     List<String>? images,
     String? videoUrl,
     bool clearVideo = false,
+    int? announcementColor,
     bool? isNegotiable,
     String? sellerPhone,
     PostStatus? status,
@@ -175,6 +180,7 @@ class ListingItem {
       sellerSince: sellerSince,
       images: images ?? this.images,
       videoUrl: clearVideo ? null : (videoUrl ?? this.videoUrl),
+      announcementColor: announcementColor ?? this.announcementColor,
       ownerId: ownerId,
       keywords: keywords,
       createdAtMs: createdAtMs,

@@ -175,34 +175,24 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                       margin: const EdgeInsets.symmetric(horizontal: 16),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 20,
-                        vertical: 28,
+                        vertical: 32,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.primaryGreen.withValues(alpha: 0.10),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: AppColors.primaryGreen.withValues(alpha: 0.28),
+                        color: Color(
+                          item.announcementColor ??
+                              AppColors.announcementPalette.first.toARGB32(),
                         ),
+                        borderRadius: BorderRadius.circular(18),
                       ),
-                      child: Column(
-                        children: [
-                          const Icon(
-                            Icons.campaign_outlined,
-                            size: 36,
-                            color: AppColors.primaryGreen,
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            item.description,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              height: 1.45,
-                              color: onSurface,
-                            ),
-                          ),
-                        ],
+                      child: Text(
+                        item.description,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          height: 1.45,
+                          color: AppColors.white,
+                        ),
                       ),
                     )
                   else

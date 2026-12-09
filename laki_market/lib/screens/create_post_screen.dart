@@ -68,13 +68,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   );
   int _selectedSwatchIndex = 0;
 
-  static final List<Color> _announcementSwatches = [
-    AppColors.primaryGreen.withValues(alpha: 0.16),
-    AppColors.accentRed.withValues(alpha: 0.14),
-    AppColors.charcoal.withValues(alpha: 0.10),
-    AppColors.white,
-  ];
-
   bool get _isEditing => widget.editingListing != null;
 
   @override
@@ -101,6 +94,12 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       _videoPath = item.videoUrl;
       if (_isAnnouncement) {
         _announcementController.text = item.description;
+        if (item.announcementColor != null) {
+          final idx = AppColors.announcementPalette.indexWhere(
+            (c) => c.toARGB32() == item.announcementColor,
+          );
+          if (idx >= 0) _selectedSwatchIndex = idx;
+        }
       }
     }
   }
@@ -495,6 +494,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     final areaText = _areaController.text.trim().isEmpty
         ? 'Main Bazar'
         : _areaController.text.trim();
+    final selectedColor =
+        AppColors.announcementPalette[_selectedSwatchIndex].toARGB32();
     final res = _isEditing
         ? AppScope.of(context).updatePost(
             id: widget.editingListing!.id,
@@ -506,9 +507,9 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             area: areaText,
             phone: phone,
             isNegotiable: false,
-            images: List<String>.from(_photos),
-            videoUrl: _videoPath,
-            clearVideo: _videoPath == null,
+            images: const [],
+            clearVideo: true,
+            announcementColor: selectedColor,
           )
         : AppScope.of(context).createPost(
             title: title,
@@ -520,8 +521,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             description: text,
             phone: phone,
             isNegotiable: false,
-            images: List<String>.from(_photos),
-            videoUrl: _videoPath,
+            images: const [],
+            announcementColor: selectedColor,
           );
     if (!res.success) {
       _showError(l10n.t(res.errorKey ?? 'invalid_post_fields'));
@@ -991,40 +992,45 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                   ),
                 ] else ...[
                   Container(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 22,
+                    ),
                     decoration: BoxDecoration(
-                      color: _announcementSwatches[_selectedSwatchIndex],
+                      color: AppColors.announcementPalette[_selectedSwatchIndex],
                       borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: AppColors.charcoal.withValues(alpha: 0.16),
-                      ),
                     ),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        const Text(
+                        Text(
                           'Announcement Preview',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.charcoal,
+                            color: AppColors.white.withValues(alpha: 0.85),
                           ),
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 10),
                         TextField(
                           controller: _announcementController,
                           maxLines: 4,
+                          textAlign: TextAlign.center,
                           style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.black,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.white,
                             height: 1.4,
                           ),
-                          decoration: const InputDecoration(
+                          decoration: InputDecoration(
                             filled: false,
                             border: InputBorder.none,
                             enabledBorder: InputBorder.none,
                             focusedBorder: InputBorder.none,
+                            hintText: 'Write your announcement...',
+                            hintStyle: TextStyle(
+                              color: AppColors.white.withValues(alpha: 0.65),
+                            ),
                             contentPadding: EdgeInsets.zero,
                           ),
                         ),
@@ -1036,37 +1042,55 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'Card background color',
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.black,
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
                         ),
                         const SizedBox(height: 10),
-                        Row(
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 10,
                           children: List.generate(
-                            _announcementSwatches.length,
+                            AppColors.announcementPalette.length,
                             (i) => GestureDetector(
                               onTap: () =>
                                   setState(() => _selectedSwatchIndex = i),
                               child: Container(
                                 width: 38,
                                 height: 38,
-                                margin: const EdgeInsets.only(right: 12),
                                 decoration: BoxDecoration(
-                                  color: _announcementSwatches[i],
+                                  color: AppColors.announcementPalette[i],
                                   shape: BoxShape.circle,
                                   border: Border.all(
                                     color: i == _selectedSwatchIndex
-                                        ? AppColors.primaryGreen
+                                        ? AppColors.white
                                         : AppColors.charcoal.withValues(
                                             alpha: 0.25,
                                           ),
-                                    width: i == _selectedSwatchIndex ? 2.5 : 1,
+                                    width: i == _selectedSwatchIndex ? 3 : 1,
                                   ),
+                                  boxShadow: i == _selectedSwatchIndex
+                                      ? [
+                                          BoxShadow(
+                                            color: AppColors
+                                                .announcementPalette[i]
+                                                .withValues(alpha: 0.45),
+                                            blurRadius: 6,
+                                          ),
+                                        ]
+                                      : null,
                                 ),
+                                child: i == _selectedSwatchIndex
+                                    ? const Icon(
+                                        Icons.check,
+                                        size: 18,
+                                        color: AppColors.white,
+                                      )
+                                    : null,
                               ),
                             ),
                           ),
@@ -1097,16 +1121,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                         ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 14),
-                  OutlinedButton.icon(
-                    onPressed: _pickGallery,
-                    icon: const Icon(Icons.add_photo_alternate_outlined),
-                    label: Text(
-                      _photos.isEmpty
-                          ? 'Add Image (Optional)'
-                          : 'Add Image (${_photos.length} attached)',
-                    ),
                   ),
                   const SizedBox(height: 14),
                   ElevatedButton(

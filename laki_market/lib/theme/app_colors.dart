@@ -25,4 +25,15 @@ abstract final class AppColors {
 
   /// Dark mode subtle border/divider grey.
   static const Color darkBorder = Color(0xFF2E343C);
+
+  /// Vibrant Facebook-style background palette for text Announcements.
+  static const List<Color> announcementPalette = [
+    Color(0xFF0B6E4F), // Emerald Green
+    Color(0xFF1877F2), // Facebook Blue
+    Color(0xFF6D28D9), // Royal Purple
+    Color(0xFFD9383A), // Coral Red
+    Color(0xFFD97706), // Warm Amber
+    Color(0xFF0F766E), // Deep Teal
+    Color(0xFF1F2937), // Dark Slate
+  ];
 }

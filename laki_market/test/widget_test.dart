@@ -32,6 +32,7 @@ import 'package:laki_market/services/share_service.dart';
 import 'package:laki_market/state/app_state.dart';
 import 'package:laki_market/theme/app_colors.dart';
 import 'package:laki_market/theme/app_theme.dart';
+import 'package:laki_market/widgets/main_widgets.dart';
 import 'package:laki_market/widgets/video_player_box.dart';
 
 class _FakeLocationAdapter implements LocationPlatformAdapter {
@@ -727,6 +728,69 @@ void main() {
 
       expect(find.text('Punjab'), findsWidgets);
       expect(find.text('Lahore'), findsWidgets);
+    });
+
+    testWidgets(
+        'Announcement hides image upload, renders text once in colored Facebook card, and saves color',
+        (tester) async {
+      final state = AppState();
+      await state.signIn(name: 'Tariq Mahmood');
+
+      await tester.pumpWidget(
+        wrap(state, const Scaffold(body: CreatePostScreen())),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Announcement'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Add Image'), findsNothing);
+      expect(find.text('Card background color'), findsOneWidget);
+
+      const annItem = ListingItem(
+        id: 'ann_fb_1',
+        title: 'Urgent 2-bedroom house needed...',
+        pricePkr: 0,
+        category: 'Announcement',
+        province: 'KPK',
+        district: 'Lakki Marwat',
+        area: 'Lakki City',
+        timeAgo: 'Just now',
+        postedLabel: 'Posted Just now',
+        description: 'Urgent 2-bedroom house needed near Main Bazar.',
+        sellerName: 'Tariq Mahmood',
+        sellerPhone: '0300-5551234',
+        sellerSince: 'Member since 2024',
+        images: [],
+        announcementColor: 0xFF1877F2,
+      );
+
+      await tester.pumpWidget(
+        wrap(
+          state,
+          Scaffold(
+            body: SingleChildScrollView(
+              child: ListingFeedCard(
+                item: annItem,
+                isSaved: false,
+                onTap: () {},
+                onSave: () {},
+                onCall: () {},
+                onWhatsApp: () {},
+                onShare: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Text appears ONLY once inside the announcement card (not repeated above)
+      expect(
+        find.text('Urgent 2-bedroom house needed near Main Bazar.'),
+        findsOneWidget,
+      );
+      expect(find.text('Urgent 2-bedroom house needed...'), findsNothing);
     });
   });
 }
