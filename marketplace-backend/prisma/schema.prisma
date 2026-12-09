@@ -239,10 +239,11 @@ model Listing {
   province      String
   district      String
   area          String
-  contactPhone  String?          @map("contact_phone")
-  videoUrl      String?          @map("video_url")
-  videoPublicId String?          @map("video_public_id")
-  viewsCount    Int              @default(0) @map("views_count")
+  contactPhone      String?          @map("contact_phone")
+  videoUrl          String?          @map("video_url")
+  videoPublicId     String?          @map("video_public_id")
+  announcementColor Int?             @map("announcement_color")
+  viewsCount        Int              @default(0) @map("views_count")
   expiresAt     DateTime?        @map("expires_at")
   deletedAt     DateTime?        @map("deleted_at")
   createdAt     DateTime         @default(now()) @map("created_at")

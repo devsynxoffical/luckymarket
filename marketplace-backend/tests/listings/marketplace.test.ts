@@ -35,6 +35,7 @@ interface ListingRow {
   area: string;
   contactPhone: string | null;
   videoUrl: string | null;
+  announcementColor: number | null;
   viewsCount: number;
   expiresAt: Date | null;
   deletedAt: Date | null;
@@ -226,6 +227,7 @@ function createMarketplaceMockPrisma() {
           area: data.area,
           contactPhone: data.contactPhone,
           videoUrl: null,
+          announcementColor: data.announcementColor ?? null,
           viewsCount: 0,
           expiresAt: data.expiresAt,
           deletedAt: null,
@@ -398,7 +400,7 @@ test('Listings, Search & Favorites APIs: create, search, ownership, lifecycle, a
     assert.equal(createdBody.data.status, 'APPROVED');
     assert.equal(createdBody.data.price, 78000);
 
-    // 2. Seller creates free Announcement (price = 0)
+    // 2. Seller creates free Announcement (price = 0) with Facebook card color
     const announceRes = await fetch(`${baseUrl}/api/v1/listings`, {
       method: 'POST',
       headers: {
@@ -414,9 +416,14 @@ test('Listings, Search & Favorites APIs: create, search, ownership, lifecycle, a
         province: 'KPK',
         district: 'Lakki Marwat',
         area: 'Lakki City',
+        announcementColor: 0xff1877f2,
       }),
     });
     assert.equal(announceRes.status, 201);
+    const announceBody = (await announceRes.json()) as {
+      data: { announcementColor: number | null };
+    };
+    assert.equal(announceBody.data.announcementColor, 0xff1877f2);
 
     // 3. Public search matches query + province filter
     const searchRes = await fetch(

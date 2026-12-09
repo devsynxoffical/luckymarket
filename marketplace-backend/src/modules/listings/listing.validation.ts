@@ -33,6 +33,7 @@ export const createListingSchema = z
     district: z.string().trim().min(2).max(80),
     area: z.string().trim().min(2).max(120),
     contactPhone: z.string().trim().min(7).max(20).optional().nullable(),
+    announcementColor: z.coerce.number().int().optional().nullable(),
     attributes: z.array(listingAttributeInputSchema).max(25).optional(),
   })
   .strict();
@@ -63,6 +64,7 @@ export const updateListingSchema = z
     district: z.string().trim().min(2).max(80).optional(),
     area: z.string().trim().min(2).max(120).optional(),
     contactPhone: z.string().trim().min(7).max(20).optional().nullable(),
+    announcementColor: z.coerce.number().int().optional().nullable(),
     attributes: z.array(listingAttributeInputSchema).max(25).optional(),
   })
   .strict();

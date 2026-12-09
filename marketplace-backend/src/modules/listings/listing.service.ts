@@ -80,6 +80,7 @@ export interface ListingDto {
   area: string;
   contactPhone: string | null;
   videoUrl: string | null;
+  announcementColor: number | null;
   viewsCount: number;
   expiresAt: string | null;
   createdAt: string;
@@ -126,6 +127,7 @@ function toListingDto(
     area: listing.area,
     contactPhone: listing.contactPhone,
     videoUrl: listing.videoUrl,
+    announcementColor: listing.announcementColor,
     viewsCount: listing.viewsCount,
     expiresAt: listing.expiresAt ? listing.expiresAt.toISOString() : null,
     createdAt: listing.createdAt.toISOString(),
@@ -247,6 +249,7 @@ export class ListingService {
         district: input.district,
         area: input.area,
         contactPhone: input.contactPhone ?? null,
+        announcementColor: input.announcementColor ?? null,
         expiresAt,
         ...(input.attributes && input.attributes.length > 0
           ? {
@@ -568,6 +571,9 @@ export class ListingService {
           ...(input.area !== undefined ? { area: input.area } : {}),
           ...(input.contactPhone !== undefined
             ? { contactPhone: input.contactPhone }
+            : {}),
+          ...(input.announcementColor !== undefined
+            ? { announcementColor: input.announcementColor }
             : {}),
         },
         include: listingInclude,
