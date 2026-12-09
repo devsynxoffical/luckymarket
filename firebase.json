@@ -1,0 +1,11 @@
+{
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "  ",
+        "supportEmail": "support@lakki-market.firebaseapp.com"
+      }
+    }
+  }
+}

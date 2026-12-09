@@ -37,6 +37,9 @@ laki_market/ios/Flutter/ephemeral/
 laki_market/macos/Flutter/ephemeral/
 laki_market/windows/flutter/ephemeral/
 laki_market/linux/flutter/ephemeral/
+laki_market/android/.kotlin/
+.agents/
+skills-lock.json
 *.iml
 .idea/
 .vscode/
