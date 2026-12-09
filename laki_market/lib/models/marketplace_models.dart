@@ -15,6 +15,7 @@ class ListingItem {
     required this.title,
     required this.pricePkr,
     required this.category,
+    this.subcategory,
     required this.province,
     required this.district,
     required this.area,
@@ -39,6 +40,7 @@ class ListingItem {
   final String title;
   final int pricePkr;
   final String category;
+  final String? subcategory;
   final String province;
   final String district;
   final String area;
@@ -90,6 +92,7 @@ class ListingItem {
         'title': title,
         'pricePkr': pricePkr,
         'category': category,
+        if (subcategory != null) 'subcategory': subcategory,
         'province': province,
         'district': district,
         'area': area,
@@ -121,6 +124,7 @@ class ListingItem {
       title: json['title'] as String? ?? '',
       pricePkr: (json['pricePkr'] as num?)?.toInt() ?? 0,
       category: json['category'] as String? ?? 'Other',
+      subcategory: json['subcategory'] as String?,
       province: json['province'] as String? ?? 'KPK',
       district: json['district'] as String? ?? 'Lakki Marwat',
       area: json['area'] as String? ?? 'Lakki City',
@@ -152,6 +156,7 @@ class ListingItem {
     String? title,
     int? pricePkr,
     String? category,
+    String? subcategory,
     String? province,
     String? district,
     String? area,
@@ -169,6 +174,7 @@ class ListingItem {
       title: title ?? this.title,
       pricePkr: pricePkr ?? this.pricePkr,
       category: category ?? this.category,
+      subcategory: subcategory ?? this.subcategory,
       province: province ?? this.province,
       district: district ?? this.district,
       area: area ?? this.area,

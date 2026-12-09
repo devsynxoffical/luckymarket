@@ -792,6 +792,69 @@ void main() {
       );
       expect(find.text('Urgent 2-bedroom house needed...'), findsNothing);
     });
+
+    testWidgets(
+        'Home feed card shows only 1 main image and CreatePost updates Subcategory on Category change',
+        (tester) async {
+      final state = AppState();
+      await state.signIn(name: 'Tariq Mahmood');
+
+      const multiImageItem = ListingItem(
+        id: 'multi_pic_1',
+        title: 'Honda Civic 2022',
+        pricePkr: 5500000,
+        category: 'Vehicles',
+        subcategory: 'Cars',
+        province: 'KPK',
+        district: 'Lakki Marwat',
+        area: 'Lakki City',
+        timeAgo: 'Just now',
+        postedLabel: 'Posted Just now',
+        description: 'Full detail hidden on feed card.',
+        sellerName: 'Tariq Mahmood',
+        sellerPhone: '0300-5551234',
+        sellerSince: 'Member since 2024',
+        images: [
+          AppTheme.onboardingBikeAsset,
+          AppTheme.logoAsset,
+          AppTheme.onboardingBikeAsset,
+        ],
+      );
+
+      await tester.pumpWidget(
+        wrap(
+          state,
+          Scaffold(
+            body: SingleChildScrollView(
+              child: ListingFeedCard(
+                item: multiImageItem,
+                isSaved: false,
+                onTap: () {},
+                onSave: () {},
+                onCall: () {},
+                onWhatsApp: () {},
+                onShare: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LakkiListingImage), findsOneWidget);
+      expect(find.text('1 / 3'), findsOneWidget);
+      expect(find.text('Honda Civic 2022'), findsOneWidget);
+      expect(find.text('Full detail hidden on feed card.'), findsNothing);
+
+      // CreatePost shows Category -> Subcategory
+      await tester.pumpWidget(
+        wrap(state, const Scaffold(body: CreatePostScreen())),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Subcategory'), findsOneWidget);
+      expect(find.text('Standard Bikes'), findsOneWidget);
+    });
   });
 }
 

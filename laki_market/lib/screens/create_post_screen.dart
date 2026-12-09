@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../config/backend_config.dart';
+import '../data/marketplace_categories.dart';
 import '../data/pakistan_locations.dart';
 import '../l10n/app_localizations.dart';
 import '../models/marketplace_models.dart';
@@ -51,6 +52,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   final _areaController = TextEditingController(text: 'Lakki City');
   final _phoneController = TextEditingController(text: '0300-5551234');
   String _category = 'Motorcycles';
+  String _subcategory =
+      MarketplaceCategories.subcategoriesFor('Motorcycles').first;
   String _province = 'KPK';
   String _district = 'Lakki Marwat';
   bool _negotiable = true;
@@ -82,6 +85,11 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       _areaController.text = item.area;
       _phoneController.text = item.sellerPhone;
       _category = item.category;
+      final subs = MarketplaceCategories.subcategoriesFor(_category);
+      _subcategory =
+          item.subcategory != null && subs.contains(item.subcategory)
+              ? item.subcategory!
+              : subs.first;
       _province = PakistanLocations.selectableProvinces.contains(item.province)
           ? item.province
           : _province;
@@ -428,6 +436,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             title: title,
             pricePkr: price,
             category: _category,
+            subcategory: _subcategory,
             province: _province,
             district: _district,
             area: areaText,
@@ -806,23 +815,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                               initialValue: _category,
                               isExpanded: true,
                               dropdownColor: Theme.of(context).cardColor,
-                              items: const [
-                                'Motorcycles',
-                                'Vehicles',
-                                'Mobiles',
-                                'Electronics',
-                                'Shoes',
-                                'Clothing',
-                                'Grocery',
-                                'Furniture',
-                                'Agriculture',
-                                'Property',
-                                'Jobs',
-                                'Services',
-                                'Animals',
-                                'Books & Sports',
-                                'Other',
-                              ]
+                              items: MarketplaceCategories.categories
                                   .map(
                                     (e) => DropdownMenuItem<String>(
                                       value: e,
@@ -837,7 +830,12 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                   ? null
                                   : (v) {
                                       if (v != null) {
-                                        setState(() => _category = v);
+                                        final nextSubs = MarketplaceCategories
+                                            .subcategoriesFor(v);
+                                        setState(() {
+                                          _category = v;
+                                          _subcategory = nextSubs.first;
+                                        });
                                       }
                                     },
                             ),
@@ -858,6 +856,59 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                         ),
                       ),
                       const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Subcategory',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: Theme.of(context).colorScheme.onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            DropdownButtonFormField<String>(
+                              key: ValueKey('sub_${_category}_$_subcategory'),
+                              initialValue: MarketplaceCategories
+                                      .subcategoriesFor(_category)
+                                      .contains(_subcategory)
+                                  ? _subcategory
+                                  : MarketplaceCategories.subcategoriesFor(
+                                      _category,
+                                    ).first,
+                              isExpanded: true,
+                              dropdownColor: Theme.of(context).cardColor,
+                              items: MarketplaceCategories.subcategoriesFor(
+                                _category,
+                              )
+                                  .map(
+                                    (e) => DropdownMenuItem<String>(
+                                      value: e,
+                                      child: Text(
+                                        e,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: _isEditing
+                                  ? null
+                                  : (v) {
+                                      if (v != null) {
+                                        setState(() => _subcategory = v);
+                                      }
+                                    },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
                       Expanded(
                         child: LakkiLabeledField(
                           label: 'Price (PKR)',

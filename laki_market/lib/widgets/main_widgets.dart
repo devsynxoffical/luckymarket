@@ -232,7 +232,6 @@ class ListingFeedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final extraThumbs = item.images.skip(1).take(3).toList();
     final onSurface = Theme.of(context).colorScheme.onSurface;
     final onSurfaceVariant = Theme.of(context).colorScheme.onSurfaceVariant;
     final dividerColor = Theme.of(context).dividerColor;
@@ -344,38 +343,52 @@ class ListingFeedCard extends StatelessWidget {
                 const SizedBox(height: 12),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(14),
-                  child: AspectRatio(
-                    aspectRatio: 16 / 10,
-                    child: LakkiListingImage(
-                      path: item.images.first,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                ),
-                if (extraThumbs.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    children: extraThumbs
-                        .map(
-                          (img) => Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(10),
-                                child: AspectRatio(
-                                  aspectRatio: 4 / 3,
-                                  child: LakkiListingImage(
-                                    path: img,
-                                    fit: BoxFit.cover,
+                  child: Stack(
+                    children: [
+                      AspectRatio(
+                        aspectRatio: 16 / 10,
+                        child: LakkiListingImage(
+                          path: item.images.first,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      if (item.images.length > 1)
+                        Positioned(
+                          right: 10,
+                          bottom: 10,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.black.withValues(alpha: 0.72),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.photo_library_outlined,
+                                  size: 12,
+                                  color: AppColors.white,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '1 / ${item.images.length}',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.white,
                                   ),
                                 ),
-                              ),
+                              ],
                             ),
                           ),
-                        )
-                        .toList(),
+                        ),
+                    ],
                   ),
-                ],
+                ),
               ] else if (item.videoUrl != null &&
                   item.videoUrl!.isNotEmpty) ...[
                 const SizedBox(height: 12),

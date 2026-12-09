@@ -353,7 +353,10 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                           children: [
                             _MetaTag(
                               icon: Icons.category_outlined,
-                              label: item.category,
+                              label: (item.subcategory != null &&
+                                      item.subcategory!.isNotEmpty)
+                                  ? '${item.category} • ${item.subcategory}'
+                                  : item.category,
                             ),
                             _MetaTag(
                               icon: Icons.location_on_outlined,
