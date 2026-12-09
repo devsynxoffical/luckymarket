@@ -154,7 +154,9 @@ class ListingItem {
     String? description,
     List<String>? images,
     String? videoUrl,
+    bool clearVideo = false,
     bool? isNegotiable,
+    String? sellerPhone,
     PostStatus? status,
   }) {
     return ListingItem(
@@ -169,10 +171,10 @@ class ListingItem {
       postedLabel: postedLabel,
       description: description ?? this.description,
       sellerName: sellerName,
-      sellerPhone: sellerPhone,
+      sellerPhone: sellerPhone ?? this.sellerPhone,
       sellerSince: sellerSince,
       images: images ?? this.images,
-      videoUrl: videoUrl ?? this.videoUrl,
+      videoUrl: clearVideo ? null : (videoUrl ?? this.videoUrl),
       ownerId: ownerId,
       keywords: keywords,
       createdAtMs: createdAtMs,

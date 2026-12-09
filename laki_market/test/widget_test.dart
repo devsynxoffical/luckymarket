@@ -32,6 +32,7 @@ import 'package:laki_market/services/share_service.dart';
 import 'package:laki_market/state/app_state.dart';
 import 'package:laki_market/theme/app_colors.dart';
 import 'package:laki_market/theme/app_theme.dart';
+import 'package:laki_market/widgets/video_player_box.dart';
 
 class _FakeLocationAdapter implements LocationPlatformAdapter {
   _FakeLocationAdapter({
@@ -349,7 +350,47 @@ void main() {
 
       await tester.tap(find.text('Choose Video (Max 2 min)'));
       await tester.pumpAndSettle();
-      expect(find.text('Video attached: product_demo.mp4'), findsOneWidget);
+      expect(find.byType(LakkiVideoPlayerBox), findsOneWidget);
+
+      // Video-only post publishes without dummy bike fallback
+      final videoOnlyRes = state.createPost(
+        title: 'Demo Video Bike',
+        pricePkr: 195000,
+        category: 'Motorcycles',
+        province: 'KPK',
+        district: 'Lakki Marwat',
+        area: 'Lakki City',
+        description: 'Video-only listing test',
+        phone: '0300-1112233',
+        isNegotiable: true,
+        images: const [],
+        videoUrl: '/tmp/product_demo.mp4',
+      );
+      expect(videoOnlyRes.success, isTrue);
+      final created = state.myPosts.firstWhere(
+        (l) => l.title == 'Demo Video Bike',
+      );
+      expect(created.images, isEmpty);
+      expect(created.videoUrl, '/tmp/product_demo.mp4');
+
+      // OLX-style Edit Post updates full listing fields
+      await tester.pumpWidget(
+        wrap(state, CreatePostScreen(editingListing: created)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Edit Post'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Category locked while editing'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Category locked while editing'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Save Changes'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Save Changes'), findsOneWidget);
     });
 
     testWidgets('Chat 3-dot menu allows Block User (with Settings unblock) and Report User',

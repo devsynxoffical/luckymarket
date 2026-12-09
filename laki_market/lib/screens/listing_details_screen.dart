@@ -7,6 +7,7 @@ import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../widgets/brand_widgets.dart';
 import '../widgets/main_widgets.dart';
+import '../widgets/video_player_box.dart';
 import 'chat_details_screen.dart';
 import 'image_gallery_screen.dart';
 import 'profile_sub_screens.dart';
@@ -159,7 +160,17 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
               child: ListView(
                 padding: const EdgeInsets.only(bottom: 24),
                 children: [
-                  if (images.isEmpty)
+                  if (images.isEmpty &&
+                      item.videoUrl != null &&
+                      item.videoUrl!.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: LakkiVideoPlayerBox(
+                        path: item.videoUrl!,
+                        aspectRatio: 4 / 3,
+                      ),
+                    )
+                  else if (images.isEmpty)
                     Container(
                       margin: const EdgeInsets.symmetric(horizontal: 16),
                       padding: const EdgeInsets.symmetric(
@@ -302,43 +313,14 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                         ),
                       ),
                     ),
-                  if (item.videoUrl != null && item.videoUrl!.isNotEmpty)
+                  if (images.isNotEmpty &&
+                      item.videoUrl != null &&
+                      item.videoUrl!.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.primaryGreen.withValues(alpha: 0.10),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: AppColors.primaryGreen.withValues(alpha: 0.28),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.videocam_outlined,
-                              size: 20,
-                              color: AppColors.primaryGreen,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Product video attached: ${item.videoUrl!.split(RegExp(r'[/\\]')).last}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: onSurface,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                      child: LakkiVideoPlayerBox(
+                        path: item.videoUrl!,
+                        aspectRatio: 16 / 9,
                       ),
                     ),
                   Padding(

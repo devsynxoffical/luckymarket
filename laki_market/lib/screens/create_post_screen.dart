@@ -5,18 +5,20 @@ import 'package:image_picker/image_picker.dart';
 import '../config/backend_config.dart';
 import '../data/pakistan_locations.dart';
 import '../l10n/app_localizations.dart';
+import '../models/marketplace_models.dart';
 import '../services/backend_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
-import '../theme/app_theme.dart';
 import '../widgets/auth_widgets.dart';
 import '../widgets/main_widgets.dart';
+import '../widgets/video_player_box.dart';
 import 'profile_sub_screens.dart';
 
 /// Create Post screen supporting both Buy & Sell and Announcement modes.
 class CreatePostScreen extends StatefulWidget {
   const CreatePostScreen({
     super.key,
+    this.editingListing,
     this.onPublished,
     this.onPickFromCamera,
     this.onPickFromGallery,
@@ -24,6 +26,7 @@ class CreatePostScreen extends StatefulWidget {
     this.onPickVideoFromGallery,
   });
 
+  final ListingItem? editingListing;
   final VoidCallback? onPublished;
   final Future<String?> Function()? onPickFromCamera;
   final Future<List<String>> Function()? onPickFromGallery;
@@ -68,6 +71,36 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     AppColors.charcoal.withValues(alpha: 0.10),
     AppColors.white,
   ];
+
+  bool get _isEditing => widget.editingListing != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final item = widget.editingListing;
+    if (item != null) {
+      _isAnnouncement = item.category == 'Announcement';
+      _titleController.text = item.title;
+      _priceController.text = item.pricePkr.toString();
+      _descriptionController.text = item.description;
+      _areaController.text = item.area;
+      _phoneController.text = item.sellerPhone;
+      _category = item.category;
+      _province = PakistanLocations.selectableProvinces.contains(item.province)
+          ? item.province
+          : _province;
+      final districts = PakistanLocations.districtsFor(_province);
+      _district = districts.contains(item.district)
+          ? item.district
+          : (districts.isNotEmpty ? districts.first : item.district);
+      _negotiable = item.isNegotiable;
+      _photos.addAll(item.images);
+      _videoPath = item.videoUrl;
+      if (_isAnnouncement) {
+        _announcementController.text = item.description;
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -287,6 +320,10 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       _showError(l10n.t('enter_valid_price_error'));
       return;
     }
+    if (_photos.isEmpty && _videoPath == null) {
+      _showError('Please add at least 1 photo or a video');
+      return;
+    }
 
     setState(() {
       _isUploading = true;
@@ -296,23 +333,42 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     if (!mounted) return;
     setState(() => _uploadProgress = 0.85);
 
-    final result = AppScope.of(context).createPost(
-      title: title,
-      pricePkr: price,
-      category: _category,
-      province: _province,
-      district: _district,
-      area: _areaController.text.trim().isEmpty
-          ? 'Lakki City'
-          : _areaController.text.trim(),
-      description: _descriptionController.text.trim().isEmpty
-          ? 'Clean condition, ready for inspection.'
-          : _descriptionController.text.trim(),
-      phone: _phoneController.text.trim(),
-      isNegotiable: _negotiable,
-      images: _photos.isEmpty ? const [AppTheme.onboardingBikeAsset] : _photos,
-      videoUrl: _videoPath,
-    );
+    final areaText = _areaController.text.trim().isEmpty
+        ? 'Lakki City'
+        : _areaController.text.trim();
+    final descText = _descriptionController.text.trim().isEmpty
+        ? 'Clean condition, ready for inspection.'
+        : _descriptionController.text.trim();
+    final phoneText = _phoneController.text.trim();
+
+    final result = _isEditing
+        ? AppScope.of(context).updatePost(
+            id: widget.editingListing!.id,
+            title: title,
+            pricePkr: price,
+            description: descText,
+            province: _province,
+            district: _district,
+            area: areaText,
+            phone: phoneText,
+            isNegotiable: _negotiable,
+            images: List<String>.from(_photos),
+            videoUrl: _videoPath,
+            clearVideo: _videoPath == null,
+          )
+        : AppScope.of(context).createPost(
+            title: title,
+            pricePkr: price,
+            category: _category,
+            province: _province,
+            district: _district,
+            area: areaText,
+            description: descText,
+            phone: phoneText,
+            isNegotiable: _negotiable,
+            images: List<String>.from(_photos),
+            videoUrl: _videoPath,
+          );
 
     if (!mounted) return;
     setState(() {
@@ -321,6 +377,20 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     });
     if (!result.success) {
       _showError(l10n.t(result.errorKey ?? 'invalid_post_fields'));
+      return;
+    }
+    if (_isEditing) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            BackendConfig.isApiEnabled
+                ? 'Post updated!'
+                : 'Post updated locally on this device.',
+          ),
+          backgroundColor: AppColors.primaryGreen,
+        ),
+      );
+      Navigator.of(context).pop();
       return;
     }
     _titleController.clear();
@@ -352,23 +422,54 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     final phone = _phoneController.text.trim().isEmpty
         ? AppScope.of(context).userPhone
         : _phoneController.text.trim();
-    final res = AppScope.of(context).createPost(
-      title: text.length > 42 ? '${text.substring(0, 42)}...' : text,
-      pricePkr: 0,
-      category: 'Announcement',
-      province: _province,
-      district: _district,
-      area: _areaController.text.trim().isEmpty
-          ? 'Main Bazar'
-          : _areaController.text.trim(),
-      description: text,
-      phone: phone,
-      isNegotiable: false,
-      images: List<String>.from(_photos),
-      videoUrl: _videoPath,
-    );
+    final title = text.length > 42 ? '${text.substring(0, 42)}...' : text;
+    final areaText = _areaController.text.trim().isEmpty
+        ? 'Main Bazar'
+        : _areaController.text.trim();
+    final res = _isEditing
+        ? AppScope.of(context).updatePost(
+            id: widget.editingListing!.id,
+            title: title,
+            pricePkr: 0,
+            description: text,
+            province: _province,
+            district: _district,
+            area: areaText,
+            phone: phone,
+            isNegotiable: false,
+            images: List<String>.from(_photos),
+            videoUrl: _videoPath,
+            clearVideo: _videoPath == null,
+          )
+        : AppScope.of(context).createPost(
+            title: title,
+            pricePkr: 0,
+            category: 'Announcement',
+            province: _province,
+            district: _district,
+            area: areaText,
+            description: text,
+            phone: phone,
+            isNegotiable: false,
+            images: List<String>.from(_photos),
+            videoUrl: _videoPath,
+          );
     if (!res.success) {
       _showError(l10n.t(res.errorKey ?? 'invalid_post_fields'));
+      return;
+    }
+    if (_isEditing) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            BackendConfig.isApiEnabled
+                ? 'Announcement updated!'
+                : 'Announcement updated locally on this device.',
+          ),
+          backgroundColor: AppColors.primaryGreen,
+        ),
+      );
+      Navigator.of(context).pop();
       return;
     }
     _announcementController.clear();
@@ -393,38 +494,40 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
 
-    return SafeArea(
+    final content = SafeArea(
       child: Column(
         children: [
-          const LakkiTabHeader(title: 'Create Post'),
+          if (!_isEditing) const LakkiTabHeader(title: 'Create Post'),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: _ModeCard(
-                        icon: Icons.sell_outlined,
-                        title: 'Buy & Sell',
-                        subtitle: 'Sell an item',
-                        selected: !_isAnnouncement,
-                        onTap: () => setState(() => _isAnnouncement = false),
+                if (!_isEditing) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _ModeCard(
+                          icon: Icons.sell_outlined,
+                          title: 'Buy & Sell',
+                          subtitle: 'Sell an item',
+                          selected: !_isAnnouncement,
+                          onTap: () => setState(() => _isAnnouncement = false),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _ModeCard(
-                        icon: Icons.campaign_outlined,
-                        title: 'Announcement',
-                        subtitle: 'Wanted or notice',
-                        selected: _isAnnouncement,
-                        onTap: () => setState(() => _isAnnouncement = true),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _ModeCard(
+                          icon: Icons.campaign_outlined,
+                          title: 'Announcement',
+                          subtitle: 'Wanted or notice',
+                          selected: _isAnnouncement,
+                          onTap: () => setState(() => _isAnnouncement = true),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 if (!_isAnnouncement) ...[
                   Container(
                     padding: const EdgeInsets.all(12),
@@ -626,55 +729,33 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                         ),
                         if (_videoPath != null) ...[
                           const SizedBox(height: 12),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.primaryGreen.withValues(
-                                alpha: 0.1,
+                          Stack(
+                            children: [
+                              LakkiVideoPlayerBox(
+                                path: _videoPath!,
+                                aspectRatio: 16 / 9,
                               ),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: AppColors.primaryGreen.withValues(
-                                  alpha: 0.3,
-                                ),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.videocam,
-                                  size: 18,
-                                  color: AppColors.primaryGreen,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    'Video attached: ${_videoPath!.split(RegExp(r'[/\\]')).last}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurface,
+                              Positioned(
+                                top: 8,
+                                right: 8,
+                                child: GestureDetector(
+                                  onTap: () =>
+                                      setState(() => _videoPath = null),
+                                  child: Container(
+                                    padding: const EdgeInsets.all(6),
+                                    decoration: const BoxDecoration(
+                                      color: AppColors.accentRed,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(
+                                      Icons.close,
+                                      size: 16,
+                                      color: AppColors.white,
                                     ),
                                   ),
                                 ),
-                                InkWell(
-                                  onTap: () =>
-                                      setState(() => _videoPath = null),
-                                  child: const Icon(
-                                    Icons.close,
-                                    size: 18,
-                                    color: AppColors.accentRed,
-                                  ),
-                                ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                         ],
                       ],
@@ -733,10 +814,27 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                     ),
                                   )
                                   .toList(),
-                              onChanged: (v) {
-                                if (v != null) setState(() => _category = v);
-                              },
+                              onChanged: _isEditing
+                                  ? null
+                                  : (v) {
+                                      if (v != null) {
+                                        setState(() => _category = v);
+                                      }
+                                    },
                             ),
+                            if (_isEditing)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  'Category locked while editing',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
                       ),
@@ -844,7 +942,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                   const SizedBox(height: 6),
                   ElevatedButton(
                     onPressed: _publishBuySell,
-                    child: const Text('Publish Post'),
+                    child: Text(_isEditing ? 'Save Changes' : 'Publish Post'),
                   ),
                 ] else ...[
                   Container(
@@ -968,7 +1066,9 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                   const SizedBox(height: 14),
                   ElevatedButton(
                     onPressed: _publishAnnouncement,
-                    child: const Text('Publish Announcement'),
+                    child: Text(
+                      _isEditing ? 'Save Changes' : 'Publish Announcement',
+                    ),
                   ),
                 ],
               ],
@@ -976,6 +1076,11 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           ),
         ],
       ),
+    );
+    if (!_isEditing) return content;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Edit Post')),
+      body: content,
     );
   }
 }

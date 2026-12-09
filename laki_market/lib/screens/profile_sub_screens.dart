@@ -11,6 +11,7 @@ import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../widgets/auth_widgets.dart';
 import '../widgets/main_widgets.dart';
+import 'create_post_screen.dart';
 import 'listing_details_screen.dart';
 
 /// My Posts screen with all 6 status states & filter chips.
@@ -179,71 +180,10 @@ class _MyPostCard extends StatelessWidget {
 
   final ListingItem item;
 
-  void _openEditDialog(BuildContext context, AppState state) {
-    final titleCtrl = TextEditingController(text: item.title);
-    final priceCtrl = TextEditingController(text: item.pricePkr.toString());
-    final descCtrl = TextEditingController(text: item.description);
-
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.white,
-        title: const Text(
-          'Edit Post',
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            color: AppColors.black,
-          ),
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              LakkiLabeledField(
-                label: 'Title',
-                hintText: 'Product title',
-                controller: titleCtrl,
-              ),
-              const SizedBox(height: 12),
-              LakkiLabeledField(
-                label: 'Price (PKR)',
-                hintText: '285000',
-                controller: priceCtrl,
-                keyboardType: TextInputType.number,
-              ),
-              const SizedBox(height: 12),
-              LakkiLabeledField(
-                label: 'Description',
-                hintText: 'Condition & details',
-                controller: descCtrl,
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final updatedTitle = titleCtrl.text.trim();
-              if (updatedTitle.isNotEmpty) {
-                state.updatePost(
-                  id: item.id,
-                  title: updatedTitle,
-                  pricePkr: int.tryParse(priceCtrl.text.trim()) ?? item.pricePkr,
-                  description: descCtrl.text,
-                );
-              }
-              Navigator.of(dialogContext).pop();
-            },
-            style: ElevatedButton.styleFrom(
-              minimumSize: const Size(96, 40),
-            ),
-            child: const Text('Save'),
-          ),
-        ],
+  void _openEditScreen(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CreatePostScreen(editingListing: item),
       ),
     );
   }
@@ -350,12 +290,40 @@ class _MyPostCard extends StatelessWidget {
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(10),
-                  child: LakkiListingImage(
-                    path: item.primaryImage,
-                    width: 78,
-                    height: 78,
-                    fit: BoxFit.cover,
-                  ),
+                  child: (item.primaryImage.isEmpty &&
+                          item.videoUrl != null &&
+                          item.videoUrl!.isNotEmpty)
+                      ? Container(
+                          width: 78,
+                          height: 78,
+                          color: AppColors.charcoal,
+                          alignment: Alignment.center,
+                          child: const Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.play_circle_fill,
+                                size: 28,
+                                color: AppColors.white,
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                'Video',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : LakkiListingImage(
+                          path: item.primaryImage,
+                          width: 78,
+                          height: 78,
+                          fit: BoxFit.cover,
+                        ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -506,7 +474,7 @@ class _MyPostCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: () => _openEditDialog(context, state),
+                      onPressed: () => _openEditScreen(context),
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size.fromHeight(40),
                       ),

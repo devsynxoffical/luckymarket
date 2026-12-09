@@ -8,6 +8,7 @@ import '../models/marketplace_models.dart';
 import '../screens/notifications_screen.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
+import 'video_player_box.dart';
 import '../theme/app_theme.dart';
 import 'brand_widgets.dart';
 
@@ -412,6 +413,9 @@ class ListingFeedCard extends StatelessWidget {
                       .toList(),
                 ),
               ],
+            ] else if (item.videoUrl != null && item.videoUrl!.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              LakkiVideoPlayerBox(path: item.videoUrl!, aspectRatio: 16 / 10),
             ] else ...[
               const SizedBox(height: 12),
               Container(
@@ -611,12 +615,40 @@ class CompactListingCard extends StatelessWidget {
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(12),
-              child: LakkiListingImage(
-                path: item.primaryImage,
-                width: 88,
-                height: 76,
-                fit: BoxFit.cover,
-              ),
+              child: (item.primaryImage.isEmpty &&
+                      item.videoUrl != null &&
+                      item.videoUrl!.isNotEmpty)
+                  ? Container(
+                      width: 88,
+                      height: 76,
+                      color: AppColors.charcoal,
+                      alignment: Alignment.center,
+                      child: const Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.play_circle_fill,
+                            size: 30,
+                            color: AppColors.white,
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Video',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : LakkiListingImage(
+                      path: item.primaryImage,
+                      width: 88,
+                      height: 76,
+                      fit: BoxFit.cover,
+                    ),
             ),
             const SizedBox(width: 12),
             Expanded(

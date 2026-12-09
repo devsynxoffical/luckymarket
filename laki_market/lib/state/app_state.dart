@@ -603,13 +603,17 @@ class AppState extends ChangeNotifier {
         errorKey: 'invalid_post_fields',
       );
     }
+    final hasValidVideo =
+        videoUrl != null && BackendService.isSupportedVideoPath(videoUrl);
     final rawImages = images ??
-        (isAnnouncement ? const <String>[] : const [AppTheme.onboardingBikeAsset]);
+        ((isAnnouncement || hasValidVideo)
+            ? const <String>[]
+            : const [AppTheme.onboardingBikeAsset]);
     final validImages = rawImages
         .where(BackendService.isSupportedImagePath)
         .take(BackendService.maxImagesPerPost)
         .toList();
-    if (!isAnnouncement && validImages.isEmpty) {
+    if (!isAnnouncement && validImages.isEmpty && !hasValidVideo) {
       return const BackendActionResult(
         success: false,
         errorKey: 'invalid_post_images',
@@ -698,6 +702,14 @@ class AppState extends ChangeNotifier {
     required String title,
     required int pricePkr,
     required String description,
+    String? province,
+    String? district,
+    String? area,
+    String? phone,
+    bool? isNegotiable,
+    List<String>? images,
+    String? videoUrl,
+    bool clearVideo = false,
   }) {
     final item = _listings.where((e) => e.id == id).firstOrNull;
     if (item == null) {
@@ -709,10 +721,31 @@ class AppState extends ChangeNotifier {
       currentUserId: _userId,
     );
     if (!auth.success) return auth;
-    if (title.trim().isEmpty || pricePkr <= 0 || description.trim().isEmpty) {
+    final isAnnouncement = item.category == 'Announcement';
+    if (title.trim().isEmpty ||
+        (!isAnnouncement && pricePkr <= 0) ||
+        description.trim().isEmpty) {
       return const BackendActionResult(
         success: false,
         errorKey: 'invalid_post_fields',
+      );
+    }
+    final nextImages = images
+        ?.where(BackendService.isSupportedImagePath)
+        .take(BackendService.maxImagesPerPost)
+        .toList();
+    final nextVideo = clearVideo
+        ? null
+        : (videoUrl != null && BackendService.isSupportedVideoPath(videoUrl)
+            ? videoUrl.trim()
+            : item.videoUrl);
+    if (!isAnnouncement &&
+        nextImages != null &&
+        nextImages.isEmpty &&
+        nextVideo == null) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'invalid_post_images',
       );
     }
     _listings = _listings
@@ -722,6 +755,20 @@ class AppState extends ChangeNotifier {
                   title: title.trim(),
                   pricePkr: pricePkr,
                   description: description.trim(),
+                  province: province?.trim().isNotEmpty == true
+                      ? province!.trim()
+                      : e.province,
+                  district: district?.trim().isNotEmpty == true
+                      ? district!.trim()
+                      : e.district,
+                  area: area?.trim().isNotEmpty == true ? area!.trim() : e.area,
+                  sellerPhone: phone?.trim().isNotEmpty == true
+                      ? phone!.trim()
+                      : e.sellerPhone,
+                  isNegotiable: isNegotiable ?? e.isNegotiable,
+                  images: nextImages,
+                  videoUrl: nextVideo,
+                  clearVideo: clearVideo,
                 )
               : e,
         )
