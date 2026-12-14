@@ -46,6 +46,7 @@ dependencies:
   firebase_auth: ^7.1.0
   google_sign_in: ^7.2.0
   video_player: ^2.14.1
+  google_fonts: ^8.2.1
 
 dev_dependencies:
   flutter_test:
@@ -71,7 +72,9 @@ flutter:
 
   assets:
     - assets/images/logo.png
+    - assets/images/login_collage.png
     - assets/images/onboarding_bike.jpg
+    - assets/images/categories/
     - assets/images/products/
     - assets/icons/
 

@@ -7,6 +7,8 @@ import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../widgets/main_widgets.dart';
+import 'create_edit_shop_screen.dart';
+import 'manage_shop_screen.dart';
 import 'profile_sub_screens.dart';
 import 'settings_screen.dart';
 import 'sign_in_screen.dart';
@@ -40,7 +42,7 @@ class ProfileScreen extends StatelessWidget {
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     color: Theme.of(context).cardColor,
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: Theme.of(context).dividerColor),
                   ),
                   child: Row(
@@ -142,6 +144,25 @@ class ProfileScreen extends StatelessWidget {
                 _MenuCard(
                   items: [
                     _MenuRowData(
+                      icon: Icons.storefront_outlined,
+                      iconColor: AppColors.primaryGreen,
+                      label: state.myShop == null
+                          ? l10n.t('create_your_shop')
+                          : l10n.t('my_shop'),
+                      onTap: () {
+                        if (!state.isLoggedIn) {
+                          _push(context, const SignInScreen());
+                          return;
+                        }
+                        _push(
+                          context,
+                          state.myShop == null
+                              ? const CreateEditShopScreen()
+                              : const ManageShopScreen(),
+                        );
+                      },
+                    ),
+                    _MenuRowData(
                       icon: Icons.inventory_2_outlined,
                       iconColor: AppColors.primaryGreen,
                       label: l10n.t('my_posts'),
@@ -229,7 +250,7 @@ class _MenuCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: dividerColor),
       ),
       child: Column(
@@ -239,7 +260,7 @@ class _MenuCard extends StatelessWidget {
             children: [
               InkWell(
                 onTap: item.onTap,
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(12),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,

@@ -12,18 +12,28 @@ import 'package:laki_market/data/dummy_catalog.dart';
 import 'package:laki_market/data/pakistan_locations.dart';
 import 'package:laki_market/l10n/app_localizations.dart';
 import 'package:laki_market/main.dart';
+import 'package:laki_market/models/banner_models.dart';
 import 'package:laki_market/models/marketplace_models.dart';
+import 'package:laki_market/models/shop_models.dart';
+import 'package:laki_market/screens/add_edit_shop_product_screen.dart';
+import 'package:laki_market/screens/all_listings_screen.dart';
+import 'package:laki_market/screens/category_selection_screen.dart';
 import 'package:laki_market/screens/chat_details_screen.dart';
+import 'package:laki_market/screens/create_account_screen.dart';
 import 'package:laki_market/screens/create_post_screen.dart';
 import 'package:laki_market/screens/explore_screen.dart';
 import 'package:laki_market/screens/help_support_screen.dart';
 import 'package:laki_market/screens/home_screen.dart';
 import 'package:laki_market/screens/listing_details_screen.dart';
 import 'package:laki_market/screens/main_shell_screen.dart';
+import 'package:laki_market/screens/manage_shop_screen.dart';
 import 'package:laki_market/screens/privacy_policy_screen.dart';
 import 'package:laki_market/screens/profile_screen.dart';
 import 'package:laki_market/screens/settings_screen.dart';
+import 'package:laki_market/screens/shop_profile_screen.dart';
+import 'package:laki_market/screens/shops_screen.dart';
 import 'package:laki_market/screens/sign_in_screen.dart';
+import 'package:laki_market/screens/splash_screen.dart';
 import 'package:laki_market/services/auth_service.dart';
 import 'package:laki_market/services/backend_service.dart';
 import 'package:laki_market/services/contact_service.dart';
@@ -187,6 +197,7 @@ void main() {
   group('Security & Ownership + Search', () {
     test('Owner can edit, mark sold, and delete own listing; cannot delete other listing', () async {
       final state = AppState();
+      state.markGuestScrollPromptShown();
       await state.signIn(name: 'Tariq Mahmood');
 
       // Tariq owns 'cg125'; Bilal Khan owns 'tractor'
@@ -206,6 +217,7 @@ void main() {
 
     test('Search matches title, category, location, and manages search history', () {
       final state = AppState();
+      state.markGuestScrollPromptShown();
       expect(state.searchListings(query: 'tractor').length, greaterThanOrEqualTo(1));
       expect(state.searchListings(query: 'Mobiles').length, greaterThanOrEqualTo(1));
       expect(state.searchListings(query: 'Peshawar').length, greaterThanOrEqualTo(1));
@@ -273,6 +285,7 @@ void main() {
     testWidgets('Explore filter panel is closed initially and opens when tapping Filters',
         (tester) async {
       final state = AppState();
+      state.markGuestScrollPromptShown();
       await tester.pumpWidget(wrap(state, const Scaffold(body: ExploreScreen())));
       expect(find.text('Filter Listings'), findsNothing);
 
@@ -284,6 +297,7 @@ void main() {
     testWidgets('Create Post supports Camera/Gallery, reorder, remove, and cancel preserves text',
         (tester) async {
       final state = AppState();
+      state.markGuestScrollPromptShown();
       await state.signIn(name: 'Tariq Mahmood');
       var pickCalls = 0;
 
@@ -307,7 +321,10 @@ void main() {
 
       // Enter product title, then cancel camera -> title must be preserved
       await tester.enterText(
-        find.widgetWithText(TextField, 'e.g., Honda CG 125 2023'),
+        find.widgetWithText(
+          TextField,
+          'e.g., Honda CG 125 2023 / مثال: ہونڈا سی جی 125',
+        ),
         'My Test Bike',
       );
       await tester.tap(find.text('Camera'));
@@ -326,12 +343,13 @@ void main() {
       expect(find.text('1 / 15 added'), findsOneWidget);
     });
 
-    testWidgets('Create Post Option A supports 2-min video via Camera and Gallery',
+    testWidgets('Create Post supports 5-min video via Camera and Gallery',
         (tester) async {
       final state = AppState();
+      state.markGuestScrollPromptShown();
       await state.signIn(name: 'Tariq Mahmood');
       expect(BackendService.maxImagesPerPost, 15);
-      expect(BackendService.maxVideoDuration, const Duration(minutes: 2));
+      expect(BackendService.maxVideoDuration, const Duration(minutes: 5));
 
       await tester.pumpWidget(
         wrap(
@@ -347,9 +365,9 @@ void main() {
 
       await tester.tap(find.text('Gallery'));
       await tester.pumpAndSettle();
-      expect(find.text('Choose Video (Max 2 min)'), findsOneWidget);
+      expect(find.text('Choose Video (Max 5 min)'), findsOneWidget);
 
-      await tester.tap(find.text('Choose Video (Max 2 min)'));
+      await tester.tap(find.text('Choose Video (Max 5 min)'));
       await tester.pumpAndSettle();
       expect(find.byType(LakkiVideoPlayerBox), findsOneWidget);
 
@@ -381,11 +399,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Edit Post'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Category locked while editing'),
+        find.text('Motorcycles'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Category locked while editing'), findsOneWidget);
+      expect(find.text('Motorcycles'), findsOneWidget);
+      expect(find.byIcon(Icons.chevron_right), findsNothing);
       await tester.scrollUntilVisible(
         find.text('Save Changes'),
         200,
@@ -397,6 +416,7 @@ void main() {
     testWidgets('Chat 3-dot menu allows Block User (with Settings unblock) and Report User',
         (tester) async {
       final state = AppState();
+      state.markGuestScrollPromptShown();
       await state.signIn(name: 'Tariq Mahmood');
       final threadId = state.chats.first.id;
 
@@ -455,21 +475,27 @@ void main() {
 
     testWidgets('ListingDetailsScreen enforces login before Call/WhatsApp', (tester) async {
       final state = AppState();
+      state.markGuestScrollPromptShown();
       final item = state.activeListings.first;
       await tester.pumpWidget(
         wrap(state, ListingDetailsScreen(listing: item)),
       );
       await tester.tap(find.text('Call'));
       await tester.pumpAndSettle();
-      expect(find.text('Sign in to Lakki Market'), findsOneWidget);
+      expect(find.byType(SignInScreen), findsOneWidget);
+      expect(find.text('Welcome Back!'), findsOneWidget);
     });
 
     testWidgets('MainShellScreen renders 5 tabs and SplashScreen boots cleanly', (tester) async {
       final state = AppState();
+      state.markGuestScrollPromptShown();
       await state.signIn(name: 'Tariq Mahmood');
       await tester.pumpWidget(wrap(state, const MainShellScreen()));
       expect(find.text('Home'), findsOneWidget);
-      expect(find.text('Explore'), findsOneWidget);
+      expect(find.text('Shop'), findsOneWidget);
+      expect(find.text('Sell'), findsOneWidget);
+      expect(find.text('Chat'), findsOneWidget);
+      expect(find.text('Profile'), findsOneWidget);
 
       await tester.pumpWidget(
         MyApp(autoNavigateSplash: false, initialState: state),
@@ -480,6 +506,7 @@ void main() {
     testWidgets('SignInScreen renders official Google & Facebook SVG logos and minimal placeholders',
         (tester) async {
       final state = AppState();
+      state.markGuestScrollPromptShown();
       await tester.pumpWidget(wrap(state, const SignInScreen()));
 
       expect(find.byType(SvgPicture), findsNWidgets(2));
@@ -522,6 +549,7 @@ void main() {
     testWidgets('Dark Mode, Settings deduplication, Notifications toggle, and Home market visibility',
         (tester) async {
       final state = AppState();
+      state.markGuestScrollPromptShown();
       await state.signIn(name: 'Tariq Mahmood');
       state.setThemeMode(ThemeMode.dark);
 
@@ -554,10 +582,11 @@ void main() {
       expect(find.text('+92 345 2652908'), findsNWidgets(2));
       expect(find.text('Facebook Page'), findsNothing);
 
-      // HomeScreen shows Market section immediately
+      // HomeScreen shows minimal branding and filter button
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(wrap(state, const Scaffold(body: HomeScreen())));
-      expect(find.textContaining('Market ·'), findsOneWidget);
+      expect(find.text('Lakki Market'), findsOneWidget);
+      expect(find.byIcon(Icons.tune), findsOneWidget);
     });
 
     testWidgets('HomeScreen GPS button shows Enable Location dialog when GPS is OFF and re-checks on resume',
@@ -673,6 +702,7 @@ void main() {
         'MainShellScreen back button returns to Home first and requires double-back to exit',
         (tester) async {
       final state = AppState();
+      state.markGuestScrollPromptShown();
       await tester.pumpWidget(
         wrap(state, const MainShellScreen(initialIndex: 1)),
       );
@@ -681,8 +711,8 @@ void main() {
       // Starting on Explore (index 1); simulate system Back -> switches to Home (index 0)
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      final navBar = tester.widget<BottomNavigationBar>(
-        find.byType(BottomNavigationBar),
+      final navBar = tester.widget<FloatingNavBar>(
+        find.byType(FloatingNavBar),
       );
       expect(navBar.currentIndex, 0);
 
@@ -731,9 +761,10 @@ void main() {
     });
 
     testWidgets(
-        'Announcement hides image upload, renders text once in colored Facebook card, and saves color',
+        'CreatePostScreen removes Announcement, shows bilingual hints, WhatsApp field, and enforces 5-min video',
         (tester) async {
       final state = AppState();
+      state.markGuestScrollPromptShown();
       await state.signIn(name: 'Tariq Mahmood');
 
       await tester.pumpWidget(
@@ -741,62 +772,70 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Announcement'));
+      // Announcement & Listing Language toggle are removed from CreatePostScreen
+      expect(find.text('Announcement'), findsNothing);
+      expect(find.text('Card background color'), findsNothing);
+      expect(find.text('Listing Language:'), findsNothing);
+
+      // Hint appears inside Description box; switching Settings to Urdu shows Urdu + English
+      await tester.scrollUntilVisible(
+        find.textContaining('Mention bike model, year, engine condition'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(
+        find.textContaining('Mention bike model, year, engine condition'),
+        findsOneWidget,
+      );
+      state.setLanguage(isUrdu: true);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Mention bike model, year, engine condition'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('موٹر سائیکل کا ماڈل'),
+        findsOneWidget,
+      );
+      state.setLanguage(isUrdu: false);
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Add Image'), findsNothing);
-      expect(find.text('Card background color'), findsOneWidget);
+      // Unchecking same WhatsApp reveals separate WhatsApp field
+      expect(find.text('WhatsApp number'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('WhatsApp number is the same as contact number'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(
+        find.text('WhatsApp number is the same as contact number'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('WhatsApp number'), findsOneWidget);
 
-      const annItem = ListingItem(
-        id: 'ann_fb_1',
-        title: 'Urgent 2-bedroom house needed...',
-        pricePkr: 0,
-        category: 'Announcement',
+      // State enforces 5-minute (300s) video limit
+      final overLimit = state.createPost(
+        title: 'Test Bike',
+        pricePkr: 100000,
+        category: 'Motorcycles',
         province: 'KPK',
         district: 'Lakki Marwat',
         area: 'Lakki City',
-        timeAgo: 'Just now',
-        postedLabel: 'Posted Just now',
-        description: 'Urgent 2-bedroom house needed near Main Bazar.',
-        sellerName: 'Tariq Mahmood',
-        sellerPhone: '0300-5551234',
-        sellerSince: 'Member since 2024',
-        images: [],
-        announcementColor: 0xFF1877F2,
+        description: 'Good bike',
+        phone: '0300-5551234',
+        isNegotiable: true,
+        videoUrl: 'sample.mp4',
+        videoDurationSeconds: 301,
       );
-
-      await tester.pumpWidget(
-        wrap(
-          state,
-          Scaffold(
-            body: SingleChildScrollView(
-              child: ListingFeedCard(
-                item: annItem,
-                isSaved: false,
-                onTap: () {},
-                onSave: () {},
-                onCall: () {},
-                onWhatsApp: () {},
-                onShare: () {},
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Text appears ONLY once inside the announcement card (not repeated above)
-      expect(
-        find.text('Urgent 2-bedroom house needed near Main Bazar.'),
-        findsOneWidget,
-      );
-      expect(find.text('Urgent 2-bedroom house needed...'), findsNothing);
+      expect(overLimit.success, isFalse);
+      expect(overLimit.errorKey, 'video_too_long');
     });
 
     testWidgets(
         'Home feed card shows only 1 main image and CreatePost updates Subcategory on Category change',
         (tester) async {
       final state = AppState();
+      state.markGuestScrollPromptShown();
       await state.signIn(name: 'Tariq Mahmood');
 
       const multiImageItem = ListingItem(
@@ -846,14 +885,536 @@ void main() {
       expect(find.text('Honda Civic 2022'), findsOneWidget);
       expect(find.text('Full detail hidden on feed card.'), findsNothing);
 
-      // CreatePost shows Category -> Subcategory
+      // CreatePost shows visual Category & Subcategory selector
       await tester.pumpWidget(
         wrap(state, const Scaffold(body: CreatePostScreen())),
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Subcategory'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.textContaining('Category & Subcategory'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.textContaining('Category & Subcategory'), findsOneWidget);
       expect(find.text('Standard Bikes'), findsOneWidget);
+
+      await tester.tap(find.text('Standard Bikes'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CategorySelectionScreen), findsOneWidget);
+    });
+
+    testWidgets(
+        'HomeScreen opens Filters & Sorting bottom sheet and filters listings',
+        (tester) async {
+      final state = AppState();
+      state.markGuestScrollPromptShown();
+      await tester.pumpWidget(wrap(state, const Scaffold(body: HomeScreen())));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.tune));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Filters & Sorting'), findsOneWidget);
+      expect(find.text('Sort by'), findsOneWidget);
+      expect(find.text('Apply Filters'), findsOneWidget);
+
+      await tester.tap(find.text('Apply Filters'));
+      await tester.pumpAndSettle();
+      expect(find.text('Filters & Sorting'), findsNothing);
+    });
+
+    testWidgets(
+        'HomeScreen displays 3-row header, active banners, visual categories, Recently Viewed, All Ads vs Nearby Ads, and 3-dot menu',
+        (tester) async {
+      final state = AppState();
+      state.markGuestScrollPromptShown();
+      state.adminUpsertBanner(
+        banner: const PromotionalBanner(
+          id: 'b_active',
+          title: 'Welcome to Lakki Market',
+          subtitle: 'Buy and sell across Pakistan',
+          badgeText: 'Laki Market',
+          imageUrl: AppTheme.logoAsset,
+          isActive: true,
+        ),
+        isAuthorizedAdmin: true,
+      );
+      state.adminUpsertBanner(
+        banner: const PromotionalBanner(
+          id: 'b_inactive',
+          title: 'Hidden Inactive Banner',
+          imageUrl: AppTheme.logoAsset,
+          isActive: false,
+        ),
+        isAuthorizedAdmin: true,
+      );
+
+      await tester.pumpWidget(wrap(state, const Scaffold(body: HomeScreen())));
+      await tester.pumpAndSettle();
+
+      // Active banner shows, inactive banner never shows
+      expect(find.text('Welcome to Lakki Market'), findsOneWidget);
+      expect(find.text('Hidden Inactive Banner'), findsNothing);
+
+      // Categories include Mobiles
+      expect(find.text('Mobiles'), findsOneWidget);
+
+      // All Pakistan shows "All Ads", NOT "Nearby Ads"
+      state.setLocation(const SelectedLocation.allPakistan());
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('All Ads'),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(CustomScrollView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(find.text('All Ads'), findsOneWidget);
+      expect(find.text('Nearby Ads'), findsNothing);
+
+      // Selecting a specific location switches to "Nearby Ads" with "See All >"
+      state.setLocation(
+        const SelectedLocation(
+          province: 'KPK',
+          district: 'Lakki Marwat',
+          area: 'Lakki City',
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Nearby Ads'),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(CustomScrollView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(find.text('Nearby Ads'), findsOneWidget);
+      expect(find.text('See all >'), findsOneWidget);
+
+      await tester.tap(find.text('See all >'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AllListingsScreen), findsOneWidget);
+    });
+
+    testWidgets(
+        'ShopsScreen renders search, category chips, and opens ShopProfileScreen',
+        (tester) async {
+      final state = AppState();
+      state.markGuestScrollPromptShown();
+      await tester.pumpWidget(wrap(state, const Scaffold(body: ShopsScreen())));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Shop'), findsOneWidget);
+      expect(find.text('Search shops...'), findsOneWidget);
+      expect(find.text('All'), findsOneWidget);
+      expect(find.text('Electronics'), findsAtLeastNWidgets(1));
+      expect(find.text('Fashion'), findsAtLeastNWidgets(1));
+      expect(find.text('Zainab Mobile & Tech'), findsOneWidget);
+      expect(find.text('Khan Style Studio'), findsOneWidget);
+
+      // Filter by Fashion category chip
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Fashion'));
+      await tester.pumpAndSettle();
+      expect(find.text('Khan Style Studio'), findsOneWidget);
+      expect(find.text('Zainab Mobile & Tech'), findsNothing);
+
+      // Search by product name shows both matching shop & product
+      await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Samsung');
+      await tester.pumpAndSettle();
+      expect(find.text('Zainab Mobile & Tech'), findsAtLeastNWidgets(1));
+      await tester.scrollUntilVisible(
+        find.text('Samsung Galaxy A54 5G 256GB PTA Approved'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(
+        find.text('Samsung Galaxy A54 5G 256GB PTA Approved'),
+        findsOneWidget,
+      );
+
+      // Search by shop name
+      await tester.enterText(find.byType(TextField), 'Zainab');
+      await tester.pumpAndSettle();
+      expect(find.text('Zainab Mobile & Tech'), findsOneWidget);
+      expect(find.text('Khan Style Studio'), findsNothing);
+
+      // Open Shop Profile
+      await tester.ensureVisible(find.text('Zainab Mobile & Tech'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Zainab Mobile & Tech'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ShopProfileScreen), findsOneWidget);
+      expect(find.text('Chat Seller'), findsOneWidget);
+      expect(find.text('Call Seller'), findsOneWidget);
+    });
+
+    test(
+        'Shop creation, admin approval/verification guard, editing, and product linking/unlinking',
+        () async {
+      final seller = AppState();
+      await seller.signIn(name: 'Seller Bilal', email: 'bilal@lakki.pk');
+
+      final created = seller.createShop(
+        name: 'Bilal Tech Zone',
+        category: 'Electronics',
+        city: 'Lakki Marwat',
+        description: 'Laptops and mobile accessories.',
+        contactNumber: '0300-9876543',
+      );
+      expect(created.success, isTrue);
+      final myShop = seller.myShop!;
+      expect(myShop.approvalStatus, ShopApprovalStatus.pending);
+      expect(myShop.isVerified, isFalse);
+
+      // Pending shop is not visible publicly
+      expect(
+        seller.publicShops.any((s) => s.id == myShop.id),
+        isFalse,
+      );
+
+      // One shop per user
+      final duplicate = seller.createShop(
+        name: 'Second Shop',
+        category: 'Other',
+        city: 'Lahore',
+        description: 'Another shop attempt.',
+        contactNumber: '0300-1111111',
+      );
+      expect(duplicate.success, isFalse);
+      expect(duplicate.errorKey, 'already_has_shop');
+
+      // Unauthorized user cannot approve/verify
+      final unauthReview = seller.adminReviewShop(
+        shopId: myShop.id,
+        status: ShopApprovalStatus.approved,
+        verified: true,
+        isAuthorizedAdmin: false,
+      );
+      expect(unauthReview.success, isFalse);
+
+      // Authorized admin approves and verifies
+      final adminReview = seller.adminReviewShop(
+        shopId: myShop.id,
+        status: ShopApprovalStatus.approved,
+        verified: true,
+        isAuthorizedAdmin: true,
+      );
+      expect(adminReview.success, isTrue);
+      expect(seller.publicShops.any((s) => s.id == myShop.id), isTrue);
+      expect(seller.myShop!.showVerifiedBadge, isTrue);
+
+      // Edit shop preserves approval & verification
+      final edited = seller.updateShop(
+        shopId: myShop.id,
+        name: 'Bilal Tech & Mobiles',
+        category: 'Electronics',
+        city: 'Peshawar',
+        description: 'Updated description for tech shop.',
+        contactNumber: '0300-9876543',
+      );
+      expect(edited.success, isTrue);
+      expect(seller.myShop!.name, 'Bilal Tech & Mobiles');
+      expect(seller.myShop!.showVerifiedBadge, isTrue);
+
+      // Create a listing and link/unlink without deleting original listing
+      seller.createPost(
+        title: 'HP EliteBook 840',
+        pricePkr: 95000,
+        category: 'Electronics',
+        province: 'Khyber Pakhtunkhwa',
+        district: 'Lakki Marwat',
+        area: 'Lakki City',
+        description: 'Core i5 11th Gen.',
+        phone: '0300-9876543',
+        isNegotiable: false,
+        images: const ['assets/images/products/electronics_laptop.svg'],
+      );
+      final listing = seller.myPosts.first;
+
+      final linked = seller.linkListingToShop(
+        shopId: myShop.id,
+        listingId: listing.id,
+      );
+      expect(linked.success, isTrue);
+      expect(seller.shopProducts(myShop.id).any((p) => p.id == listing.id), isTrue);
+
+      final unlinked = seller.unlinkListingFromShop(
+        shopId: myShop.id,
+        listingId: listing.id,
+      );
+      expect(unlinked.success, isTrue);
+      expect(seller.shopProducts(myShop.id).any((p) => p.id == listing.id), isFalse);
+      // Original marketplace listing still exists!
+      expect(seller.myPosts.any((p) => p.id == listing.id), isTrue);
+
+      // Buyer can start chat with shop
+      final buyer = AppState();
+      await buyer.initialize();
+      await buyer.signIn(name: 'Buyer Usman', email: 'usman@lakki.pk');
+      final threadId = buyer.openOrCreateShopChat(buyer.shopById(myShop.id)!);
+      expect(threadId, isNotNull);
+    });
+
+    testWidgets(
+        'SplashScreen skips onboarding and routes logged-out user to SignInScreen',
+        (tester) async {
+      final loggedOutState = AppState();
+      await tester.pumpWidget(
+        wrap(loggedOutState, const SplashScreen(autoNavigate: true)),
+      );
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.byType(SignInScreen), findsOneWidget);
+      expect(find.text('Welcome Back!'), findsOneWidget);
+    });
+
+    testWidgets(
+        'SplashScreen routes authenticated user directly to MainShellScreen',
+        (tester) async {
+      final loggedInState = AppState();
+      await loggedInState.signIn(name: 'Tariq Mahmood', email: 'tariq@lakki.pk');
+      await tester.pumpWidget(
+        wrap(loggedInState, const SplashScreen(autoNavigate: true)),
+      );
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.byType(MainShellScreen), findsOneWidget);
+    });
+
+    testWidgets('CreateAccountScreen renders redesigned fields, collage, and Google option',
+        (tester) async {
+      final state = AppState();
+      state.markGuestScrollPromptShown();
+      await tester.pumpWidget(wrap(state, const CreateAccountScreen()));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Join Pakistan\'s Trusted Marketplace'), findsOneWidget);
+      expect(find.text('Create Account'), findsOneWidget);
+      expect(find.text('Continue with Google'), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_back), findsNothing);
+    });
+
+    testWidgets('Guest scrolling on HomeScreen shows Login/Sign Up popup',
+        (tester) async {
+      final state = AppState();
+      state.markGuestScrollPromptShown();
+      state.continueAsGuest();
+      await tester.pumpWidget(wrap(state, const Scaffold(body: HomeScreen())));
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -350));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Join Laki Market'), findsOneWidget);
+      expect(find.text('Login'), findsOneWidget);
+      expect(find.text('Sign Up'), findsOneWidget);
+    });
+
+    testWidgets('Guest tapping Sell or Chat in MainShellScreen shows Login/Sign Up popup',
+        (tester) async {
+      final state = AppState();
+      state.markGuestScrollPromptShown();
+      state.continueAsGuest();
+      await tester.pumpWidget(wrap(state, const MainShellScreen()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Sell'));
+      await tester.pumpAndSettle();
+      expect(find.text('Join Laki Market'), findsOneWidget);
+      expect(find.byType(SignInScreen), findsNothing);
+
+      await tester.tap(find.text('Later'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Chat'));
+      await tester.pumpAndSettle();
+      expect(find.text('Join Laki Market'), findsOneWidget);
+      expect(find.byType(SignInScreen), findsNothing);
+    });
+
+    testWidgets(
+        'ManageShopScreen Add Product opens AddEditShopProductScreen (not CreatePostScreen)',
+        (tester) async {
+      final seller = AppState();
+      await seller.signIn(name: 'Shop Owner', email: 'owner@lakki.pk');
+      seller.createShop(
+        name: 'Owner Electronics',
+        category: 'Electronics',
+        city: 'Lakki Marwat',
+        description: 'Electronics and accessories.',
+        contactNumber: '0300-5559988',
+      );
+
+      await tester.pumpWidget(wrap(seller, const ManageShopScreen()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Add Product'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AddEditShopProductScreen), findsOneWidget);
+      expect(find.byType(CreatePostScreen), findsNothing);
+      expect(find.text('Add Shop Product'), findsOneWidget);
+    });
+
+    test(
+        'Shop-only products appear in Shop & Shop search, never on Home, enforce ownership, and persist across restart',
+        () async {
+      final seller = AppState();
+      await seller.signIn(name: 'Shop Owner', email: 'owner@lakki.pk');
+      seller.createShop(
+        name: 'Exclusive Shop',
+        category: 'Electronics',
+        city: 'Lakki Marwat',
+        description: 'Exclusive shop gadgets.',
+        contactNumber: '0300-7778899',
+      );
+      final shop = seller.myShop!;
+      seller.adminReviewShop(
+        shopId: shop.id,
+        status: ShopApprovalStatus.approved,
+        verified: true,
+        isAuthorizedAdmin: true,
+      );
+
+      // Normal marketplace post still goes to Home & myPosts
+      seller.createPost(
+        title: 'Normal Marketplace Bike',
+        pricePkr: 150000,
+        category: 'Motorcycles',
+        province: 'KPK',
+        district: 'Lakki Marwat',
+        area: 'Lakki City',
+        description: 'Normal listing.',
+        phone: '0300-7778899',
+        isNegotiable: true,
+      );
+
+      // Dedicated shop-only product
+      final created = seller.createShopProduct(
+        shopId: shop.id,
+        title: 'Exclusive Shop Headset',
+        pricePkr: 8500,
+        category: 'Electronics',
+        condition: 'New',
+        description: 'Wireless noise cancelling headset.',
+        city: 'Lakki Marwat',
+        location: 'Main Bazar',
+        brand: 'Sony',
+      );
+      expect(created.success, isTrue);
+
+      // Appears in Shop & Shop search
+      expect(
+        seller.shopProducts(shop.id).any((p) => p.title == 'Exclusive Shop Headset'),
+        isTrue,
+      );
+      expect(
+        seller
+            .searchShopProducts(query: 'Headset')
+            .any((e) => e.product.title == 'Exclusive Shop Headset'),
+        isTrue,
+      );
+
+      // NEVER appears on Home / normal marketplace feed / myPosts
+      expect(
+        seller.activeListings.any((p) => p.title == 'Exclusive Shop Headset'),
+        isFalse,
+      );
+      expect(
+        seller
+            .searchListings(query: 'Headset')
+            .any((p) => p.title == 'Exclusive Shop Headset'),
+        isFalse,
+      );
+      expect(
+        seller.myPosts.any((p) => p.title == 'Exclusive Shop Headset'),
+        isFalse,
+      );
+      // Normal post remains in Home & myPosts
+      expect(
+        seller.activeListings.any((p) => p.title == 'Normal Marketplace Bike'),
+        isTrue,
+      );
+
+      final shopProd = seller
+          .shopProducts(shop.id)
+          .firstWhere((p) => p.title == 'Exclusive Shop Headset');
+
+      // Other user cannot edit or delete
+      final intruder = AppState();
+      await intruder.initialize();
+      await intruder.signIn(name: 'Intruder', email: 'intruder@lakki.pk');
+      expect(
+        intruder
+            .updateShopProduct(
+              shopId: shop.id,
+              productId: shopProd.id,
+              title: 'Hacked',
+              pricePkr: 100,
+              category: 'Electronics',
+              condition: 'Used',
+              description: 'Hacked desc',
+              city: 'Lahore',
+              location: 'Gulberg',
+            )
+            .success,
+        isFalse,
+      );
+      expect(
+        intruder
+            .deleteShopProduct(shopId: shop.id, productId: shopProd.id)
+            .success,
+        isFalse,
+      );
+
+      // Owner can edit & persists across restart
+      final edited = seller.updateShopProduct(
+        shopId: shop.id,
+        productId: shopProd.id,
+        title: 'Exclusive Shop Headset Pro',
+        pricePkr: 9900,
+        category: 'Electronics',
+        condition: 'New',
+        description: 'Updated wireless headset.',
+        city: 'Lakki Marwat',
+        location: 'Main Bazar',
+        brand: 'Sony',
+      );
+      expect(edited.success, isTrue);
+
+      final restarted = AppState();
+      await restarted.initialize();
+      expect(
+        restarted
+            .shopProducts(shop.id)
+            .any((p) => p.title == 'Exclusive Shop Headset Pro' && p.isShopOnly),
+        isTrue,
+      );
+      expect(
+        restarted.activeListings
+            .any((p) => p.title == 'Exclusive Shop Headset Pro'),
+        isFalse,
+      );
+
+      // Owner can delete
+      final deleted = seller.deleteShopProduct(
+        shopId: shop.id,
+        productId: shopProd.id,
+      );
+      expect(deleted.success, isTrue);
+      expect(
+        seller.shopProducts(shop.id).any((p) => p.id == shopProd.id),
+        isFalse,
+      );
     });
   });
 }

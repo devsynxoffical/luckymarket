@@ -18,6 +18,7 @@ import {
 import { errorHandler, notFoundHandler } from './middleware/error_handler';
 import { createAdminRouter } from './modules/admin/admin.routes';
 import { createAuthRouter } from './modules/auth/auth.routes';
+import { createBannerRouter } from './modules/banners/banner.routes';
 import { createCategoryRouter } from './modules/categories/category.routes';
 import { createConversationRouter } from './modules/conversations/conversation.routes';
 import { createFavoriteRouter } from './modules/favorites/favorite.routes';
@@ -30,6 +31,7 @@ import { createPaymentRouter } from './modules/payments/payment.routes';
 import { createReportRouter } from './modules/reports/report.routes';
 import { createReviewRouter } from './modules/reviews/review.routes';
 import { createSettingRouter } from './modules/settings/setting.routes';
+import { createShopRouter } from './modules/shops/shop.routes';
 import { createUserRouter } from './modules/users/user.routes';
 import { sendSuccess } from './utils/api_response';
 
@@ -82,6 +84,7 @@ export function createApp(deps: AppDependencies = {}) {
   });
 
   app.use('/api/v1/auth', createAuthRouter(prisma, firebaseAuth));
+  app.use('/api/v1/banners', createBannerRouter(prisma, firebaseAuth));
   app.use('/api/v1/users', createUserRouter(prisma, firebaseAuth, cloudinary));
   app.use('/api/v1/categories', createCategoryRouter(prisma, firebaseAuth));
   app.use('/api/v1/locations', createLocationRouter(prisma));
@@ -104,6 +107,7 @@ export function createApp(deps: AppDependencies = {}) {
   app.use('/api/v1/payments', createPaymentRouter(prisma, firebaseAuth));
   app.use('/api/v1/reviews', createReviewRouter(prisma, firebaseAuth));
   app.use('/api/v1/settings', createSettingRouter(prisma, firebaseAuth));
+  app.use('/api/v1/shops', createShopRouter(prisma, firebaseAuth));
   app.use('/api/v1/admin', createAdminRouter(prisma, firebaseAuth));
 
   app.use(notFoundHandler);

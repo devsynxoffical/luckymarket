@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import '../config/owner_config.dart';
 import '../data/dummy_catalog.dart';
 import '../data/pakistan_locations.dart';
+import '../models/banner_models.dart';
 import '../models/marketplace_models.dart';
+import '../models/shop_models.dart';
 import '../services/auth_service.dart';
 import '../services/backend_service.dart';
 import '../services/contact_service.dart';
@@ -64,11 +66,14 @@ class AppState extends ChangeNotifier {
   Map<String, String> _blockedUsers = {};
   List<UserReport> _reports = [];
   bool _isSearching = false;
+  bool _guestScrollPromptShown = false;
   String? _searchErrorKey;
 
   late List<ListingItem> _listings = _initialListings();
   late List<ChatThread> _chats = _initialChats();
   late List<AppNotification> _notifications = _initialNotifications();
+  late List<ShopModel> _shops = _initialShops();
+  List<PromotionalBanner> _banners = [];
 
   bool get isInitialized => _initialized;
   bool get isLoggedIn => _isLoggedIn;
@@ -102,6 +107,8 @@ class AppState extends ChangeNotifier {
   Map<String, String> get blockedUsers => Map.unmodifiable(_blockedUsers);
   List<UserReport> get reports => List.unmodifiable(_reports);
   bool get isSearching => _isSearching;
+  bool get guestScrollPromptShown => _guestScrollPromptShown;
+  void markGuestScrollPromptShown() => _guestScrollPromptShown = true;
   String? get searchErrorKey => _searchErrorKey;
 
   bool isUserBlocked(String userId) => _blockedUsers.containsKey(userId);
@@ -111,6 +118,7 @@ class AppState extends ChangeNotifier {
         .where(
           (e) =>
               e.status == PostStatus.active &&
+              e.visibility == ListingVisibility.marketplace &&
               !_blockedUsers.containsKey(e.effectiveOwnerId),
         )
         .toList();
@@ -137,12 +145,18 @@ class AppState extends ChangeNotifier {
       .where(
         (e) =>
             e.status == PostStatus.sold &&
+            e.visibility == ListingVisibility.marketplace &&
             !_blockedUsers.containsKey(e.effectiveOwnerId),
       )
       .toList();
 
-  List<ListingItem> get myPosts =>
-      _listings.where((e) => e.effectiveOwnerId == _userId).toList();
+  List<ListingItem> get myPosts => _listings
+      .where(
+        (e) =>
+            e.effectiveOwnerId == _userId &&
+            e.visibility == ListingVisibility.marketplace,
+      )
+      .toList();
 
   List<ListingItem> get savedListings => _listings
       .where(
@@ -162,6 +176,19 @@ class AppState extends ChangeNotifier {
         _chats.where((c) => !_blockedUsers.containsKey(c.effectivePeerId)),
       );
   List<AppNotification> get notifications => List.unmodifiable(_notifications);
+
+  List<ShopModel> get publicShops => List.unmodifiable(
+        _shops.where(
+          (s) =>
+              s.approvalStatus == ShopApprovalStatus.approved &&
+              !_blockedUsers.containsKey(s.ownerId),
+        ),
+      );
+
+  ShopModel? get myShop {
+    if (!_isLoggedIn) return null;
+    return _shops.where((s) => s.ownerId == _userId).firstOrNull;
+  }
 
   int get unreadNotificationCount =>
       _notifications.where((n) => n.isUnread).length;
@@ -197,6 +224,17 @@ class AppState extends ChangeNotifier {
       ];
       _listings = merged;
     }
+
+    final savedShops = await _backend.loadShops();
+    if (savedShops.isNotEmpty) {
+      final existingShopIds = savedShops.map((s) => s.id).toSet();
+      _shops = [
+        ...savedShops,
+        ..._shops.where((s) => !existingShopIds.contains(s.id)),
+      ];
+    }
+
+    _banners = await _backend.loadBanners();
 
     final fbUser = _authService.currentUser;
     if (fbUser != null) {
@@ -326,6 +364,7 @@ class AppState extends ChangeNotifier {
   void continueAsGuest() {
     _isLoggedIn = false;
     _sessionExpired = false;
+    _guestScrollPromptShown = false;
     _hasSeenOnboarding = true;
     unawaited(_backend.saveHasSeenOnboarding(true));
     notifyListeners();
@@ -334,6 +373,7 @@ class AppState extends ChangeNotifier {
   Future<void> logout() async {
     _isLoggedIn = false;
     _sessionExpired = false;
+    _guestScrollPromptShown = false;
     await _authService.signOut();
     await _backend.clearSession();
     notifyListeners();
@@ -503,6 +543,7 @@ class AppState extends ChangeNotifier {
     String? area,
     int? minPrice,
     int? maxPrice,
+    String sortBy = 'newest',
   }) {
     final normalizedQuery = query.trim().toLowerCase();
     final terms = normalizedQuery.isEmpty
@@ -510,6 +551,7 @@ class AppState extends ChangeNotifier {
         : normalizedQuery.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
 
     final results = _listings.where((item) {
+      if (item.visibility != ListingVisibility.marketplace) return false;
       if (_blockedUsers.containsKey(item.effectiveOwnerId)) return false;
       final matchesStatus = showSold
           ? item.status == PostStatus.sold
@@ -556,6 +598,12 @@ class AppState extends ChangeNotifier {
     }).toList();
 
     results.sort((a, b) {
+      if (sortBy == 'price_asc') {
+        return a.pricePkr.compareTo(b.pricePkr);
+      }
+      if (sortBy == 'price_desc') {
+        return b.pricePkr.compareTo(a.pricePkr);
+      }
       final rankA = PakistanLocations.priorityRank(
         userLocation: _currentLocation,
         itemProvince: a.province,
@@ -584,15 +632,30 @@ class AppState extends ChangeNotifier {
     required String area,
     required String description,
     required String phone,
+    String? whatsappPhone,
+    bool sameAsContactWhatsapp = true,
+    double? latitude,
+    double? longitude,
+    String listingLanguage = 'en',
+    String? titleUr,
+    String? descriptionUr,
     required bool isNegotiable,
     List<String>? images,
     String? videoUrl,
+    int? videoDurationSeconds,
     int? announcementColor,
   }) {
     if (!_isLoggedIn) {
       return const BackendActionResult(
         success: false,
         errorKey: 'login_required',
+      );
+    }
+    if (videoDurationSeconds != null &&
+        videoDurationSeconds > BackendService.maxVideoDuration.inSeconds) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'video_too_long',
       );
     }
     final isAnnouncement = category == 'Announcement';
@@ -640,6 +703,19 @@ class AppState extends ChangeNotifier {
       description: description.trim(),
       sellerName: _userName,
       sellerPhone: phone.trim(),
+      whatsappPhone: sameAsContactWhatsapp
+          ? phone.trim()
+          : (whatsappPhone?.trim().isNotEmpty == true
+              ? whatsappPhone!.trim()
+              : phone.trim()),
+      sameAsContactWhatsapp: sameAsContactWhatsapp,
+      latitude: latitude,
+      longitude: longitude,
+      listingLanguage: listingLanguage,
+      titleUr: titleUr?.trim().isEmpty == true ? null : titleUr?.trim(),
+      descriptionUr:
+          descriptionUr?.trim().isEmpty == true ? null : descriptionUr?.trim(),
+      videoDurationSeconds: videoDurationSeconds,
       sellerSince: 'Member since 2024',
       images: validImages,
       videoUrl: videoUrl != null && BackendService.isSupportedVideoPath(videoUrl)
@@ -658,7 +734,9 @@ class AppState extends ChangeNotifier {
   }
 
   void _persistCustomListings() {
-    final custom = _listings.where((e) => e.id.startsWith('post_')).toList();
+    final custom = _listings
+        .where((e) => e.id.startsWith('post_') || e.id.startsWith('shop_prod_'))
+        .toList();
     unawaited(_backend.saveCustomListings(custom));
   }
 
@@ -701,6 +779,74 @@ class AppState extends ChangeNotifier {
     return const BackendActionResult(success: true);
   }
 
+  BackendActionResult deactivatePost(String id) {
+    final item = _listings.where((e) => e.id == id).firstOrNull;
+    if (item == null) {
+      return const BackendActionResult(success: false, errorKey: 'not_found');
+    }
+    final auth = _backend.verifyOwnership(
+      item: item,
+      isLoggedIn: _isLoggedIn,
+      currentUserId: _userId,
+    );
+    if (!auth.success) return auth;
+    _listings = _listings
+        .map((e) => e.id == id ? e.copyWith(status: PostStatus.deactivated) : e)
+        .toList();
+    _persistCustomListings();
+    notifyListeners();
+    return const BackendActionResult(success: true);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Admin-managed Promotional Banners (no hardcoded Flutter banners)
+  // ---------------------------------------------------------------------------
+
+  List<PromotionalBanner> get activeBanners {
+    final list = _banners.where((b) => b.isCurrentlyActive).toList()
+      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+    return List.unmodifiable(list);
+  }
+
+  List<PromotionalBanner> get allBanners => List.unmodifiable(_banners);
+
+  void setBannersFromBackend(List<PromotionalBanner> banners) {
+    _banners = List<PromotionalBanner>.from(banners);
+    unawaited(_backend.saveBanners(_banners));
+    notifyListeners();
+  }
+
+  BackendActionResult adminUpsertBanner({
+    required PromotionalBanner banner,
+    required bool isAuthorizedAdmin,
+  }) {
+    if (!isAuthorizedAdmin) {
+      return const BackendActionResult(success: false, errorKey: 'unauthorized');
+    }
+    final idx = _banners.indexWhere((b) => b.id == banner.id);
+    if (idx >= 0) {
+      _banners[idx] = banner;
+    } else {
+      _banners = [..._banners, banner];
+    }
+    unawaited(_backend.saveBanners(_banners));
+    notifyListeners();
+    return const BackendActionResult(success: true);
+  }
+
+  BackendActionResult adminDeleteBanner({
+    required String bannerId,
+    required bool isAuthorizedAdmin,
+  }) {
+    if (!isAuthorizedAdmin) {
+      return const BackendActionResult(success: false, errorKey: 'unauthorized');
+    }
+    _banners = _banners.where((b) => b.id != bannerId).toList();
+    unawaited(_backend.saveBanners(_banners));
+    notifyListeners();
+    return const BackendActionResult(success: true);
+  }
+
   BackendActionResult updatePost({
     required String id,
     required String title,
@@ -710,12 +856,27 @@ class AppState extends ChangeNotifier {
     String? district,
     String? area,
     String? phone,
+    String? whatsappPhone,
+    bool? sameAsContactWhatsapp,
+    double? latitude,
+    double? longitude,
+    String? listingLanguage,
+    String? titleUr,
+    String? descriptionUr,
     bool? isNegotiable,
     List<String>? images,
     String? videoUrl,
+    int? videoDurationSeconds,
     bool clearVideo = false,
     int? announcementColor,
   }) {
+    if (videoDurationSeconds != null &&
+        videoDurationSeconds > BackendService.maxVideoDuration.inSeconds) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'video_too_long',
+      );
+    }
     final item = _listings.where((e) => e.id == id).firstOrNull;
     if (item == null) {
       return const BackendActionResult(success: false, errorKey: 'not_found');
@@ -770,6 +931,26 @@ class AppState extends ChangeNotifier {
                   sellerPhone: phone?.trim().isNotEmpty == true
                       ? phone!.trim()
                       : e.sellerPhone,
+                  whatsappPhone: (sameAsContactWhatsapp ?? e.sameAsContactWhatsapp)
+                      ? (phone?.trim().isNotEmpty == true
+                          ? phone!.trim()
+                          : e.sellerPhone)
+                      : (whatsappPhone?.trim().isNotEmpty == true
+                          ? whatsappPhone!.trim()
+                          : e.whatsappPhone),
+                  sameAsContactWhatsapp:
+                      sameAsContactWhatsapp ?? e.sameAsContactWhatsapp,
+                  latitude: latitude ?? e.latitude,
+                  longitude: longitude ?? e.longitude,
+                  listingLanguage: listingLanguage ?? e.listingLanguage,
+                  titleUr: titleUr?.trim().isEmpty == true
+                      ? null
+                      : (titleUr?.trim() ?? e.titleUr),
+                  descriptionUr: descriptionUr?.trim().isEmpty == true
+                      ? null
+                      : (descriptionUr?.trim() ?? e.descriptionUr),
+                  videoDurationSeconds:
+                      videoDurationSeconds ?? e.videoDurationSeconds,
                   isNegotiable: isNegotiable ?? e.isNegotiable,
                   images: nextImages,
                   videoUrl: nextVideo,
@@ -908,7 +1089,117 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  List<ListingItem> _initialListings() => DummyCatalog.buildInitialListings();
+  List<ListingItem> _initialListings() => [
+        ...DummyCatalog.buildInitialListings(),
+        const ListingItem(
+          id: 'shop_demo_prod_1',
+          title: 'iPhone 14 Pro 256GB PTA Approved',
+          pricePkr: 245000,
+          category: 'Mobiles',
+          province: 'Khyber Pakhtunkhwa',
+          district: 'Lakki Marwat',
+          area: 'Main Bazar',
+          timeAgo: '1h ago',
+          postedLabel: 'Shop Product',
+          description: 'Clean 99% battery health, box & original cable.',
+          sellerName: 'Zainab Mobile & Tech',
+          sellerPhone: '0301-5551122',
+          sellerSince: 'Shop',
+          images: ['assets/images/products/mobile_a54.jpg'],
+          ownerId: 'seller_zainab_electronics',
+          isNegotiable: false,
+          visibility: ListingVisibility.shopOnly,
+          shopId: 'shop_demo_1',
+          condition: 'Used',
+          brand: 'Apple',
+        ),
+        const ListingItem(
+          id: 'shop_demo_prod_2',
+          title: 'Dell Latitude 7420 Core i7 11th Gen',
+          pricePkr: 118000,
+          category: 'Electronics',
+          province: 'Khyber Pakhtunkhwa',
+          district: 'Lakki Marwat',
+          area: 'Main Bazar',
+          timeAgo: '2h ago',
+          postedLabel: 'Shop Product',
+          description: '16GB RAM, 512GB NVMe SSD, 1-month shop warranty.',
+          sellerName: 'Zainab Mobile & Tech',
+          sellerPhone: '0301-5551122',
+          sellerSince: 'Shop',
+          images: ['assets/images/products/electronics_laptop.svg'],
+          ownerId: 'seller_zainab_electronics',
+          isNegotiable: false,
+          visibility: ListingVisibility.shopOnly,
+          shopId: 'shop_demo_1',
+          condition: 'Used',
+          brand: 'Dell',
+        ),
+        const ListingItem(
+          id: 'shop_demo_prod_3',
+          title: 'Air Zoom Running Sneakers — All Sizes',
+          pricePkr: 6500,
+          category: 'Shoes',
+          province: 'Punjab',
+          district: 'Lahore',
+          area: 'Liberty Market',
+          timeAgo: '3h ago',
+          postedLabel: 'Shop Product',
+          description: 'Lightweight breathable sole, fresh stock.',
+          sellerName: 'Khan Style Studio',
+          sellerPhone: '0321-4447788',
+          sellerSince: 'Shop',
+          images: ['assets/images/products/shoes_sneakers.jpg'],
+          ownerId: 'seller_khan_fashion',
+          isNegotiable: false,
+          visibility: ListingVisibility.shopOnly,
+          shopId: 'shop_demo_2',
+          condition: 'New',
+          brand: 'Nike',
+        ),
+        const ListingItem(
+          id: 'shop_demo_prod_4',
+          title: 'Premium Cotton Kurta — Summer Edition',
+          pricePkr: 3800,
+          category: 'Clothing',
+          province: 'Punjab',
+          district: 'Lahore',
+          area: 'Liberty Market',
+          timeAgo: '4h ago',
+          postedLabel: 'Shop Product',
+          description: 'Stitched fine cotton fabric in 4 colors.',
+          sellerName: 'Khan Style Studio',
+          sellerPhone: '0321-4447788',
+          sellerSince: 'Shop',
+          images: ['assets/images/products/clothing_kurta.svg'],
+          ownerId: 'seller_khan_fashion',
+          isNegotiable: false,
+          visibility: ListingVisibility.shopOnly,
+          shopId: 'shop_demo_2',
+          condition: 'New',
+        ),
+        const ListingItem(
+          id: 'shop_demo_prod_5',
+          title: 'L-Shape Velvet Corner Sofa Set',
+          pricePkr: 95000,
+          category: 'Furniture',
+          province: 'Khyber Pakhtunkhwa',
+          district: 'Peshawar',
+          area: 'University Road',
+          timeAgo: '5h ago',
+          postedLabel: 'Shop Product',
+          description: 'Solid sheesham frame with washable cushions.',
+          sellerName: 'Marwat Home Decor',
+          sellerPhone: '0333-9992211',
+          sellerSince: 'Shop',
+          images: ['assets/images/products/furniture_sofa.svg'],
+          ownerId: 'seller_marwat_home',
+          isNegotiable: false,
+          visibility: ListingVisibility.shopOnly,
+          shopId: 'shop_demo_3',
+          condition: 'New',
+        ),
+      ];
 
   List<ChatThread> _initialChats() {
     final listings = _initialListings();
@@ -1022,6 +1313,650 @@ class AppState extends ChangeNotifier {
         body: 'Your WhatsApp contact number was updated successfully.',
         time: 'Dec 2',
         kind: NotificationKind.account,
+      ),
+    ];
+  }
+
+  // ---------------------------------------------------------------------------
+  // Shop Marketplace
+  // ---------------------------------------------------------------------------
+
+  List<ShopModel> searchShops({
+    String query = '',
+    String category = 'All',
+    String city = '',
+  }) {
+    final q = query.trim().toLowerCase();
+    final c = city.trim().toLowerCase();
+    return publicShops.where((shop) {
+      if (category != 'All' &&
+          shop.category.toLowerCase() != category.toLowerCase()) {
+        return false;
+      }
+      if (c.isNotEmpty &&
+          c != 'all' &&
+          !shop.city.toLowerCase().contains(c)) {
+        return false;
+      }
+      if (q.isNotEmpty) {
+        final matchName = shop.name.toLowerCase().contains(q);
+        final matchCategory = shop.category.toLowerCase().contains(q);
+        final matchCity = shop.city.toLowerCase().contains(q);
+        final matchProduct = shopProducts(shop.id).any(
+          (p) =>
+              p.title.toLowerCase().contains(q) ||
+              p.category.toLowerCase().contains(q),
+        );
+        if (!matchName && !matchCategory && !matchCity && !matchProduct) {
+          return false;
+        }
+      }
+      return true;
+    }).toList();
+  }
+
+  List<({ShopModel shop, ListingItem product})> searchShopProducts({
+    String query = '',
+    String category = 'All',
+  }) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return const [];
+
+    final results = <({ShopModel shop, ListingItem product})>[];
+    final seenIds = <String>{};
+    for (final shop in publicShops) {
+      if (category != 'All' &&
+          shop.category.toLowerCase() != category.toLowerCase()) {
+        continue;
+      }
+      for (final product in shopProducts(shop.id)) {
+        final matches = product.title.toLowerCase().contains(q) ||
+            product.category.toLowerCase().contains(q) ||
+            product.description.toLowerCase().contains(q);
+        if (matches && seenIds.add(product.id)) {
+          results.add((shop: shop, product: product));
+        }
+      }
+    }
+    return results;
+  }
+
+  ShopModel? shopById(String shopId) =>
+      _shops.where((s) => s.id == shopId).firstOrNull;
+
+  List<ListingItem> shopProducts(String shopId) {
+    final shop = shopById(shopId);
+    if (shop == null) return const [];
+    final idSet = shop.linkedListingIds.toSet();
+    return _listings
+        .where(
+          (item) =>
+              item.status == PostStatus.active &&
+              !_blockedUsers.containsKey(item.effectiveOwnerId) &&
+              ((item.isShopOnly && item.shopId == shopId) ||
+                  idSet.contains(item.id)),
+        )
+        .toList();
+  }
+
+  List<ChatThread> shopEnquiries(ShopModel shop) {
+    final linked = shop.linkedListingIds.toSet();
+    return chats
+        .where(
+          (c) =>
+              c.listing.id == 'shop_${shop.id}' ||
+              linked.contains(c.listing.id),
+        )
+        .toList();
+  }
+
+  BackendActionResult createShop({
+    required String name,
+    required String category,
+    required String city,
+    String? address,
+    required String description,
+    required String contactNumber,
+    String logoImage = '',
+    String coverImage = '',
+  }) {
+    if (!_isLoggedIn) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'sign_in_required',
+      );
+    }
+    if (myShop != null) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'already_has_shop',
+      );
+    }
+    if (name.trim().isEmpty ||
+        category.trim().isEmpty ||
+        city.trim().isEmpty ||
+        description.trim().isEmpty ||
+        contactNumber.trim().isEmpty) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'invalid_shop_fields',
+      );
+    }
+
+    final shop = ShopModel(
+      id: 'shop_${DateTime.now().millisecondsSinceEpoch}',
+      ownerId: _userId,
+      ownerName: _userName,
+      name: name.trim(),
+      category: category.trim(),
+      city: city.trim(),
+      address: address?.trim().isEmpty == true ? null : address?.trim(),
+      description: description.trim(),
+      contactNumber: contactNumber.trim(),
+      logoImage: logoImage.trim(),
+      coverImage: coverImage.trim(),
+      approvalStatus: ShopApprovalStatus.pending,
+      isVerified: false,
+      createdAtMs: DateTime.now().millisecondsSinceEpoch,
+    );
+    _shops = [shop, ..._shops];
+    unawaited(_backend.saveShops(_shops));
+    notifyListeners();
+    return const BackendActionResult(success: true);
+  }
+
+  BackendActionResult updateShop({
+    required String shopId,
+    required String name,
+    required String category,
+    required String city,
+    String? address,
+    required String description,
+    required String contactNumber,
+    String? logoImage,
+    String? coverImage,
+  }) {
+    if (!_isLoggedIn) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'sign_in_required',
+      );
+    }
+    final index = _shops.indexWhere((s) => s.id == shopId);
+    if (index == -1) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'shop_not_found',
+      );
+    }
+    final existing = _shops[index];
+    if (existing.ownerId != _userId) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'unauthorized',
+      );
+    }
+    if (name.trim().isEmpty ||
+        category.trim().isEmpty ||
+        city.trim().isEmpty ||
+        description.trim().isEmpty ||
+        contactNumber.trim().isEmpty) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'invalid_shop_fields',
+      );
+    }
+
+    _shops[index] = existing.copyWith(
+      name: name.trim(),
+      category: category.trim(),
+      city: city.trim(),
+      address: address?.trim().isEmpty == true ? null : address?.trim(),
+      description: description.trim(),
+      contactNumber: contactNumber.trim(),
+      logoImage: logoImage ?? existing.logoImage,
+      coverImage: coverImage ?? existing.coverImage,
+    );
+    unawaited(_backend.saveShops(_shops));
+    notifyListeners();
+    return const BackendActionResult(success: true);
+  }
+
+  BackendActionResult linkListingToShop({
+    required String shopId,
+    required String listingId,
+  }) {
+    if (!_isLoggedIn) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'sign_in_required',
+      );
+    }
+    final shopIndex = _shops.indexWhere((s) => s.id == shopId);
+    if (shopIndex == -1) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'shop_not_found',
+      );
+    }
+    final shop = _shops[shopIndex];
+    if (shop.ownerId != _userId) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'unauthorized',
+      );
+    }
+    final listing = _listings.where((l) => l.id == listingId).firstOrNull;
+    if (listing == null) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'listing_not_found',
+      );
+    }
+    if (listing.effectiveOwnerId != _userId) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'unauthorized',
+      );
+    }
+    if (shop.linkedListingIds.contains(listingId)) {
+      return const BackendActionResult(success: true);
+    }
+    _shops[shopIndex] = shop.copyWith(
+      linkedListingIds: [...shop.linkedListingIds, listingId],
+    );
+    unawaited(_backend.saveShops(_shops));
+    notifyListeners();
+    return const BackendActionResult(success: true);
+  }
+
+  BackendActionResult unlinkListingFromShop({
+    required String shopId,
+    required String listingId,
+  }) {
+    if (!_isLoggedIn) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'sign_in_required',
+      );
+    }
+    final shopIndex = _shops.indexWhere((s) => s.id == shopId);
+    if (shopIndex == -1) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'shop_not_found',
+      );
+    }
+    final shop = _shops[shopIndex];
+    if (shop.ownerId != _userId) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'unauthorized',
+      );
+    }
+    _shops[shopIndex] = shop.copyWith(
+      linkedListingIds:
+          shop.linkedListingIds.where((id) => id != listingId).toList(),
+    );
+    unawaited(_backend.saveShops(_shops));
+    notifyListeners();
+    return const BackendActionResult(success: true);
+  }
+
+  BackendActionResult createShopProduct({
+    required String shopId,
+    required String title,
+    required int pricePkr,
+    required String category,
+    required String condition,
+    required String description,
+    required String city,
+    required String location,
+    String? brand,
+    List<String>? images,
+  }) {
+    if (!_isLoggedIn) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'sign_in_required',
+      );
+    }
+    final shopIndex = _shops.indexWhere((s) => s.id == shopId);
+    if (shopIndex == -1) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'shop_not_found',
+      );
+    }
+    final shop = _shops[shopIndex];
+    if (shop.ownerId != _userId) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'unauthorized',
+      );
+    }
+    if (title.trim().isEmpty ||
+        pricePkr <= 0 ||
+        category.trim().isEmpty ||
+        description.trim().isEmpty ||
+        city.trim().isEmpty ||
+        location.trim().isEmpty) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'invalid_shop_product',
+      );
+    }
+
+    final validImages = (images ?? const <String>[])
+        .where((p) => p.trim().isNotEmpty)
+        .take(BackendService.maxImagesPerPost)
+        .toList();
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final product = ListingItem(
+      id: 'shop_prod_$nowMs',
+      title: title.trim(),
+      pricePkr: pricePkr,
+      category: category.trim(),
+      province: 'Pakistan',
+      district: city.trim(),
+      area: location.trim(),
+      timeAgo: 'Just now',
+      postedLabel: 'Shop Product',
+      description: description.trim(),
+      sellerName: shop.name,
+      sellerPhone: shop.contactNumber,
+      sellerSince: 'Shop',
+      images: validImages.isNotEmpty
+          ? validImages
+          : [
+              if (shop.logoImage.isNotEmpty)
+                shop.logoImage
+              else
+                'assets/images/products/electronics_laptop.svg',
+            ],
+      ownerId: _userId,
+      createdAtMs: nowMs,
+      isNegotiable: false,
+      status: PostStatus.active,
+      visibility: ListingVisibility.shopOnly,
+      shopId: shop.id,
+      condition: condition.trim().isEmpty ? 'New' : condition.trim(),
+      brand: brand?.trim().isEmpty == true ? null : brand?.trim(),
+    );
+
+    _listings = [product, ..._listings];
+    _shops[shopIndex] = shop.copyWith(
+      linkedListingIds: [product.id, ...shop.linkedListingIds],
+    );
+    _persistCustomListings();
+    unawaited(_backend.saveShops(_shops));
+    notifyListeners();
+    return const BackendActionResult(success: true);
+  }
+
+  BackendActionResult updateShopProduct({
+    required String shopId,
+    required String productId,
+    required String title,
+    required int pricePkr,
+    required String category,
+    required String condition,
+    required String description,
+    required String city,
+    required String location,
+    String? brand,
+    List<String>? images,
+  }) {
+    if (!_isLoggedIn) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'sign_in_required',
+      );
+    }
+    final shop = _shops.where((s) => s.id == shopId).firstOrNull;
+    if (shop == null) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'shop_not_found',
+      );
+    }
+    if (shop.ownerId != _userId) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'unauthorized',
+      );
+    }
+    final index = _listings.indexWhere(
+      (e) => e.id == productId && e.isShopOnly && e.shopId == shopId,
+    );
+    if (index == -1) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'listing_not_found',
+      );
+    }
+    final existing = _listings[index];
+    if (existing.effectiveOwnerId != _userId) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'unauthorized',
+      );
+    }
+    if (title.trim().isEmpty ||
+        pricePkr <= 0 ||
+        description.trim().isEmpty ||
+        city.trim().isEmpty ||
+        location.trim().isEmpty) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'invalid_shop_product',
+      );
+    }
+
+    _listings[index] = existing.copyWith(
+      title: title.trim(),
+      pricePkr: pricePkr,
+      category: category.trim(),
+      condition: condition.trim().isEmpty ? existing.condition : condition.trim(),
+      description: description.trim(),
+      district: city.trim(),
+      area: location.trim(),
+      brand: brand?.trim().isEmpty == true ? null : brand?.trim(),
+      images: images != null && images.isNotEmpty ? images : existing.images,
+    );
+    _persistCustomListings();
+    notifyListeners();
+    return const BackendActionResult(success: true);
+  }
+
+  BackendActionResult deleteShopProduct({
+    required String shopId,
+    required String productId,
+  }) {
+    if (!_isLoggedIn) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'sign_in_required',
+      );
+    }
+    final shopIndex = _shops.indexWhere((s) => s.id == shopId);
+    if (shopIndex == -1) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'shop_not_found',
+      );
+    }
+    final shop = _shops[shopIndex];
+    if (shop.ownerId != _userId) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'unauthorized',
+      );
+    }
+    final existing = _listings
+        .where((e) => e.id == productId && e.isShopOnly && e.shopId == shopId)
+        .firstOrNull;
+    if (existing == null) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'listing_not_found',
+      );
+    }
+    if (existing.effectiveOwnerId != _userId) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'unauthorized',
+      );
+    }
+
+    _listings = _listings.where((e) => e.id != productId).toList();
+    _shops[shopIndex] = shop.copyWith(
+      linkedListingIds:
+          shop.linkedListingIds.where((id) => id != productId).toList(),
+    );
+    _persistCustomListings();
+    unawaited(_backend.saveShops(_shops));
+    notifyListeners();
+    return const BackendActionResult(success: true);
+  }
+
+  /// Only authorized admins can approve/reject shops or grant verification.
+  BackendActionResult adminReviewShop({
+    required String shopId,
+    required ShopApprovalStatus status,
+    bool verified = false,
+    required bool isAuthorizedAdmin,
+  }) {
+    if (!isAuthorizedAdmin) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'unauthorized',
+      );
+    }
+    final index = _shops.indexWhere((s) => s.id == shopId);
+    if (index == -1) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'shop_not_found',
+      );
+    }
+    _shops[index] = _shops[index].copyWith(
+      approvalStatus: status,
+      isVerified: status == ShopApprovalStatus.approved ? verified : false,
+    );
+    unawaited(_backend.saveShops(_shops));
+    notifyListeners();
+    return const BackendActionResult(success: true);
+  }
+
+  String? openOrCreateShopChat(ShopModel shop) {
+    if (!_isLoggedIn) return null;
+    if (shop.ownerId == _userId) return null;
+    if (_blockedUsers.containsKey(shop.ownerId)) return null;
+
+    final threadListingId = 'shop_${shop.id}';
+    final existing = _chats
+        .where(
+          (c) =>
+              c.listing.id == threadListingId &&
+              c.effectivePeerId == shop.ownerId,
+        )
+        .firstOrNull;
+    if (existing != null) return existing.id;
+
+    final shopListing = ListingItem(
+      id: threadListingId,
+      title: shop.name,
+      pricePkr: 0,
+      category: shop.category,
+      province: 'Pakistan',
+      district: shop.city,
+      area: shop.city,
+      timeAgo: 'Now',
+      postedLabel: 'Shop',
+      description: shop.description,
+      sellerName: shop.ownerName,
+      sellerPhone: shop.contactNumber,
+      sellerSince: 'Shop',
+      images: shop.logoImage.isNotEmpty ? [shop.logoImage] : const [],
+      ownerId: shop.ownerId,
+    );
+
+    final newThread = ChatThread(
+      id: 'chat_shop_${DateTime.now().millisecondsSinceEpoch}',
+      peerName: shop.ownerName,
+      lastMessage: 'Started chat with ${shop.name}',
+      time: 'Now',
+      unreadCount: 0,
+      listing: shopListing,
+      peerId: shop.ownerId,
+      messages: [
+        ChatMessage(
+          text: 'Started chat with ${shop.name}',
+          time: 'Now',
+          isMe: true,
+        ),
+      ],
+    );
+    _chats = [newThread, ..._chats];
+    notifyListeners();
+    return newThread.id;
+  }
+
+  List<ShopModel> _initialShops() {
+    return const [
+      ShopModel(
+        id: 'shop_demo_1',
+        ownerId: 'seller_zainab_electronics',
+        ownerName: 'Zainab Mobile Hub',
+        name: 'Zainab Mobile & Tech',
+        category: 'Electronics',
+        city: 'Lakki Marwat',
+        address: 'Main Bazar, Lakki City',
+        description:
+            'PTA-approved smartphones, laptops, and original accessories.',
+        contactNumber: '0301-5551122',
+        logoImage: 'assets/images/products/mobile_a54.jpg',
+        coverImage: 'assets/images/products/electronics_laptop.svg',
+        linkedListingIds: ['a54', 'laptop_hp'],
+        approvalStatus: ShopApprovalStatus.approved,
+        isVerified: true,
+        createdAtMs: 1700000100000,
+      ),
+      ShopModel(
+        id: 'shop_demo_2',
+        ownerId: 'seller_khan_fashion',
+        ownerName: 'Khan Footwear & Style',
+        name: 'Khan Style Studio',
+        category: 'Fashion',
+        city: 'Lahore',
+        address: 'Liberty Market, Gulberg',
+        description:
+            'Quality sneakers, eastern wear, and everyday fashion essentials.',
+        contactNumber: '0321-4447788',
+        logoImage: 'assets/images/products/shoes_sneakers.jpg',
+        coverImage: 'assets/images/products/clothing_kurta.svg',
+        linkedListingIds: ['shoes_nike', 'kurta_cotton'],
+        approvalStatus: ShopApprovalStatus.approved,
+        isVerified: false,
+        createdAtMs: 1700000050000,
+      ),
+      ShopModel(
+        id: 'shop_demo_3',
+        ownerId: 'seller_marwat_home',
+        ownerName: 'Marwat Home Living',
+        name: 'Marwat Home Decor',
+        category: 'Home',
+        city: 'Peshawar',
+        address: 'University Road, Peshawar',
+        description: 'Modern wooden furniture and home decor items.',
+        contactNumber: '0333-9992211',
+        logoImage: 'assets/images/products/furniture_sofa.svg',
+        coverImage: 'assets/images/products/property_house.jpg',
+        linkedListingIds: ['sofa_5seater'],
+        approvalStatus: ShopApprovalStatus.approved,
+        isVerified: true,
+        createdAtMs: 1700000020000,
       ),
     ];
   }

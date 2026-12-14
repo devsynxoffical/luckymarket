@@ -109,6 +109,32 @@ class ContactService {
     );
   }
 
+  Future<ContactActionResult> openMapLocation({
+    double? latitude,
+    double? longitude,
+    required String addressQuery,
+  }) async {
+    final query = (latitude != null && longitude != null)
+        ? '$latitude,$longitude'
+        : addressQuery.trim();
+    if (query.isEmpty) {
+      return const ContactActionResult(
+        success: false,
+        errorKey: 'location_unavailable',
+      );
+    }
+    final uri = Uri.https(
+      'www.google.com',
+      '/maps/search/',
+      {'api': '1', 'query': query},
+    );
+    return _openUri(
+      uri,
+      mode: LaunchMode.externalApplication,
+      fallbackErrorKey: 'location_unavailable',
+    );
+  }
+
   Future<ContactActionResult> _openUri(
     Uri uri, {
     LaunchMode mode = LaunchMode.platformDefault,

@@ -119,18 +119,11 @@ class LakkiTabHeader extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
+              Image.asset(
+                AppTheme.logoAsset,
                 width: logoSize,
                 height: logoSize,
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: AppColors.white,
-                  borderRadius: BorderRadius.circular(11),
-                  border: Border.all(
-                    color: AppColors.charcoal.withValues(alpha: 0.12),
-                  ),
-                ),
-                child: Image.asset(AppTheme.logoAsset, fit: BoxFit.contain),
+                fit: BoxFit.contain,
               ),
               const SizedBox(width: 10),
               Expanded(

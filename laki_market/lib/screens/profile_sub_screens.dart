@@ -251,6 +251,11 @@ class _MyPostCard extends StatelessWidget {
           AppColors.charcoal.withValues(alpha: 0.10),
           AppColors.charcoal,
         ),
+      PostStatus.deactivated => (
+          'Deactivated',
+          AppColors.charcoal.withValues(alpha: 0.10),
+          AppColors.charcoal,
+        ),
       PostStatus.rejected => (
           'Rejected',
           AppColors.accentRed.withValues(alpha: 0.14),

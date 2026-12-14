@@ -5,8 +5,14 @@ enum PostStatus {
   pendingApproval,
   pendingPayment,
   draft,
+  deactivated,
   rejected,
   sold,
+}
+
+enum ListingVisibility {
+  marketplace,
+  shopOnly,
 }
 
 class ListingItem {
@@ -34,6 +40,18 @@ class ListingItem {
     this.isFeatured = false,
     this.isNegotiable = true,
     this.status = PostStatus.active,
+    this.visibility = ListingVisibility.marketplace,
+    this.shopId,
+    this.condition = 'New',
+    this.brand,
+    this.whatsappPhone,
+    this.sameAsContactWhatsapp = true,
+    this.latitude,
+    this.longitude,
+    this.listingLanguage = 'en',
+    this.titleUr,
+    this.descriptionUr,
+    this.videoDurationSeconds,
   });
 
   final String id;
@@ -59,6 +77,33 @@ class ListingItem {
   final bool isFeatured;
   final bool isNegotiable;
   final PostStatus status;
+  final ListingVisibility visibility;
+  final String? shopId;
+  final String condition;
+  final String? brand;
+  final String? whatsappPhone;
+  final bool sameAsContactWhatsapp;
+  final double? latitude;
+  final double? longitude;
+  final String listingLanguage;
+  final String? titleUr;
+  final String? descriptionUr;
+  final int? videoDurationSeconds;
+
+  bool get isShopOnly => visibility == ListingVisibility.shopOnly;
+
+  String get effectiveWhatsappPhone =>
+      (sameAsContactWhatsapp || (whatsappPhone ?? '').trim().isEmpty)
+          ? sellerPhone
+          : whatsappPhone!.trim();
+
+  String displayTitle(bool isUrdu) =>
+      (isUrdu && (titleUr ?? '').trim().isNotEmpty) ? titleUr! : title;
+
+  String displayDescription(bool isUrdu) =>
+      (isUrdu && (descriptionUr ?? '').trim().isNotEmpty)
+          ? descriptionUr!
+          : description;
 
   String get effectiveOwnerId =>
       ownerId.isNotEmpty ? ownerId : _normalizeId(sellerName);
@@ -111,6 +156,19 @@ class ListingItem {
         'isFeatured': isFeatured,
         'isNegotiable': isNegotiable,
         'status': status.name,
+        'visibility': visibility.name,
+        if (shopId != null) 'shopId': shopId,
+        'condition': condition,
+        if (brand != null) 'brand': brand,
+        if (whatsappPhone != null) 'whatsappPhone': whatsappPhone,
+        'sameAsContactWhatsapp': sameAsContactWhatsapp,
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
+        'listingLanguage': listingLanguage,
+        if (titleUr != null) 'titleUr': titleUr,
+        if (descriptionUr != null) 'descriptionUr': descriptionUr,
+        if (videoDurationSeconds != null)
+          'videoDurationSeconds': videoDurationSeconds,
       };
 
   factory ListingItem.fromJson(Map<String, dynamic> json) {
@@ -118,6 +176,11 @@ class ListingItem {
     final status = PostStatus.values.firstWhere(
       (s) => s.name == statusName,
       orElse: () => PostStatus.active,
+    );
+    final visibilityName = json['visibility'] as String? ?? 'marketplace';
+    final visibility = ListingVisibility.values.firstWhere(
+      (v) => v.name == visibilityName,
+      orElse: () => ListingVisibility.marketplace,
     );
     return ListingItem(
       id: json['id'] as String? ?? '',
@@ -149,6 +212,19 @@ class ListingItem {
       isFeatured: json['isFeatured'] as bool? ?? false,
       isNegotiable: json['isNegotiable'] as bool? ?? true,
       status: status,
+      visibility: visibility,
+      shopId: json['shopId'] as String?,
+      condition: json['condition'] as String? ?? 'New',
+      brand: json['brand'] as String?,
+      whatsappPhone: json['whatsappPhone'] as String?,
+      sameAsContactWhatsapp: json['sameAsContactWhatsapp'] as bool? ?? true,
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
+      listingLanguage: json['listingLanguage'] as String? ?? 'en',
+      titleUr: json['titleUr'] as String?,
+      descriptionUr: json['descriptionUr'] as String?,
+      videoDurationSeconds:
+          (json['videoDurationSeconds'] as num?)?.toInt(),
     );
   }
 
@@ -168,6 +244,18 @@ class ListingItem {
     bool? isNegotiable,
     String? sellerPhone,
     PostStatus? status,
+    ListingVisibility? visibility,
+    String? shopId,
+    String? condition,
+    String? brand,
+    String? whatsappPhone,
+    bool? sameAsContactWhatsapp,
+    double? latitude,
+    double? longitude,
+    String? listingLanguage,
+    String? titleUr,
+    String? descriptionUr,
+    int? videoDurationSeconds,
   }) {
     return ListingItem(
       id: id,
@@ -193,6 +281,20 @@ class ListingItem {
       isFeatured: isFeatured,
       isNegotiable: isNegotiable ?? this.isNegotiable,
       status: status ?? this.status,
+      visibility: visibility ?? this.visibility,
+      shopId: shopId ?? this.shopId,
+      condition: condition ?? this.condition,
+      brand: brand ?? this.brand,
+      whatsappPhone: whatsappPhone ?? this.whatsappPhone,
+      sameAsContactWhatsapp:
+          sameAsContactWhatsapp ?? this.sameAsContactWhatsapp,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      listingLanguage: listingLanguage ?? this.listingLanguage,
+      titleUr: titleUr ?? this.titleUr,
+      descriptionUr: descriptionUr ?? this.descriptionUr,
+      videoDurationSeconds:
+          videoDurationSeconds ?? this.videoDurationSeconds,
     );
   }
 }

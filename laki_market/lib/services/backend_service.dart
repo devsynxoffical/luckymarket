@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/pakistan_locations.dart';
+import '../models/banner_models.dart';
 import '../models/marketplace_models.dart';
+import '../models/shop_models.dart';
 
 class AuthSession {
   const AuthSession({
@@ -75,9 +77,11 @@ class BackendService {
   static const _kNotificationsEnabledKey = 'lakki_notifications_enabled_v1';
   static const _kCustomListingsKey = 'lakki_custom_listings_v1';
   static const _kUserPhotoPathKey = 'lakki_user_photo_path_v1';
+  static const _kShopsKey = 'lakki_shops_v1';
+  static const _kBannersKey = 'lakki_promo_banners_v1';
 
   static const int maxImagesPerPost = 15;
-  static const Duration maxVideoDuration = Duration(minutes: 2);
+  static const Duration maxVideoDuration = Duration(minutes: 5);
   static const List<String> allowedImageExtensions = [
     '.jpg',
     '.jpeg',
@@ -280,6 +284,50 @@ class BackendService {
   Future<void> saveUserPhotoPath(String path) async {
     final prefs = await _getPrefs();
     await prefs.setString(_kUserPhotoPathKey, path);
+  }
+
+  Future<List<ShopModel>> loadShops() async {
+    final prefs = await _getPrefs();
+    final raw = prefs.getString(_kShopsKey);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      return decoded
+          .map((e) => ShopModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveShops(List<ShopModel> shops) async {
+    final prefs = await _getPrefs();
+    await prefs.setString(
+      _kShopsKey,
+      jsonEncode(shops.map((s) => s.toJson()).toList()),
+    );
+  }
+
+  Future<List<PromotionalBanner>> loadBanners() async {
+    final prefs = await _getPrefs();
+    final raw = prefs.getString(_kBannersKey);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      return decoded
+          .map((e) => PromotionalBanner.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveBanners(List<PromotionalBanner> banners) async {
+    final prefs = await _getPrefs();
+    await prefs.setString(
+      _kBannersKey,
+      jsonEncode(banners.map((b) => b.toJson()).toList()),
+    );
   }
 
   /// Verifies that the active user owns the listing before mutating it.

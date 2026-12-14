@@ -33,6 +33,20 @@ export const createListingSchema = z
     district: z.string().trim().min(2).max(80),
     area: z.string().trim().min(2).max(120),
     contactPhone: z.string().trim().min(7).max(20).optional().nullable(),
+    whatsappPhone: z.string().trim().min(7).max(20).optional().nullable(),
+    sameAsContactWhatsapp: z.boolean().optional().default(true),
+    latitude: z.coerce.number().min(-90).max(90).optional().nullable(),
+    longitude: z.coerce.number().min(-180).max(180).optional().nullable(),
+    listingLanguage: z.enum(['en', 'ur']).optional().default('en'),
+    titleUr: z.string().trim().max(120).optional().nullable(),
+    descriptionUr: z.string().trim().max(4000).optional().nullable(),
+    videoDurationSeconds: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(300, 'Video duration cannot exceed 5 minutes (300 seconds)')
+      .optional()
+      .nullable(),
     announcementColor: z.coerce.number().int().optional().nullable(),
     attributes: z.array(listingAttributeInputSchema).max(25).optional(),
   })
@@ -64,6 +78,20 @@ export const updateListingSchema = z
     district: z.string().trim().min(2).max(80).optional(),
     area: z.string().trim().min(2).max(120).optional(),
     contactPhone: z.string().trim().min(7).max(20).optional().nullable(),
+    whatsappPhone: z.string().trim().min(7).max(20).optional().nullable(),
+    sameAsContactWhatsapp: z.boolean().optional(),
+    latitude: z.coerce.number().min(-90).max(90).optional().nullable(),
+    longitude: z.coerce.number().min(-180).max(180).optional().nullable(),
+    listingLanguage: z.enum(['en', 'ur']).optional(),
+    titleUr: z.string().trim().max(120).optional().nullable(),
+    descriptionUr: z.string().trim().max(4000).optional().nullable(),
+    videoDurationSeconds: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(300, 'Video duration cannot exceed 5 minutes (300 seconds)')
+      .optional()
+      .nullable(),
     announcementColor: z.coerce.number().int().optional().nullable(),
     attributes: z.array(listingAttributeInputSchema).max(25).optional(),
   })

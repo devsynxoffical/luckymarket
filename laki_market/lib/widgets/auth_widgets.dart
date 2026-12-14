@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../screens/create_account_screen.dart';
+import '../screens/sign_in_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 
@@ -189,4 +191,132 @@ class LakkiLabeledField extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Clean animated bottom sheet prompting guest users to Login or Sign Up.
+Future<void> showGuestAuthSheet(BuildContext context) {
+  final onSurface = Theme.of(context).colorScheme.onSurface;
+  final onSurfaceVariant = Theme.of(context).colorScheme.onSurfaceVariant;
+
+  return showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Theme.of(context).cardColor,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+    ),
+    builder: (ctx) => SafeArea(
+      top: false,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: 0.94, end: 1.0),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        builder: (context, scale, child) => Transform.scale(
+          scale: scale,
+          alignment: Alignment.bottomCenter,
+          child: child,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Theme.of(context).dividerColor,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Image.asset(
+                    AppTheme.logoAsset,
+                    width: 34,
+                    height: 34,
+                    fit: BoxFit.contain,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Join Laki Market',
+                          style: TextStyle(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w700,
+                            color: onSurface,
+                          ),
+                        ),
+                        Text(
+                          'Login or create an account to post ads, save items, and chat with sellers.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const CreateAccountScreen(),
+                          ),
+                        );
+                      },
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(46),
+                        shape: const StadiumBorder(),
+                      ),
+                      child: const Text('Sign Up'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const SignInScreen(),
+                          ),
+                        );
+                      },
+                      style: ElevatedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(46),
+                        shape: const StadiumBorder(),
+                      ),
+                      child: const Text('Login'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: Text(
+                  'Later',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }

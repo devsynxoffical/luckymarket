@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
-import '../widgets/auth_widgets.dart';
+import '../widgets/brand_widgets.dart';
 import 'main_shell_screen.dart';
 
 /// Create Account screen with clean minimal fields and full dark/light theme support.
@@ -64,77 +64,175 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final onSurface = Theme.of(context).colorScheme.onSurface;
     final onSurfaceVariant = Theme.of(context).colorScheme.onSurfaceVariant;
 
+    InputDecoration pillDecoration({
+      required String hint,
+      required IconData prefix,
+      Widget? suffix,
+    }) {
+      return InputDecoration(
+        hintText: hint,
+        prefixIcon: Icon(prefix, size: 20),
+        suffixIcon: suffix,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(28),
+          borderSide: BorderSide(color: Theme.of(context).dividerColor),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(28),
+          borderSide: BorderSide(color: Theme.of(context).dividerColor),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(28),
+          borderSide: const BorderSide(
+            color: AppColors.primaryGreen,
+            width: 1.5,
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            LakkiBackHeader(title: l10n.t('create_account')),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+      body: Stack(
+        children: [
+          Positioned(
+            top: -80,
+            right: -80,
+            child: Container(
+              width: 210,
+              height: 210,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppColors.primaryGreen.withValues(alpha: 0.14),
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: -85,
+            left: -55,
+            child: Container(
+              width: 220,
+              height: 220,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppColors.primaryGreen.withValues(alpha: 0.12),
+              ),
+            ),
+          ),
+          SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(22, 28, 22, 24),
+              child: Form(
+                key: _formKey,
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Center(
-                      child: LakkiLogoBadge(
-                        size: 88,
-                        padding: 12,
-                        borderRadius: 22,
+                    Center(
+                      child: Column(
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Image.asset(
+                                'assets/images/logo.png',
+                                width: 48,
+                                height: 48,
+                                fit: BoxFit.contain,
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                'Laki\nMarket',
+                                style: TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  color: onSurface,
+                                  height: 0.98,
+                                  letterSpacing: -0.3,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Join Pakistan\'s Trusted Marketplace',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 18),
-                    LakkiFormCard(
-                      child: Form(
-                        key: _formKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            LakkiLabeledField(
-                              hintText: l10n.t('full_name_hint'),
-                              controller: _nameController,
-                              textInputAction: TextInputAction.next,
-                              validator: (value) {
-                                if ((value?.trim() ?? '').isEmpty) {
-                                  return l10n.t('enter_name_error');
-                                }
-                                return null;
-                              },
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 104,
+                      width: double.infinity,
+                      child: Image.asset(
+                        'assets/images/login_collage.png',
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                          TextFormField(
+                            controller: _nameController,
+                            textInputAction: TextInputAction.next,
+                            decoration: pillDecoration(
+                              hint: l10n.t('full_name_hint'),
+                              prefix: Icons.person_outline,
                             ),
-                            const SizedBox(height: 14),
-                            LakkiLabeledField(
-                              hintText: l10n.t('phone_hint'),
-                              controller: _phoneController,
-                              keyboardType: TextInputType.phone,
-                              textInputAction: TextInputAction.next,
-                              validator: (value) {
-                                if ((value?.trim() ?? '').length < 10) {
-                                  return l10n.t('enter_phone_error');
-                                }
-                                return null;
-                              },
+                            validator: (value) {
+                              if ((value?.trim() ?? '').isEmpty) {
+                                return l10n.t('enter_name_error');
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: _emailController,
+                            keyboardType: TextInputType.emailAddress,
+                            textInputAction: TextInputAction.next,
+                            decoration: pillDecoration(
+                              hint: 'Email',
+                              prefix: Icons.email_outlined,
                             ),
-                            const SizedBox(height: 14),
-                            LakkiLabeledField(
-                              hintText: 'Email',
-                              controller: _emailController,
-                              keyboardType: TextInputType.emailAddress,
-                              textInputAction: TextInputAction.next,
-                              validator: (value) {
-                                final text = value?.trim() ?? '';
-                                if (text.isEmpty || !text.contains('@')) {
-                                  return l10n.t('valid_email_error');
-                                }
-                                return null;
-                              },
+                            validator: (value) {
+                              final text = value?.trim() ?? '';
+                              if (text.isEmpty || !text.contains('@')) {
+                                return l10n.t('valid_email_error');
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: _phoneController,
+                            keyboardType: TextInputType.phone,
+                            textInputAction: TextInputAction.next,
+                            decoration: pillDecoration(
+                              hint: l10n.t('phone_hint'),
+                              prefix: Icons.phone_outlined,
                             ),
-                            const SizedBox(height: 14),
-                            LakkiLabeledField(
-                              hintText: 'Password',
-                              controller: _passwordController,
-                              obscureText: _obscurePassword,
-                              textInputAction: TextInputAction.next,
-                              suffixIcon: IconButton(
+                            validator: (value) {
+                              if ((value?.trim() ?? '').length < 10) {
+                                return l10n.t('enter_phone_error');
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: _passwordController,
+                            obscureText: _obscurePassword,
+                            textInputAction: TextInputAction.next,
+                            decoration: pillDecoration(
+                              hint: 'Password',
+                              prefix: Icons.lock_outline,
+                              suffix: IconButton(
                                 onPressed: () {
                                   setState(
                                     () => _obscurePassword = !_obscurePassword,
@@ -145,22 +243,26 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                                       ? Icons.visibility_outlined
                                       : Icons.visibility_off_outlined,
                                   color: onSurfaceVariant,
+                                  size: 20,
                                 ),
                               ),
-                              validator: (value) {
-                                if ((value ?? '').length < 8) {
-                                  return l10n.t('password_length_error');
-                                }
-                                return null;
-                              },
                             ),
-                            const SizedBox(height: 14),
-                            LakkiLabeledField(
-                              hintText: l10n.t('confirm_password_hint'),
-                              controller: _confirmPasswordController,
-                              obscureText: _obscureConfirm,
-                              textInputAction: TextInputAction.done,
-                              suffixIcon: IconButton(
+                            validator: (value) {
+                              if ((value ?? '').length < 8) {
+                                return l10n.t('password_length_error');
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: _confirmPasswordController,
+                            obscureText: _obscureConfirm,
+                            textInputAction: TextInputAction.done,
+                            decoration: pillDecoration(
+                              hint: l10n.t('confirm_password_hint'),
+                              prefix: Icons.lock_outline,
+                              suffix: IconButton(
                                 onPressed: () {
                                   setState(
                                     () => _obscureConfirm = !_obscureConfirm,
@@ -171,54 +273,119 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                                       ? Icons.visibility_outlined
                                       : Icons.visibility_off_outlined,
                                   color: onSurfaceVariant,
+                                  size: 20,
                                 ),
                               ),
-                              validator: (value) {
-                                if (value != _passwordController.text) {
-                                  return l10n.t('passwords_mismatch_error');
-                                }
-                                return null;
-                              },
                             ),
-                            const SizedBox(height: 20),
-                            ElevatedButton(
-                              onPressed: _submitting ? null : _submitCreateAccount,
-                              child: Text(l10n.t('create_account')),
+                            validator: (value) {
+                              if (value != _passwordController.text) {
+                                return l10n.t('passwords_mismatch_error');
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 18),
+                          ElevatedButton(
+                            onPressed: _submitting ? null : _submitCreateAccount,
+                            style: ElevatedButton.styleFrom(
+                              shape: const StadiumBorder(),
+                              minimumSize: const Size.fromHeight(50),
                             ),
-                          ],
-                        ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(l10n.t('create_account')),
+                                const SizedBox(width: 8),
+                                const Icon(Icons.arrow_forward, size: 18),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Row(
+                            children: [
+                              const Expanded(child: Divider()),
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 12),
+                                child: Text(
+                                  'OR',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                              const Expanded(child: Divider()),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            onPressed: _submitting
+                                ? null
+                                : () async {
+                                    setState(() => _submitting = true);
+                                    final res = await AppScope.of(context)
+                                        .signInWithGoogle();
+                                    if (!context.mounted) return;
+                                    setState(() => _submitting = false);
+                                    if (!res.success) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            res.errorMessage ??
+                                                'Google sign up unavailable.',
+                                          ),
+                                          backgroundColor: AppColors.accentRed,
+                                        ),
+                                      );
+                                      return;
+                                    }
+                                    Navigator.of(context).pushAndRemoveUntil(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => const MainShellScreen(),
+                                      ),
+                                      (route) => false,
+                                    );
+                                  },
+                            style: OutlinedButton.styleFrom(
+                              shape: const StadiumBorder(),
+                              minimumSize: const Size.fromHeight(48),
+                            ),
+                            icon: BrandLogos.google(size: 20),
+                            label: const Text('Continue with Google'),
+                          ),
+                          const SizedBox(height: 18),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                '${l10n.t('already_have_account')} ',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: onSurfaceVariant,
+                                ),
+                              ),
+                              GestureDetector(
+                                onTap: () => Navigator.of(context).pop(),
+                                child: Text(
+                                  l10n.t('sign_in'),
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primaryGreen,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 20),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          '${l10n.t('already_have_account')} ',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            color: onSurfaceVariant,
-                          ),
-                        ),
-                        GestureDetector(
-                          onTap: () => Navigator.of(context).pop(),
-                          child: Text(
-                            l10n.t('sign_in'),
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.primaryGreen,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }

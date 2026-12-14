@@ -27,11 +27,21 @@ class ChatsScreen extends StatelessWidget {
                         'Tap Chat on any listing to start messaging sellers directly.',
                   )
                 : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                    padding: const EdgeInsets.symmetric(vertical: 6),
                     itemCount: chats.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    separatorBuilder: (_, _) => Divider(
+                      height: 1,
+                      indent: 72,
+                      endIndent: 16,
+                      color: Theme.of(context).dividerColor,
+                    ),
                     itemBuilder: (context, index) {
                       final thread = chats[index];
+                      final onSurface = Theme.of(context).colorScheme.onSurface;
+                      final onSurfaceVariant =
+                          Theme.of(context).colorScheme.onSurfaceVariant;
+                      final hasUnread = thread.unreadCount > 0;
+
                       return InkWell(
                         onTap: () {
                           Navigator.of(context).push(
@@ -41,26 +51,23 @@ class ChatsScreen extends StatelessWidget {
                             ),
                           );
                         },
-                        borderRadius: BorderRadius.circular(18),
-                        child: Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).cardColor,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: Theme.of(context).dividerColor,
-                            ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
                           ),
                           child: Row(
                             children: [
                               CircleAvatar(
-                                radius: 24,
+                                radius: 22,
                                 backgroundColor: AppColors.primaryGreen
-                                    .withValues(alpha: 0.14),
+                                    .withValues(alpha: 0.12),
                                 child: Text(
-                                  thread.peerName[0],
+                                  thread.peerName.isNotEmpty
+                                      ? thread.peerName[0].toUpperCase()
+                                      : 'U',
                                   style: const TextStyle(
-                                    fontSize: 18,
+                                    fontSize: 16,
                                     fontWeight: FontWeight.w700,
                                     color: AppColors.primaryGreen,
                                   ),
@@ -72,73 +79,86 @@ class ChatsScreen extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
                                       children: [
-                                        Text(
-                                          thread.peerName,
-                                          style: TextStyle(
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w700,
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onSurface,
+                                        Expanded(
+                                          child: Text(
+                                            thread.peerName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 14.5,
+                                              fontWeight: hasUnread
+                                                  ? FontWeight.w700
+                                                  : FontWeight.w600,
+                                              color: onSurface,
+                                            ),
                                           ),
                                         ),
+                                        const SizedBox(width: 8),
                                         Text(
                                           thread.time,
                                           style: TextStyle(
-                                            fontSize: 11.5,
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onSurfaceVariant,
+                                            fontSize: 11,
+                                            color: hasUnread
+                                                ? AppColors.primaryGreen
+                                                : onSurfaceVariant,
+                                            fontWeight: hasUnread
+                                                ? FontWeight.w600
+                                                : FontWeight.w400,
                                           ),
                                         ),
                                       ],
                                     ),
-                                    const SizedBox(height: 3),
+                                    const SizedBox(height: 2),
                                     Text(
-                                      thread.lastMessage,
-                                      maxLines: 2,
+                                      thread.listing.title,
+                                      maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onSurfaceVariant,
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.primaryGreen,
                                       ),
                                     ),
-                                    const SizedBox(height: 6),
+                                    const SizedBox(height: 2),
                                     Row(
                                       children: [
                                         Expanded(
                                           child: Text(
-                                            '${thread.listing.title} · ${thread.listing.formattedPrice}',
+                                            thread.lastMessage,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.w600,
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .onSurfaceVariant,
+                                              fontSize: 12.5,
+                                              color: hasUnread
+                                                  ? onSurface
+                                                  : onSurfaceVariant,
+                                              fontWeight: hasUnread
+                                                  ? FontWeight.w500
+                                                  : FontWeight.w400,
                                             ),
                                           ),
                                         ),
-                                        if (thread.unreadCount > 0) ...[
-                                          const SizedBox(width: 6),
+                                        if (hasUnread) ...[
+                                          const SizedBox(width: 8),
                                           Container(
-                                            width: 22,
-                                            height: 22,
+                                            constraints: const BoxConstraints(
+                                              minWidth: 20,
+                                            ),
+                                            height: 20,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                            ),
                                             alignment: Alignment.center,
-                                            decoration: const BoxDecoration(
+                                            decoration: BoxDecoration(
                                               color: AppColors.primaryGreen,
-                                              shape: BoxShape.circle,
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
                                             ),
                                             child: Text(
                                               '${thread.unreadCount}',
                                               style: const TextStyle(
-                                                fontSize: 11,
+                                                fontSize: 10.5,
                                                 fontWeight: FontWeight.w700,
                                                 color: AppColors.white,
                                               ),
@@ -152,11 +172,11 @@ class ChatsScreen extends StatelessWidget {
                               ),
                               const SizedBox(width: 10),
                               ClipRRect(
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(8),
                                 child: LakkiListingImage(
                                   path: thread.listing.primaryImage,
-                                  width: 52,
-                                  height: 52,
+                                  width: 46,
+                                  height: 46,
                                   fit: BoxFit.cover,
                                 ),
                               ),

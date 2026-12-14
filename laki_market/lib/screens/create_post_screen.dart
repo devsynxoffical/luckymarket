@@ -1,6 +1,10 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:video_player/video_player.dart';
 
 import '../config/backend_config.dart';
 import '../data/marketplace_categories.dart';
@@ -11,12 +15,12 @@ import '../services/backend_service.dart';
 import '../services/location_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
-import '../widgets/auth_widgets.dart';
 import '../widgets/main_widgets.dart';
 import '../widgets/video_player_box.dart';
+import 'category_selection_screen.dart';
 import 'profile_sub_screens.dart';
 
-/// Create Post screen supporting both Buy & Sell and Announcement modes.
+/// Create Post screen for product & vehicle listings (English & Urdu).
 class CreatePostScreen extends StatefulWidget {
   const CreatePostScreen({
     super.key,
@@ -41,16 +45,18 @@ class CreatePostScreen extends StatefulWidget {
 
 class _CreatePostScreenState extends State<CreatePostScreen> {
   final ImagePicker _picker = ImagePicker();
-  bool _isAnnouncement = false;
   bool _isUploading = false;
   double _uploadProgress = 0;
 
-  // Buy & Sell controllers
+  // Listing controllers
   final _titleController = TextEditingController();
+  final _titleUrController = TextEditingController();
   final _priceController = TextEditingController(text: '285000');
   final _descriptionController = TextEditingController();
+  final _descriptionUrController = TextEditingController();
   final _areaController = TextEditingController(text: 'Lakki City');
   final _phoneController = TextEditingController(text: '0300-5551234');
+  final _whatsappController = TextEditingController();
   String _category = 'Motorcycles';
   String _subcategory =
       MarketplaceCategories.subcategoriesFor('Motorcycles').first;
@@ -60,16 +66,11 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   bool _sameWhatsApp = true;
   bool _useCurrentLocation = false;
   bool _detectingLocation = false;
+  double? _latitude;
+  double? _longitude;
   final List<String> _photos = [];
   String? _videoPath;
-
-  // Announcement state
-  final _announcementController = TextEditingController(
-    text:
-        'Looking for a 2-bedroom house for rent near Main Bazar, Lakki Marwat. '
-        'Family of 4. Please call or WhatsApp.',
-  );
-  int _selectedSwatchIndex = 0;
+  int? _videoDurationSeconds;
 
   bool get _isEditing => widget.editingListing != null;
 
@@ -78,13 +79,24 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     super.initState();
     final item = widget.editingListing;
     if (item != null) {
-      _isAnnouncement = item.category == 'Announcement';
-      _titleController.text = item.title;
+      _titleController.text =
+          item.title.isNotEmpty ? item.title : (item.titleUr ?? '');
+      _titleUrController.text = item.titleUr ?? '';
       _priceController.text = item.pricePkr.toString();
-      _descriptionController.text = item.description;
+      _descriptionController.text = item.description.isNotEmpty
+          ? item.description
+          : (item.descriptionUr ?? '');
+      _descriptionUrController.text = item.descriptionUr ?? '';
       _areaController.text = item.area;
       _phoneController.text = item.sellerPhone;
-      _category = item.category;
+      _whatsappController.text = item.whatsappPhone ?? '';
+      _sameWhatsApp = item.sameAsContactWhatsapp;
+      _latitude = item.latitude;
+      _longitude = item.longitude;
+      _category = MarketplaceCategories.visualCategories
+              .any((c) => c.name == item.category)
+          ? item.category
+          : 'Other';
       final subs = MarketplaceCategories.subcategoriesFor(_category);
       _subcategory =
           item.subcategory != null && subs.contains(item.subcategory)
@@ -100,26 +112,20 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       _negotiable = item.isNegotiable;
       _photos.addAll(item.images);
       _videoPath = item.videoUrl;
-      if (_isAnnouncement) {
-        _announcementController.text = item.description;
-        if (item.announcementColor != null) {
-          final idx = AppColors.announcementPalette.indexWhere(
-            (c) => c.toARGB32() == item.announcementColor,
-          );
-          if (idx >= 0) _selectedSwatchIndex = idx;
-        }
-      }
+      _videoDurationSeconds = item.videoDurationSeconds;
     }
   }
 
   @override
   void dispose() {
     _titleController.dispose();
+    _titleUrController.dispose();
     _priceController.dispose();
     _descriptionController.dispose();
+    _descriptionUrController.dispose();
     _areaController.dispose();
     _phoneController.dispose();
-    _announcementController.dispose();
+    _whatsappController.dispose();
     super.dispose();
   }
 
@@ -160,6 +166,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         _province = nextProvince;
         _district = nextDistrict;
         _areaController.text = area.name;
+        _latitude = area.latitude;
+        _longitude = area.longitude;
       });
       return;
     }
@@ -221,7 +229,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                 Icons.videocam_outlined,
                 color: AppColors.primaryGreen,
               ),
-              title: const Text('Record Video (Max 2 min)'),
+              title: const Text('Record Video (Max 5 min)'),
               onTap: () => Navigator.of(ctx).pop('video'),
             ),
           ],
@@ -263,7 +271,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                 Icons.video_library_outlined,
                 color: AppColors.primaryGreen,
               ),
-              title: const Text('Choose Video (Max 2 min)'),
+              title: const Text('Choose Video (Max 5 min)'),
               onTap: () => Navigator.of(ctx).pop('video'),
             ),
           ],
@@ -301,7 +309,26 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         _showError('Unsupported video format. Please select MP4, MOV, or WebM.');
         return;
       }
-      setState(() => _videoPath = path);
+      int? durationSec;
+      if (!kIsWeb && !path.startsWith('assets/') && File(path).existsSync()) {
+        try {
+          final ctrl = VideoPlayerController.file(File(path));
+          await ctrl.initialize();
+          final dur = ctrl.value.duration;
+          await ctrl.dispose();
+          durationSec = dur.inSeconds;
+          if (dur > BackendService.maxVideoDuration) {
+            if (!mounted) return;
+            _showError('Video duration cannot exceed 5 minutes.');
+            return;
+          }
+        } catch (_) {}
+      }
+      if (!mounted) return;
+      setState(() {
+        _videoPath = path;
+        _videoDurationSeconds = durationSec;
+      });
     } on PlatformException {
       _showError(
         l10n.t(
@@ -386,8 +413,10 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
 
   Future<void> _publishBuySell() async {
     final l10n = AppLocalizations.of(context);
-    final title = _titleController.text.trim();
-    if (title.isEmpty) {
+    final isUr = AppScope.of(context).isUrdu;
+    final effectiveTitle = _titleController.text.trim();
+    final urTitle = isUr ? effectiveTitle : _titleUrController.text.trim();
+    if (effectiveTitle.isEmpty) {
       _showError(l10n.t('enter_product_title_error'));
       return;
     }
@@ -398,6 +427,17 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     }
     if (_photos.isEmpty && _videoPath == null) {
       _showError('Please add at least 1 photo or a video');
+      return;
+    }
+    final phoneText = _phoneController.text.trim();
+    if (phoneText.replaceAll(RegExp(r'[^0-9]'), '').length < 10) {
+      _showError('Please enter a valid contact number.');
+      return;
+    }
+    final whatsappText = _whatsappController.text.trim();
+    if (!_sameWhatsApp &&
+        whatsappText.replaceAll(RegExp(r'[^0-9]'), '').length < 10) {
+      _showError('Please enter a valid WhatsApp number.');
       return;
     }
 
@@ -412,39 +452,58 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     final areaText = _areaController.text.trim().isEmpty
         ? 'Lakki City'
         : _areaController.text.trim();
-    final descText = _descriptionController.text.trim().isEmpty
-        ? 'Clean condition, ready for inspection.'
-        : _descriptionController.text.trim();
-    final phoneText = _phoneController.text.trim();
+    final descText = _descriptionController.text.trim();
+    final urDesc = isUr
+        ? descText
+        : _descriptionUrController.text.trim();
+    final effectiveDesc = descText.isNotEmpty
+        ? descText
+        : 'Clean condition, ready for inspection.';
 
     final result = _isEditing
         ? AppScope.of(context).updatePost(
             id: widget.editingListing!.id,
-            title: title,
+            title: effectiveTitle,
             pricePkr: price,
-            description: descText,
+            description: effectiveDesc,
             province: _province,
             district: _district,
             area: areaText,
             phone: phoneText,
+            whatsappPhone: _sameWhatsApp ? phoneText : whatsappText,
+            sameAsContactWhatsapp: _sameWhatsApp,
+            latitude: _latitude,
+            longitude: _longitude,
+            listingLanguage: isUr ? 'ur' : 'en',
+            titleUr: urTitle.isNotEmpty ? urTitle : null,
+            descriptionUr: urDesc.isNotEmpty ? urDesc : null,
             isNegotiable: _negotiable,
             images: List<String>.from(_photos),
             videoUrl: _videoPath,
+            videoDurationSeconds: _videoDurationSeconds,
             clearVideo: _videoPath == null,
           )
         : AppScope.of(context).createPost(
-            title: title,
+            title: effectiveTitle,
             pricePkr: price,
             category: _category,
             subcategory: _subcategory,
             province: _province,
             district: _district,
             area: areaText,
-            description: descText,
+            description: effectiveDesc,
             phone: phoneText,
+            whatsappPhone: _sameWhatsApp ? phoneText : whatsappText,
+            sameAsContactWhatsapp: _sameWhatsApp,
+            latitude: _latitude,
+            longitude: _longitude,
+            listingLanguage: isUr ? 'ur' : 'en',
+            titleUr: urTitle.isNotEmpty ? urTitle : null,
+            descriptionUr: urDesc.isNotEmpty ? urDesc : null,
             isNegotiable: _negotiable,
             images: List<String>.from(_photos),
             videoUrl: _videoPath,
+            videoDurationSeconds: _videoDurationSeconds,
           );
 
     if (!mounted) return;
@@ -471,9 +530,13 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       return;
     }
     _titleController.clear();
+    _titleUrController.clear();
     _descriptionController.clear();
+    _descriptionUrController.clear();
+    _whatsappController.clear();
     _photos.clear();
     _videoPath = null;
+    _videoDurationSeconds = null;
     if (!BackendConfig.isApiEnabled) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -489,124 +552,143 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     );
   }
 
-  void _publishAnnouncement() {
-    final l10n = AppLocalizations.of(context);
-    final text = _announcementController.text.trim();
-    if (text.isEmpty) {
-      _showError('Please enter announcement details');
-      return;
-    }
-    final phone = _phoneController.text.trim().isEmpty
-        ? AppScope.of(context).userPhone
-        : _phoneController.text.trim();
-    final title = text.length > 42 ? '${text.substring(0, 42)}...' : text;
-    final areaText = _areaController.text.trim().isEmpty
-        ? 'Main Bazar'
-        : _areaController.text.trim();
-    final selectedColor =
-        AppColors.announcementPalette[_selectedSwatchIndex].toARGB32();
-    final res = _isEditing
-        ? AppScope.of(context).updatePost(
-            id: widget.editingListing!.id,
-            title: title,
-            pricePkr: 0,
-            description: text,
-            province: _province,
-            district: _district,
-            area: areaText,
-            phone: phone,
-            isNegotiable: false,
-            images: const [],
-            clearVideo: true,
-            announcementColor: selectedColor,
-          )
-        : AppScope.of(context).createPost(
-            title: title,
-            pricePkr: 0,
-            category: 'Announcement',
-            province: _province,
-            district: _district,
-            area: areaText,
-            description: text,
-            phone: phone,
-            isNegotiable: false,
-            images: const [],
-            announcementColor: selectedColor,
+  Future<void> _openAreaPickerSheet(List<String> areas) async {
+    var query = '';
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).cardColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final filtered = areas
+              .where(
+                (a) =>
+                    query.trim().isEmpty ||
+                    a.toLowerCase().contains(query.trim().toLowerCase()),
+              )
+              .toList();
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                14,
+                16,
+                16 + MediaQuery.of(ctx).viewInsets.bottom,
+              ),
+              child: SizedBox(
+                height: 420,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Select Area in $_district',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: Theme.of(ctx).colorScheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      onChanged: (v) => setModalState(() => query = v),
+                      decoration: const InputDecoration(
+                        hintText: 'Search area...',
+                        prefixIcon: Icon(
+                          Icons.search,
+                          color: AppColors.primaryGreen,
+                        ),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: filtered.isEmpty
+                          ? const Center(
+                              child: Text('No matching area found.'),
+                            )
+                          : ListView.separated(
+                              itemCount: filtered.length,
+                              separatorBuilder: (_, _) => Divider(
+                                height: 1,
+                                color: Theme.of(ctx)
+                                    .dividerColor
+                                    .withValues(alpha: 0.45),
+                              ),
+                              itemBuilder: (ctx, i) {
+                                final area = filtered[i];
+                                final isCurrent =
+                                    _areaController.text.trim() == area;
+                                return ListTile(
+                                  dense: true,
+                                  title: Text(
+                                    area,
+                                    style: TextStyle(
+                                      fontWeight: isCurrent
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: isCurrent
+                                          ? AppColors.primaryGreen
+                                          : Theme.of(ctx)
+                                              .colorScheme
+                                              .onSurface,
+                                    ),
+                                  ),
+                                  trailing: isCurrent
+                                      ? const Icon(
+                                          Icons.check,
+                                          color: AppColors.primaryGreen,
+                                          size: 18,
+                                        )
+                                      : null,
+                                  onTap: () => Navigator.of(ctx).pop(area),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           );
-    if (!res.success) {
-      _showError(l10n.t(res.errorKey ?? 'invalid_post_fields'));
-      return;
-    }
-    if (_isEditing) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            BackendConfig.isApiEnabled
-                ? 'Announcement updated!'
-                : 'Announcement updated locally on this device.',
-          ),
-          backgroundColor: AppColors.primaryGreen,
-        ),
-      );
-      Navigator.of(context).pop();
-      return;
-    }
-    _announcementController.clear();
-    _photos.clear();
-    _videoPath = null;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          BackendConfig.isApiEnabled
-              ? 'Announcement published!'
-              : 'Saved locally on this device only (cloud sync disabled).',
-        ),
-        backgroundColor: AppColors.primaryGreen,
+        },
       ),
     );
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const MyPostsScreen()),
-    );
+    if (!mounted || selected == null) return;
+    setState(() => _areaController.text = selected);
   }
 
   @override
   Widget build(BuildContext context) {
+    final catMeta = MarketplaceCategories.metaFor(_category);
+    final isUr = AppScope.of(context).isUrdu;
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    final onSurfaceVariant = Theme.of(context).colorScheme.onSurfaceVariant;
+    final areaSuggestions = PakistanLocations.areasFor(_province, _district)
+        .where((a) => a != 'All Areas')
+        .toList();
+
     final content = SafeArea(
       child: Column(
         children: [
           if (!_isEditing) const LakkiTabHeader(title: 'Create Post'),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-              children: [
-                if (!_isEditing) ...[
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _ModeCard(
-                          icon: Icons.sell_outlined,
-                          title: 'Buy & Sell',
-                          subtitle: 'Sell an item',
-                          selected: !_isAnnouncement,
-                          onTap: () => setState(() => _isAnnouncement = false),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _ModeCard(
-                          icon: Icons.campaign_outlined,
-                          title: 'Announcement',
-                          subtitle: 'Wanted or notice',
-                          selected: _isAnnouncement,
-                          onTap: () => setState(() => _isAnnouncement = true),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (!_isAnnouncement) ...[
-                  LakkiFormCard(
+            child: SingleChildScrollView(
+              physics: const ClampingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).cardColor,
+                      borderRadius: BorderRadius.circular(12),
+                      border:
+                          Border.all(color: Theme.of(context).dividerColor),
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -616,23 +698,21 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                             Text(
                               'Product Photos',
                               style: TextStyle(
-                                fontSize: 14,
+                                fontSize: 13,
                                 fontWeight: FontWeight.w700,
-                                color: Theme.of(context).colorScheme.onSurface,
+                                color: onSurface,
                               ),
                             ),
                             Text(
                               '${_photos.length} / ${BackendService.maxImagesPerPost} added',
                               style: TextStyle(
-                                fontSize: 12,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
+                                fontSize: 11.5,
+                                color: onSurfaceVariant,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 6),
                         Row(
                           children: [
                             Expanded(
@@ -641,35 +721,47 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                     _isUploading ? null : _onCameraPressed,
                                 icon: const Icon(
                                   Icons.photo_camera_outlined,
-                                  size: 18,
+                                  size: 17,
                                   color: AppColors.primaryGreen,
                                 ),
-                                label: Text(AppLocalizations.of(context).t('camera')),
+                                label: Text(
+                                  AppLocalizations.of(context).t('camera'),
+                                  style: const TextStyle(fontSize: 12.5),
+                                ),
                                 style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size.fromHeight(42),
+                                  minimumSize: const Size.fromHeight(36),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 10),
+                            const SizedBox(width: 8),
                             Expanded(
                               child: OutlinedButton.icon(
                                 onPressed:
                                     _isUploading ? null : _onGalleryPressed,
                                 icon: const Icon(
                                   Icons.photo_library_outlined,
-                                  size: 18,
+                                  size: 17,
                                   color: AppColors.primaryGreen,
                                 ),
-                                label: Text(AppLocalizations.of(context).t('gallery')),
+                                label: Text(
+                                  AppLocalizations.of(context).t('gallery'),
+                                  style: const TextStyle(fontSize: 12.5),
+                                ),
                                 style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size.fromHeight(42),
+                                  minimumSize: const Size.fromHeight(36),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
                                 ),
                               ),
                             ),
                           ],
                         ),
                         if (_isUploading) ...[
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 6),
                           LinearProgressIndicator(
                             value: _uploadProgress,
                             color: AppColors.primaryGreen,
@@ -677,86 +769,90 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                 AppColors.charcoal.withValues(alpha: 0.12),
                           ),
                         ],
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 10,
-                          children: List.generate(_photos.length, (i) {
-                            return Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Stack(
-                                  clipBehavior: Clip.none,
-                                  children: [
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(10),
-                                      child: LakkiListingImage(
-                                        path: _photos[i],
-                                        width: 78,
-                                        height: 68,
-                                        fit: BoxFit.cover,
+                        if (_photos.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: List.generate(_photos.length, (i) {
+                              return Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Stack(
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: LakkiListingImage(
+                                          path: _photos[i],
+                                          width: 60,
+                                          height: 52,
+                                          fit: BoxFit.cover,
+                                        ),
                                       ),
-                                    ),
-                                    Positioned(
-                                      top: -6,
-                                      right: -6,
-                                      child: GestureDetector(
-                                        onTap: () =>
-                                            setState(() => _photos.removeAt(i)),
-                                        child: Container(
-                                          width: 22,
-                                          height: 22,
-                                          decoration: const BoxDecoration(
-                                            color: AppColors.accentRed,
-                                            shape: BoxShape.circle,
+                                      Positioned(
+                                        top: -5,
+                                        right: -5,
+                                        child: GestureDetector(
+                                          onTap: () => setState(
+                                            () => _photos.removeAt(i),
                                           ),
-                                          child: const Icon(
-                                            Icons.close,
-                                            size: 14,
-                                            color: AppColors.white,
+                                          child: Container(
+                                            width: 18,
+                                            height: 18,
+                                            decoration: const BoxDecoration(
+                                              color: AppColors.accentRed,
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: const Icon(
+                                              Icons.close,
+                                              size: 12,
+                                              color: AppColors.white,
+                                            ),
                                           ),
                                         ),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 4),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    InkWell(
-                                      onTap: i > 0 ? () => _movePhoto(i, -1) : null,
-                                      child: Icon(
-                                        Icons.chevron_left,
-                                        size: 18,
-                                        color: i > 0
-                                            ? AppColors.primaryGreen
-                                            : AppColors.charcoal
-                                                .withValues(alpha: 0.25),
+                                    ],
+                                  ),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      InkWell(
+                                        onTap: i > 0
+                                            ? () => _movePhoto(i, -1)
+                                            : null,
+                                        child: Icon(
+                                          Icons.chevron_left,
+                                          size: 16,
+                                          color: i > 0
+                                              ? AppColors.primaryGreen
+                                              : AppColors.charcoal
+                                                  .withValues(alpha: 0.25),
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    InkWell(
-                                      onTap: i < _photos.length - 1
-                                          ? () => _movePhoto(i, 1)
-                                          : null,
-                                      child: Icon(
-                                        Icons.chevron_right,
-                                        size: 18,
-                                        color: i < _photos.length - 1
-                                            ? AppColors.primaryGreen
-                                            : AppColors.charcoal
-                                                .withValues(alpha: 0.25),
+                                      const SizedBox(width: 6),
+                                      InkWell(
+                                        onTap: i < _photos.length - 1
+                                            ? () => _movePhoto(i, 1)
+                                            : null,
+                                        child: Icon(
+                                          Icons.chevron_right,
+                                          size: 16,
+                                          color: i < _photos.length - 1
+                                              ? AppColors.primaryGreen
+                                              : AppColors.charcoal
+                                                  .withValues(alpha: 0.25),
+                                        ),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            );
-                          }),
-                        ),
+                                    ],
+                                  ),
+                                ],
+                              );
+                            }),
+                          ),
+                        ],
                         if (_videoPath != null) ...[
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 8),
                           Stack(
                             children: [
                               LakkiVideoPlayerBox(
@@ -764,20 +860,20 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                 aspectRatio: 16 / 9,
                               ),
                               Positioned(
-                                top: 8,
-                                right: 8,
+                                top: 6,
+                                right: 6,
                                 child: GestureDetector(
                                   onTap: () =>
                                       setState(() => _videoPath = null),
                                   child: Container(
-                                    padding: const EdgeInsets.all(6),
+                                    padding: const EdgeInsets.all(5),
                                     decoration: const BoxDecoration(
                                       color: AppColors.accentRed,
                                       shape: BoxShape.circle,
                                     ),
                                     child: const Icon(
                                       Icons.close,
-                                      size: 16,
+                                      size: 14,
                                       color: AppColors.white,
                                     ),
                                   ),
@@ -789,166 +885,279 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  LakkiLabeledField(
-                    label: 'Product title',
-                    hintText: 'e.g., Honda CG 125 2023',
-                    controller: _titleController,
+                  const SizedBox(height: 8),
+                  Text(
+                    'Product title / پروڈکٹ کا نام',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: onSurface,
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Category',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: Theme.of(context).colorScheme.onSurface,
+                  const SizedBox(height: 4),
+                  Directionality(
+                    textDirection:
+                        isUr ? TextDirection.rtl : TextDirection.ltr,
+                    child: TextField(
+                      controller: _titleController,
+                      textAlign: isUr ? TextAlign.right : TextAlign.left,
+                      style: const TextStyle(fontSize: 13.5),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        hintText:
+                            'e.g., Honda CG 125 2023 / مثال: ہونڈا سی جی 125',
+                        hintStyle: TextStyle(
+                          fontSize: 12.5,
+                          color: onSurfaceVariant.withValues(alpha: 0.72),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Category & Subcategory / کیٹیگری اور ذیلی کیٹیگری',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  InkWell(
+                    onTap: _isEditing
+                        ? null
+                        : () async {
+                            final picked =
+                                await CategorySelectionScreen.show(
+                              context,
+                              initialSubcategory: _subcategory,
+                            );
+                            if (!mounted || picked == null) return;
+                            setState(() {
+                              _category = picked.category;
+                              _subcategory = picked.subcategory;
+                            });
+                          },
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).cardColor,
+                        borderRadius: BorderRadius.circular(10),
+                        border:
+                            Border.all(color: Theme.of(context).dividerColor),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(7),
+                              border: Border.all(
+                                color: Theme.of(context)
+                                    .dividerColor
+                                    .withValues(alpha: 0.6),
                               ),
                             ),
-                            const SizedBox(height: 6),
-                            DropdownButtonFormField<String>(
-                              initialValue: _category,
-                              isExpanded: true,
-                              dropdownColor: Theme.of(context).cardColor,
-                              items: MarketplaceCategories.categories
-                                  .map(
-                                    (e) => DropdownMenuItem<String>(
-                                      value: e,
-                                      child: Text(
-                                        e,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  )
-                                  .toList(),
-                              onChanged: _isEditing
-                                  ? null
-                                  : (v) {
-                                      if (v != null) {
-                                        final nextSubs = MarketplaceCategories
-                                            .subcategoriesFor(v);
-                                        setState(() {
-                                          _category = v;
-                                          _subcategory = nextSubs.first;
-                                        });
-                                      }
-                                    },
+                            child: LakkiListingImage(
+                              path: catMeta.imagePath,
+                              fit: BoxFit.contain,
                             ),
-                            if (_isEditing)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 4),
-                                child: Text(
-                                  'Category locked while editing',
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _category,
                                   style: TextStyle(
-                                    fontSize: 11,
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: onSurface,
                                   ),
                                 ),
-                              ),
-                          ],
-                        ),
+                                Text(
+                                  _subcategory,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (!_isEditing)
+                            const Icon(
+                              Icons.chevron_right,
+                              size: 20,
+                              color: AppColors.primaryGreen,
+                            ),
+                        ],
                       ),
-                      const SizedBox(width: 10),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Subcategory',
+                              'Price (PKR) / قیمت',
                               style: TextStyle(
-                                fontSize: 13,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: Theme.of(context).colorScheme.onSurface,
+                                color: onSurface,
                               ),
                             ),
-                            const SizedBox(height: 6),
-                            DropdownButtonFormField<String>(
-                              key: ValueKey('sub_${_category}_$_subcategory'),
-                              initialValue: MarketplaceCategories
-                                      .subcategoriesFor(_category)
-                                      .contains(_subcategory)
-                                  ? _subcategory
-                                  : MarketplaceCategories.subcategoriesFor(
-                                      _category,
-                                    ).first,
-                              isExpanded: true,
-                              dropdownColor: Theme.of(context).cardColor,
-                              items: MarketplaceCategories.subcategoriesFor(
-                                _category,
-                              )
-                                  .map(
-                                    (e) => DropdownMenuItem<String>(
-                                      value: e,
-                                      child: Text(
-                                        e,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  )
-                                  .toList(),
-                              onChanged: _isEditing
-                                  ? null
-                                  : (v) {
-                                      if (v != null) {
-                                        setState(() => _subcategory = v);
-                                      }
-                                    },
+                            const SizedBox(height: 4),
+                            TextField(
+                              controller: _priceController,
+                              keyboardType: TextInputType.number,
+                              style: const TextStyle(fontSize: 13.5),
+                              decoration: const InputDecoration(
+                                isDense: true,
+                                contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 10,
+                                ),
+                                hintText: '285000',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Contact number',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            TextField(
+                              controller: _phoneController,
+                              keyboardType: TextInputType.phone,
+                              style: const TextStyle(fontSize: 13.5),
+                              decoration: const InputDecoration(
+                                isDense: true,
+                                contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 10,
+                                ),
+                                hintText: '0300-5551234',
+                              ),
                             ),
                           ],
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: LakkiLabeledField(
-                          label: 'Price (PKR)',
-                          hintText: '285000',
-                          controller: _priceController,
-                          keyboardType: TextInputType.number,
+                  const SizedBox(height: 4),
+                  InkWell(
+                    onTap: () =>
+                        setState(() => _sameWhatsApp = !_sameWhatsApp),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: Checkbox(
+                              value: _sameWhatsApp,
+                              visualDensity: VisualDensity.compact,
+                              activeColor: AppColors.primaryGreen,
+                              onChanged: (v) =>
+                                  setState(() => _sameWhatsApp = v ?? true),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'WhatsApp number is the same as contact number',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: onSurface,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (!_sameWhatsApp) ...[
+                    const SizedBox(height: 4),
+                    TextField(
+                      controller: _whatsappController,
+                      keyboardType: TextInputType.phone,
+                      style: const TextStyle(fontSize: 13),
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 9,
+                        ),
+                        labelText: 'WhatsApp number',
+                        hintText: '03XX-XXXXXXX',
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                  Text(
+                    'Description / تفصیل',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Directionality(
+                    textDirection:
+                        isUr ? TextDirection.rtl : TextDirection.ltr,
+                    child: TextField(
+                      controller: _descriptionController,
+                      textAlign: isUr ? TextAlign.right : TextAlign.left,
+                      minLines: 2,
+                      maxLines: 3,
+                      style: const TextStyle(fontSize: 13),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        hintText: isUr
+                            ? '${catMeta.urHint}\n${catMeta.enHint}'
+                            : '${catMeta.enHint}\n${catMeta.urHint}',
+                        hintMaxLines: 4,
+                        hintStyle: TextStyle(
+                          fontSize: 11.5,
+                          color: onSurfaceVariant.withValues(alpha: 0.72),
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  CheckboxListTile(
-                    value: _negotiable,
-                    onChanged: (v) => setState(() => _negotiable = v ?? true),
-                    contentPadding: EdgeInsets.zero,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    activeColor: AppColors.primaryGreen,
-                    title: const Text(
-                      'Price is negotiable',
-                      style: TextStyle(fontSize: 13.5, color: AppColors.black),
                     ),
                   ),
-                  const Text(
-                    'Description',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.black,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _descriptionController,
-                    maxLines: 3,
-                    decoration: const InputDecoration(
-                      hintText:
-                          'Condition, model year, and any details buyers should know...',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   Row(
                     children: [
                       Expanded(
@@ -959,11 +1168,18 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                           onChanged: (v) {
                             final nextDistricts =
                                 PakistanLocations.districtsFor(v);
+                            final nextDistrict = nextDistricts.isNotEmpty
+                                ? nextDistricts.first
+                                : _district;
+                            final nextAreas = PakistanLocations.areasFor(
+                              v,
+                              nextDistrict,
+                            ).where((a) => a != 'All Areas').toList();
                             setState(() {
                               _province = v;
-                              _district = nextDistricts.isNotEmpty
-                                  ? nextDistricts.first
-                                  : _district;
+                              _district = nextDistrict;
+                              _areaController.text =
+                                  nextAreas.isNotEmpty ? nextAreas.first : '';
                             });
                           },
                         ),
@@ -977,211 +1193,108 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                               ? _district
                               : PakistanLocations.districtsFor(_province).first,
                           items: PakistanLocations.districtsFor(_province),
-                          onChanged: (v) => setState(() => _district = v),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: LakkiLabeledField(
-                          label: 'Area',
-                          hintText: 'Lakki City',
-                          controller: _areaController,
+                          onChanged: (v) {
+                            final nextAreas = PakistanLocations.areasFor(
+                              _province,
+                              v,
+                            ).where((a) => a != 'All Areas').toList();
+                            setState(() {
+                              _district = v;
+                              _areaController.text =
+                                  nextAreas.isNotEmpty ? nextAreas.first : '';
+                            });
+                          },
                         ),
                       ),
                     ],
                   ),
-                  CheckboxListTile(
-                    value: _useCurrentLocation,
-                    onChanged:
-                        _detectingLocation ? null : _toggleUseCurrentLocation,
-                    contentPadding: EdgeInsets.zero,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    activeColor: AppColors.primaryGreen,
-                    title: Row(
-                      children: [
-                        Text(
-                          'Use my current location',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                        ),
-                        if (_detectingLocation) ...[
-                          const SizedBox(width: 8),
-                          const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
                   const SizedBox(height: 6),
-                  LakkiLabeledField(
-                    label: 'Contact number',
-                    hintText: '0300-5551234',
-                    controller: _phoneController,
-                    keyboardType: TextInputType.phone,
-                  ),
-                  CheckboxListTile(
-                    value: _sameWhatsApp,
-                    onChanged: (v) =>
-                        setState(() => _sameWhatsApp = v ?? true),
-                    contentPadding: EdgeInsets.zero,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    activeColor: AppColors.primaryGreen,
-                    title: const Text(
-                      'Same number on WhatsApp',
-                      style: TextStyle(fontSize: 13.5, color: AppColors.black),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  ElevatedButton(
-                    onPressed: _publishBuySell,
-                    child: Text(_isEditing ? 'Save Changes' : 'Publish Post'),
-                  ),
-                ] else ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 22,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.announcementPalette[_selectedSwatchIndex],
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Text(
-                          'Announcement Preview',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.white.withValues(alpha: 0.85),
-                          ),
+                  TextField(
+                    controller: _areaController,
+                    style: const TextStyle(fontSize: 13),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 9,
+                      ),
+                      labelText: 'Area / Location',
+                      hintText: 'Type or choose area in $_district...',
+                      suffixIcon: IconButton(
+                        tooltip: 'Choose area in $_district',
+                        icon: const Icon(
+                          Icons.arrow_drop_down_circle_outlined,
+                          color: AppColors.primaryGreen,
+                          size: 20,
                         ),
-                        const SizedBox(height: 10),
-                        TextField(
-                          controller: _announcementController,
-                          maxLines: 4,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.white,
-                            height: 1.4,
-                          ),
-                          decoration: InputDecoration(
-                            filled: false,
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            hintText: 'Write your announcement...',
-                            hintStyle: TextStyle(
-                              color: AppColors.white.withValues(alpha: 0.65),
+                        onPressed: () =>
+                            _openAreaPickerSheet(areaSuggestions),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  InkWell(
+                    onTap: _detectingLocation
+                        ? null
+                        : () => _toggleUseCurrentLocation(!_useCurrentLocation),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: Checkbox(
+                              value: _useCurrentLocation,
+                              visualDensity: VisualDensity.compact,
+                              activeColor: AppColors.primaryGreen,
+                              onChanged: _detectingLocation
+                                  ? null
+                                  : _toggleUseCurrentLocation,
                             ),
-                            contentPadding: EdgeInsets.zero,
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  LakkiFormCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Card background color',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Theme.of(context).colorScheme.onSurface,
+                          const SizedBox(width: 8),
+                          Text(
+                            'Use my current location',
+                            style: TextStyle(fontSize: 12, color: onSurface),
                           ),
-                        ),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 12,
-                          runSpacing: 10,
-                          children: List.generate(
-                            AppColors.announcementPalette.length,
-                            (i) => GestureDetector(
-                              onTap: () =>
-                                  setState(() => _selectedSwatchIndex = i),
-                              child: Container(
-                                width: 38,
-                                height: 38,
-                                decoration: BoxDecoration(
-                                  color: AppColors.announcementPalette[i],
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: i == _selectedSwatchIndex
-                                        ? AppColors.white
-                                        : AppColors.charcoal.withValues(
-                                            alpha: 0.25,
-                                          ),
-                                    width: i == _selectedSwatchIndex ? 3 : 1,
-                                  ),
-                                  boxShadow: i == _selectedSwatchIndex
-                                      ? [
-                                          BoxShadow(
-                                            color: AppColors
-                                                .announcementPalette[i]
-                                                .withValues(alpha: 0.45),
-                                            blurRadius: 6,
-                                          ),
-                                        ]
-                                      : null,
+                          if (_detectingLocation) ...[
+                            const SizedBox(width: 8),
+                            const SizedBox(
+                              width: 12,
+                              height: 12,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          ],
+                          if (_useCurrentLocation && !_detectingLocation) ...[
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '(${_areaController.text}, $_district)',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.primaryGreen,
                                 ),
-                                child: i == _selectedSwatchIndex
-                                    ? const Icon(
-                                        Icons.check,
-                                        size: 18,
-                                        color: AppColors.white,
-                                      )
-                                    : null,
                               ),
                             ),
-                          ),
-                        ),
-                      ],
+                          ],
+                        ],
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _CompactDropdown(
-                          label: 'District',
-                          value: PakistanLocations.allDistricts
-                                  .contains(_district)
-                              ? _district
-                              : PakistanLocations.allDistricts.first,
-                          items: PakistanLocations.allDistricts,
-                          onChanged: (v) => setState(() => _district = v),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: LakkiLabeledField(
-                          label: 'Area',
-                          hintText: 'Main Bazar',
-                          controller: _areaController,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 8),
                   ElevatedButton(
-                    onPressed: _publishAnnouncement,
-                    child: Text(
-                      _isEditing ? 'Save Changes' : 'Publish Announcement',
+                    onPressed: _publishBuySell,
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(44),
                     ),
+                    child: Text(_isEditing ? 'Save Changes' : 'Publish Post'),
                   ),
                 ],
-              ],
+              ),
             ),
           ),
         ],
@@ -1191,70 +1304,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Edit Post')),
       body: content,
-    );
-  }
-}
-
-class _ModeCard extends StatelessWidget {
-  const _ModeCard({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final onSurface = Theme.of(context).colorScheme.onSurface;
-    final onSurfaceVariant = Theme.of(context).colorScheme.onSurfaceVariant;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: selected
-              ? AppColors.primaryGreen.withValues(alpha: 0.14)
-              : Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: selected
-                ? AppColors.primaryGreen
-                : Theme.of(context).dividerColor,
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              icon,
-              size: 20,
-              color: selected ? AppColors.primaryGreen : onSurfaceVariant,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 14.5,
-                fontWeight: FontWeight.w700,
-                color: onSurface,
-              ),
-            ),
-            Text(
-              subtitle,
-              style: TextStyle(fontSize: 11.5, color: onSurfaceVariant),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -1288,6 +1337,7 @@ class _CompactDropdown extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         DropdownButtonFormField<String>(
+          key: ValueKey<String>('${label}_$value'),
           initialValue: items.contains(value) ? value : items.first,
           isExpanded: true,
           dropdownColor: Theme.of(context).cardColor,

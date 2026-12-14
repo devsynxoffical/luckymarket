@@ -1,20 +1,29 @@
 import 'package:flutter/material.dart';
 
-/// Color palette extracted from the Lakki Market logo plus dark-mode neutrals.
+/// Official Laki Market color palette plus dark-mode neutrals.
 abstract final class AppColors {
-  /// Logo green ("LAKKI" & left bag panel).
-  static const Color primaryGreen = Color(0xFF13771D);
+  /// Primary Forest Green (#176B45).
+  static const Color primaryGreen = Color(0xFF176B45);
 
-  /// Logo crimson red (top & inner right bag triangles).
+  /// Main Warm White background (#F8F9F6).
+  static const Color warmWhite = Color(0xFFF8F9F6);
+
+  /// Primary Text Charcoal (#242B27).
+  static const Color charcoal = Color(0xFF242B27);
+
+  /// Secondary Surface Soft Grey Green (#E8EDE8).
+  static const Color softGreyGreen = Color(0xFFE8EDE8);
+
+  /// Accent Muted Amber (#D99A35) for special badges.
+  static const Color mutedAmber = Color(0xFFD99A35);
+
+  /// Destructive / error crimson red.
   static const Color accentRed = Color(0xFFAD0101);
 
-  /// Logo charcoal ("MARKET" & right bag panel).
-  static const Color charcoal = Color(0xFF24292F);
-
-  /// Logo deep black (bag handle & portrait outlines).
+  /// Deep black (dark mode background).
   static const Color black = Color(0xFF0B0B0D);
 
-  /// Logo pure white (portrait background & clean surfaces).
+  /// Pure white (cards & light surfaces).
   static const Color white = Color(0xFFFFFFFF);
 
   /// Dark mode card/surface charcoal.

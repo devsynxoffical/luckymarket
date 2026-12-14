@@ -31,6 +31,7 @@ class AppLocalizations {
   String get appName => t('app_name');
   String get navHome => t('nav_home');
   String get navExplore => t('nav_explore');
+  String get navShop => t('nav_shop');
   String get navCreatePost => t('nav_create_post');
   String get navChat => t('nav_chat');
   String get navProfile => t('nav_profile');
@@ -100,9 +101,19 @@ class AppLocalizations {
     // Bottom Navigation
     'nav_home': 'Home',
     'nav_explore': 'Explore',
-    'nav_create_post': 'Create Post',
+    'nav_shop': 'Shop',
+    'nav_create_post': 'Sell',
     'nav_chat': 'Chat',
     'nav_profile': 'Profile',
+    'search_shops_hint': 'Search shops...',
+    'no_shops_found': 'No shops found',
+    'create_your_shop': 'Create Your Shop',
+    'my_shop': 'My Shop',
+    'edit_shop': 'Edit Shop',
+    'chat_seller': 'Chat Seller',
+    'call_seller': 'Call Seller',
+    'shop_products': 'Products',
+    'no_shop_products': 'No products in this shop yet.',
 
     // Home & Location
     'search_hint': 'Search cars, mobiles, tractors, property...',
@@ -370,9 +381,19 @@ class AppLocalizations {
     // Bottom Navigation
     'nav_home': 'ہوم',
     'nav_explore': 'تلاش',
-    'nav_create_post': 'پوسٹ',
+    'nav_shop': 'دکان',
+    'nav_create_post': 'بیچیں',
     'nav_chat': 'چیٹ',
     'nav_profile': 'پروفائل',
+    'search_shops_hint': 'دکانیں تلاش کریں...',
+    'no_shops_found': 'کوئی دکان نہیں ملی',
+    'create_your_shop': 'اپنی دکان بنائیں',
+    'my_shop': 'میری دکان',
+    'edit_shop': 'دکان میں ترمیم کریں',
+    'chat_seller': 'فروشندہ سے چیٹ کریں',
+    'call_seller': 'فروشندہ کو کال کریں',
+    'shop_products': 'مصنوعات',
+    'no_shop_products': 'اس دکان میں ابھی کوئی پروڈکٹ نہیں ہے۔',
 
     // Home & Location
     'search_hint': 'گاڑیاں، موبائل، ٹریکٹر، جائیداد تلاش کریں...',

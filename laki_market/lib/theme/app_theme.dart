@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import 'app_colors.dart';
 
@@ -13,10 +14,10 @@ abstract final class AppTheme {
     onPrimary: AppColors.white,
     primaryContainer: AppColors.primaryGreen,
     onPrimaryContainer: AppColors.white,
-    secondary: AppColors.charcoal,
+    secondary: AppColors.mutedAmber,
     onSecondary: AppColors.white,
-    secondaryContainer: AppColors.charcoal,
-    onSecondaryContainer: AppColors.white,
+    secondaryContainer: AppColors.softGreyGreen,
+    onSecondaryContainer: AppColors.charcoal,
     tertiary: AppColors.accentRed,
     onTertiary: AppColors.white,
     tertiaryContainer: AppColors.accentRed,
@@ -25,11 +26,11 @@ abstract final class AppTheme {
     onError: AppColors.white,
     errorContainer: AppColors.accentRed,
     onErrorContainer: AppColors.white,
-    surface: AppColors.white,
-    onSurface: AppColors.black,
+    surface: AppColors.warmWhite,
+    onSurface: AppColors.charcoal,
     onSurfaceVariant: AppColors.charcoal,
-    outline: AppColors.charcoal,
-    outlineVariant: AppColors.charcoal,
+    outline: AppColors.softGreyGreen,
+    outlineVariant: AppColors.softGreyGreen,
     shadow: AppColors.black,
     scrim: AppColors.black,
     inverseSurface: AppColors.charcoal,
@@ -43,7 +44,7 @@ abstract final class AppTheme {
     onPrimary: AppColors.white,
     primaryContainer: AppColors.primaryGreen,
     onPrimaryContainer: AppColors.white,
-    secondary: AppColors.charcoal,
+    secondary: AppColors.mutedAmber,
     onSecondary: AppColors.white,
     secondaryContainer: AppColors.darkCard,
     onSecondaryContainer: AppColors.white,
@@ -68,24 +69,32 @@ abstract final class AppTheme {
   );
 
   static ThemeData get lightTheme {
-    final borderRadius = BorderRadius.circular(12);
+    final borderRadius = BorderRadius.circular(10);
+    final baseTextTheme = ThemeData.light().textTheme;
+    final poppinsTextTheme = GoogleFonts.poppinsTextTheme(baseTextTheme).apply(
+      bodyColor: AppColors.charcoal,
+      displayColor: AppColors.charcoal,
+    );
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: AppColors.white,
+      fontFamily: GoogleFonts.poppins().fontFamily,
+      textTheme: poppinsTextTheme,
+      primaryTextTheme: poppinsTextTheme,
+      scaffoldBackgroundColor: AppColors.warmWhite,
       cardColor: AppColors.white,
-      dividerColor: AppColors.charcoal.withValues(alpha: 0.14),
+      dividerColor: AppColors.softGreyGreen,
       appBarTheme: const AppBarTheme(
-        backgroundColor: AppColors.white,
-        foregroundColor: AppColors.black,
+        backgroundColor: AppColors.warmWhite,
+        foregroundColor: AppColors.charcoal,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: false,
-        iconTheme: IconThemeData(color: AppColors.black),
+        iconTheme: IconThemeData(color: AppColors.charcoal),
         titleTextStyle: TextStyle(
-          color: AppColors.black,
-          fontSize: 20,
+          color: AppColors.charcoal,
+          fontSize: 19,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -104,10 +113,10 @@ abstract final class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.black,
+          foregroundColor: AppColors.charcoal,
           backgroundColor: AppColors.white,
           minimumSize: const Size.fromHeight(50),
-          side: BorderSide(color: AppColors.charcoal.withValues(alpha: 0.2)),
+          side: const BorderSide(color: AppColors.softGreyGreen, width: 1.4),
           textStyle: const TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w600,
@@ -126,26 +135,22 @@ abstract final class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.charcoal.withValues(alpha: 0.05),
+        fillColor: AppColors.softGreyGreen,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 14,
         ),
         hintStyle: TextStyle(
-          color: AppColors.charcoal.withValues(alpha: 0.55),
+          color: AppColors.charcoal.withValues(alpha: 0.58),
           fontSize: 14,
         ),
         border: OutlineInputBorder(
           borderRadius: borderRadius,
-          borderSide: BorderSide(
-            color: AppColors.charcoal.withValues(alpha: 0.12),
-          ),
+          borderSide: const BorderSide(color: AppColors.softGreyGreen),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: borderRadius,
-          borderSide: BorderSide(
-            color: AppColors.charcoal.withValues(alpha: 0.12),
-          ),
+          borderSide: const BorderSide(color: AppColors.softGreyGreen),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: borderRadius,
@@ -172,23 +177,39 @@ abstract final class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: AppColors.charcoal.withValues(alpha: 0.12)),
+          borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: AppColors.softGreyGreen),
         ),
       ),
+      chipTheme: ChipThemeData(
+        backgroundColor: AppColors.softGreyGreen,
+        selectedColor: AppColors.primaryGreen,
+        labelStyle: const TextStyle(color: AppColors.charcoal, fontSize: 12),
+        side: const BorderSide(color: AppColors.softGreyGreen),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
       iconTheme: const IconThemeData(color: AppColors.charcoal),
-      dividerTheme: DividerThemeData(
-        color: AppColors.charcoal.withValues(alpha: 0.15),
+      dividerTheme: const DividerThemeData(
+        color: AppColors.softGreyGreen,
       ),
     );
   }
 
   static ThemeData get darkTheme {
     final borderRadius = BorderRadius.circular(12);
+    final baseTextTheme = ThemeData.dark().textTheme;
+    final poppinsTextTheme = GoogleFonts.poppinsTextTheme(baseTextTheme).apply(
+      bodyColor: AppColors.white,
+      displayColor: AppColors.white,
+    );
+
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
       colorScheme: darkColorScheme,
+      fontFamily: GoogleFonts.poppins().fontFamily,
+      textTheme: poppinsTextTheme,
+      primaryTextTheme: poppinsTextTheme,
       scaffoldBackgroundColor: AppColors.black,
       cardColor: AppColors.darkCard,
       dividerColor: AppColors.darkBorder,
@@ -323,7 +344,7 @@ abstract final class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(12),
           side: const BorderSide(color: AppColors.darkBorder),
         ),
       ),

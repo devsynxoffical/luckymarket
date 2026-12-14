@@ -42,6 +42,17 @@ enum ListingStatus {
   EXPIRED
 }
 
+enum ListingVisibility {
+  MARKETPLACE
+  SHOP_ONLY
+}
+
+enum ShopApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum NotificationType {
   MESSAGE
   LISTING_APPROVED
@@ -118,6 +129,7 @@ model User {
   payments            Payment[]           @relation("PaymentOwner")
   verifiedPayments    Payment[]           @relation("PaymentVerifier")
   updatedAppSettings  AppSetting[]
+  shop                Shop?
 
   @@index([status])
   @@index([createdAt])
@@ -223,6 +235,29 @@ model Category {
   @@map("categories")
 }
 
+model Shop {
+  id             String             @id @default(uuid()) @db.Uuid
+  ownerId        String             @unique @map("owner_id") @db.Uuid
+  name           String
+  category       String
+  city           String
+  address        String?
+  description    String
+  contactPhone   String             @map("contact_phone")
+  logoUrl        String?            @map("logo_url")
+  coverUrl       String?            @map("cover_url")
+  approvalStatus ShopApprovalStatus @default(PENDING) @map("approval_status")
+  isVerified     Boolean            @default(false) @map("is_verified")
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+
+  owner    User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  listings Listing[]
+
+  @@index([approvalStatus, category])
+  @@map("shops")
+}
+
 model Listing {
   id            String           @id @default(uuid()) @db.Uuid
   sellerId      String           @map("seller_id") @db.Uuid
@@ -234,14 +269,25 @@ model Listing {
   price         Decimal          @db.Decimal(12, 2)
   condition     ListingCondition @default(USED)
   status        ListingStatus    @default(PENDING)
+  visibility    ListingVisibility @default(MARKETPLACE)
+  shopId        String?          @map("shop_id") @db.Uuid
+  brand         String?
   isFeatured    Boolean          @default(false) @map("is_featured")
   isNegotiable  Boolean          @default(false) @map("is_negotiable")
   province      String
   district      String
   area          String
   contactPhone      String?          @map("contact_phone")
+  whatsappPhone     String?          @map("whatsapp_phone")
+  sameAsContactWhatsapp Boolean      @default(true) @map("same_as_contact_whatsapp")
+  latitude          Decimal?         @db.Decimal(10, 7)
+  longitude         Decimal?         @db.Decimal(10, 7)
+  listingLanguage   String           @default("en") @map("listing_language")
+  titleUr           String?          @map("title_ur")
+  descriptionUr     String?          @map("description_ur")
   videoUrl          String?          @map("video_url")
   videoPublicId     String?          @map("video_public_id")
+  videoDurationSeconds Int?          @map("video_duration_seconds")
   announcementColor Int?             @map("announcement_color")
   viewsCount        Int              @default(0) @map("views_count")
   expiresAt     DateTime?        @map("expires_at")
@@ -250,6 +296,7 @@ model Listing {
   updatedAt     DateTime         @updatedAt @map("updated_at")
 
   seller        User               @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  shop          Shop?              @relation(fields: [shopId], references: [id], onDelete: SetNull)
   category      Category           @relation("ListingCategory", fields: [categoryId], references: [id], onDelete: Restrict)
   subcategory   Category?          @relation("ListingSubcategory", fields: [subcategoryId], references: [id], onDelete: SetNull)
   location      Location?          @relation(fields: [locationId], references: [id], onDelete: SetNull)
@@ -262,12 +309,35 @@ model Listing {
   payments      Payment[]
 
   @@index([status, createdAt])
+  @@index([visibility, status, createdAt])
+  @@index([shopId, visibility, status])
   @@index([categoryId, status])
   @@index([subcategoryId, status])
   @@index([sellerId, status])
   @@index([province, district, area])
   @@index([price])
   @@map("listings")
+}
+
+model PromotionalBanner {
+  id              String    @id @default(uuid()) @db.Uuid
+  title           String
+  subtitle        String?
+  badgeText       String?   @map("badge_text")
+  imageUrl        String    @map("image_url")
+  imagePublicId   String?   @map("image_public_id")
+  actionType      String    @default("NONE") @map("action_type")
+  actionTarget    String?   @map("action_target")
+  backgroundColor String    @default("#176B45") @map("background_color")
+  sortOrder       Int       @default(0) @map("sort_order")
+  isActive        Boolean   @default(true) @map("is_active")
+  startsAt        DateTime? @map("starts_at")
+  endsAt          DateTime? @map("ends_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@index([isActive, sortOrder])
+  @@map("promotional_banners")
 }
 
 model ListingImage {

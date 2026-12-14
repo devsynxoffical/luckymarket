@@ -91,7 +91,7 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
       return;
     }
     final res = await state.contactService.openWhatsApp(
-      widget.listing.sellerPhone,
+      widget.listing.effectiveWhatsappPhone,
       message:
           'Assalam-o-Alaikum, I am interested in ${widget.listing.title} on Lakki Market.',
     );
@@ -338,12 +338,17 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                           ],
                         ),
                         const SizedBox(height: 8),
-                        Text(
-                          item.title,
-                          style: TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w700,
-                            color: onSurface,
+                        Directionality(
+                          textDirection: item.listingLanguage == 'ur'
+                              ? TextDirection.rtl
+                              : TextDirection.ltr,
+                          child: Text(
+                            item.displayTitle(state.isUrdu),
+                            style: TextStyle(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w700,
+                              color: onSurface,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 10),
@@ -358,9 +363,17 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                                   ? '${item.category} • ${item.subcategory}'
                                   : item.category,
                             ),
-                            _MetaTag(
-                              icon: Icons.location_on_outlined,
-                              label: item.locationText,
+                            InkWell(
+                              onTap: () => state.contactService.openMapLocation(
+                                latitude: item.latitude,
+                                longitude: item.longitude,
+                                addressQuery:
+                                    '${item.area}, ${item.district}, ${item.province}, Pakistan',
+                              ),
+                              child: _MetaTag(
+                                icon: Icons.location_on_outlined,
+                                label: item.locationText,
+                              ),
                             ),
                             _MetaTag(
                               icon: Icons.schedule_outlined,

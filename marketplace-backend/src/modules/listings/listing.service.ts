@@ -1,6 +1,7 @@
 import {
   ListingCondition,
   ListingStatus,
+  ListingVisibility,
   Prisma,
   PrismaClient,
   RoleName,
@@ -73,13 +74,24 @@ export interface ListingDto {
   price: number;
   condition: ListingCondition;
   status: ListingStatus;
+  visibility: ListingVisibility;
+  shopId: string | null;
+  brand: string | null;
   isFeatured: boolean;
   isNegotiable: boolean;
   province: string;
   district: string;
   area: string;
   contactPhone: string | null;
+  whatsappPhone: string | null;
+  sameAsContactWhatsapp: boolean;
+  latitude: number | null;
+  longitude: number | null;
+  listingLanguage: string;
+  titleUr: string | null;
+  descriptionUr: string | null;
   videoUrl: string | null;
+  videoDurationSeconds: number | null;
   announcementColor: number | null;
   viewsCount: number;
   expiresAt: string | null;
@@ -120,13 +132,24 @@ function toListingDto(
     price: Number(listing.price),
     condition: listing.condition,
     status: listing.status,
+    visibility: listing.visibility,
+    shopId: listing.shopId,
+    brand: listing.brand,
     isFeatured: listing.isFeatured,
     isNegotiable: listing.isNegotiable,
     province: listing.province,
     district: listing.district,
     area: listing.area,
     contactPhone: listing.contactPhone,
+    whatsappPhone: listing.whatsappPhone,
+    sameAsContactWhatsapp: listing.sameAsContactWhatsapp,
+    latitude: listing.latitude !== null ? Number(listing.latitude) : null,
+    longitude: listing.longitude !== null ? Number(listing.longitude) : null,
+    listingLanguage: listing.listingLanguage,
+    titleUr: listing.titleUr,
+    descriptionUr: listing.descriptionUr,
     videoUrl: listing.videoUrl,
+    videoDurationSeconds: listing.videoDurationSeconds,
     announcementColor: listing.announcementColor,
     viewsCount: listing.viewsCount,
     expiresAt: listing.expiresAt ? listing.expiresAt.toISOString() : null,
@@ -249,6 +272,22 @@ export class ListingService {
         district: input.district,
         area: input.area,
         contactPhone: input.contactPhone ?? null,
+        whatsappPhone: input.sameAsContactWhatsapp
+          ? (input.contactPhone ?? null)
+          : (input.whatsappPhone ?? null),
+        sameAsContactWhatsapp: input.sameAsContactWhatsapp ?? true,
+        latitude:
+          input.latitude !== undefined && input.latitude !== null
+            ? new Prisma.Decimal(input.latitude)
+            : null,
+        longitude:
+          input.longitude !== undefined && input.longitude !== null
+            ? new Prisma.Decimal(input.longitude)
+            : null,
+        listingLanguage: input.listingLanguage ?? 'en',
+        titleUr: input.titleUr ?? null,
+        descriptionUr: input.descriptionUr ?? null,
+        videoDurationSeconds: input.videoDurationSeconds ?? null,
         announcementColor: input.announcementColor ?? null,
         expiresAt,
         ...(input.attributes && input.attributes.length > 0
@@ -307,6 +346,7 @@ export class ListingService {
 
     const where: Prisma.ListingWhereInput = {
       deletedAt: null,
+      visibility: ListingVisibility.MARKETPLACE,
       status: query.showSold ? ListingStatus.SOLD : ListingStatus.APPROVED,
       ...(blockedSellerIds.length > 0
         ? { sellerId: { notIn: blockedSellerIds } }
@@ -391,6 +431,7 @@ export class ListingService {
     const where: Prisma.ListingWhereInput = {
       sellerId,
       deletedAt: null,
+      visibility: ListingVisibility.MARKETPLACE,
       ...(query.status ? { status: query.status } : {}),
     };
 

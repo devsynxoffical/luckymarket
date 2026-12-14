@@ -7,7 +7,6 @@ import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../widgets/auth_widgets.dart';
 import 'main_shell_screen.dart';
-import 'onboarding_screen.dart';
 import 'sign_in_screen.dart';
 
 /// Initial splash screen matching the Lakki Market brand palette.
@@ -60,14 +59,9 @@ class _SplashScreenState extends State<SplashScreen>
   void _navigateNext() {
     if (!mounted) return;
     final state = AppScope.of(context);
-    final Widget destination;
-    if (state.isLoggedIn) {
-      destination = const MainShellScreen();
-    } else if (state.hasSeenOnboarding) {
-      destination = const SignInScreen();
-    } else {
-      destination = const OnboardingScreen();
-    }
+    final Widget destination = state.isLoggedIn
+        ? const MainShellScreen()
+        : const SignInScreen();
     Navigator.of(context).pushReplacement(
       PageRouteBuilder<void>(
         transitionDuration: const Duration(milliseconds: 280),
