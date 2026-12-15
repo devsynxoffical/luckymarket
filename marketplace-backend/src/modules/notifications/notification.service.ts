@@ -12,8 +12,51 @@ const uuidRegex =
 export class NotificationService {
   constructor(
     private readonly prisma: PrismaClient,
-    private readonly messaging: FirebaseMessagingProvider,
+    private readonly messaging?: FirebaseMessagingProvider,
   ) {}
+
+  async createAndDispatch(params: {
+    userId: string;
+    type: NotificationType;
+    title: string;
+    body: string;
+    data?: Record<string, unknown>;
+  }) {
+    const notification = await this.prisma.notification.create({
+      data: {
+        userId: params.userId,
+        type: params.type,
+        title: params.title,
+        body: params.body,
+        data: (params.data ?? {}) as any,
+      },
+    });
+
+    if (this.messaging) {
+      const tokens = await this.prisma.deviceToken.findMany({
+        where: { userId: params.userId },
+        select: { token: true },
+      });
+      if (tokens.length > 0) {
+        const stringData: Record<string, string> = {};
+        if (params.data) {
+          for (const [k, v] of Object.entries(params.data)) {
+            stringData[k] = String(v);
+          }
+        }
+        await this.messaging.sendMulticast(
+          tokens.map((t) => t.token),
+          {
+            title: params.title,
+            body: params.body,
+            data: stringData,
+          },
+        );
+      }
+    }
+
+    return notification;
+  }
 
   async registerDeviceToken(userId: string, input: RegisterDeviceTokenInput) {
     return this.prisma.deviceToken.upsert({
@@ -143,6 +186,9 @@ export class NotificationService {
       return { pushedCount: 0, removedTokensCount: 0 };
     }
 
+    if (!this.messaging) {
+      return { pushedCount: 0, removedTokensCount: 0 };
+    }
     const result = await this.messaging.sendMulticast(tokens, {
       title,
       body,

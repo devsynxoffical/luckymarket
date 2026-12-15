@@ -153,8 +153,24 @@ function createMarketplaceMockPrisma() {
   const client = {
     $transaction: async <T>(fn: (tx: typeof client) => Promise<T>) => fn(client),
     user: {
-      findUnique: async ({ where }: { where: { firebaseUid?: string } }) =>
-        where.firebaseUid ? (users.get(where.firebaseUid) ?? null) : null,
+      findUnique: async ({ where }: { where: { firebaseUid?: string; id?: string } }) => {
+        if (where.firebaseUid) {
+          const u = users.get(where.firebaseUid);
+          return u ? { freeAdsUsed: 0, ...u } : null;
+        }
+        if (where.id) {
+          const u = Array.from(users.values()).find((x) => x.id === where.id);
+          return u ? { freeAdsUsed: 0, ...u } : null;
+        }
+        return null;
+      },
+      update: async ({ where }: { where: { id: string } }) => {
+        const u = Array.from(users.values()).find((x) => x.id === where.id);
+        return u ?? null;
+      },
+    },
+    shop: {
+      findUnique: async () => null,
     },
     appSetting: {
       findUnique: async ({ where }: { where: { key: string } }) =>

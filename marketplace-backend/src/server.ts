@@ -2,12 +2,14 @@ import http from 'node:http';
 import { createApp } from './app';
 import { prisma } from './config/database';
 import { env } from './config/env';
+import { startSubscriptionScheduler } from './jobs/subscription_scheduler';
 import { createChatSocketServer } from './sockets/chat.socket';
 
 async function bootstrap() {
   const app = createApp();
   const server = http.createServer(app);
   const io = createChatSocketServer(server);
+  const stopScheduler = startSubscriptionScheduler(prisma);
 
   server.listen(env.PORT, () => {
     console.log(
@@ -17,6 +19,7 @@ async function bootstrap() {
 
   const shutdown = async (signal: string) => {
     console.log(`[lakki-market-backend] ${signal} received, shutting down...`);
+    stopScheduler();
     io.close();
     server.close(async () => {
       await prisma.$disconnect();

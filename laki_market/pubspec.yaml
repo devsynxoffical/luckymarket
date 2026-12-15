@@ -74,6 +74,7 @@ flutter:
     - assets/images/logo.png
     - assets/images/login_collage.png
     - assets/images/onboarding_bike.jpg
+    - assets/images/banners/
     - assets/images/categories/
     - assets/images/products/
     - assets/icons/

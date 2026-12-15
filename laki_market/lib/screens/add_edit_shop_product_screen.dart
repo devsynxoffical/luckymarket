@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import '../models/marketplace_models.dart';
 import '../models/shop_models.dart';
 import '../services/backend_service.dart';
+import '../services/watermark_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../widgets/main_widgets.dart';
@@ -104,14 +105,18 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
           imageQuality: 82,
         );
         if (files.isEmpty || !mounted) return;
-        setState(() {
-          for (final f in files) {
-            if (_images.length < BackendService.maxImagesPerPost &&
-                !_images.contains(f.path)) {
-              _images.add(f.path);
-            }
+        final added = <String>[];
+        for (final f in files) {
+          if (_images.length + added.length >=
+              BackendService.maxImagesPerPost) {
+            break;
           }
-        });
+          if (!_images.contains(f.path)) {
+            added.add(await WatermarkService.applyProductWatermark(f.path));
+          }
+        }
+        if (!mounted) return;
+        setState(() => _images.addAll(added));
       } else {
         final file = await _picker.pickImage(
           source: ImageSource.camera,
@@ -119,7 +124,10 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
           imageQuality: 82,
         );
         if (file == null || !mounted) return;
-        setState(() => _images.add(file.path));
+        final watermarked =
+            await WatermarkService.applyProductWatermark(file.path);
+        if (!mounted) return;
+        setState(() => _images.add(watermarked));
       }
     } catch (_) {
       if (!mounted) return;

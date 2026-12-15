@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 
 import '../config/owner_config.dart';
 import '../data/dummy_catalog.dart';
+import '../data/marketplace_categories.dart';
 import '../data/pakistan_locations.dart';
+import '../data/promotional_banners_data.dart';
 import '../models/banner_models.dart';
 import '../models/marketplace_models.dart';
 import '../models/shop_models.dart';
@@ -60,6 +62,11 @@ class AppState extends ChangeNotifier {
   bool _isDetectingLocation = false;
 
   int _freePostsUsed = 2;
+  static const int shopSubscriptionFeePkr = 300;
+  static const int shopSubscriptionDurationDays = 30;
+  static const int freeAdsLimit = 5;
+  static const int paidAdFeePkr = 50;
+  List<PaymentTransactionRecord> _payments = [];
   final Set<String> _savedIds = {'cg125'};
   final List<String> _recentlyViewedIds = ['a54', 'alto'];
   List<String> _searchHistory = [];
@@ -68,12 +75,19 @@ class AppState extends ChangeNotifier {
   bool _isSearching = false;
   bool _guestScrollPromptShown = false;
   String? _searchErrorKey;
+  ShopVerificationStatus _userVerificationStatus =
+      ShopVerificationStatus.notSubmitted;
+  String? _userVerificationRejectionReason;
+  final Map<String, Map<String, String>> _privateUserVerificationDocs = {};
 
   late List<ListingItem> _listings = _initialListings();
   late List<ChatThread> _chats = _initialChats();
   late List<AppNotification> _notifications = _initialNotifications();
   late List<ShopModel> _shops = _initialShops();
-  List<PromotionalBanner> _banners = [];
+  late List<ShopReview> _shopReviews = _initialShopReviews();
+  List<PromotionalBanner> _banners = List<PromotionalBanner>.from(
+    PromotionalBannersData.defaultBanners,
+  );
 
   bool get isInitialized => _initialized;
   bool get isLoggedIn => _isLoggedIn;
@@ -100,14 +114,31 @@ class AppState extends ChangeNotifier {
   OwnerConfig get ownerConfig => _ownerConfig;
   bool get notificationsEnabled => _notificationsEnabled;
 
-  int get freePostsRemaining => (5 - _freePostsUsed).clamp(0, 5);
+  int get freePostsRemaining => hasActiveShopSubscription
+      ? freeAdsLimit
+      : (freeAdsLimit - _freePostsUsed).clamp(0, freeAdsLimit);
   int get freePostsUsed => _freePostsUsed;
+  bool get hasActiveShopSubscription => myShop?.isSubscriptionActive ?? false;
+  bool get hasUnlimitedAds => hasActiveShopSubscription;
+  bool get requiresPaymentForNextAd =>
+      !hasActiveShopSubscription && _freePostsUsed >= freeAdsLimit;
+  List<PaymentTransactionRecord> get myPaymentHistory => List.unmodifiable(
+        _payments
+            .where((p) => p.userId == _userId)
+            .toList()
+          ..sort((a, b) => b.createdAtMs.compareTo(a.createdAtMs)),
+      );
 
   List<String> get searchHistory => List.unmodifiable(_searchHistory);
   Map<String, String> get blockedUsers => Map.unmodifiable(_blockedUsers);
   List<UserReport> get reports => List.unmodifiable(_reports);
   bool get isSearching => _isSearching;
   bool get guestScrollPromptShown => _guestScrollPromptShown;
+  ShopVerificationStatus get userVerificationStatus => _userVerificationStatus;
+  String? get userVerificationRejectionReason =>
+      _userVerificationRejectionReason;
+  bool get isUserIdentityVerified =>
+      _userVerificationStatus == ShopVerificationStatus.verified;
   void markGuestScrollPromptShown() => _guestScrollPromptShown = true;
   String? get searchErrorKey => _searchErrorKey;
 
@@ -180,7 +211,7 @@ class AppState extends ChangeNotifier {
   List<ShopModel> get publicShops => List.unmodifiable(
         _shops.where(
           (s) =>
-              s.approvalStatus == ShopApprovalStatus.approved &&
+              s.isSubscriptionActive &&
               !_blockedUsers.containsKey(s.ownerId),
         ),
       );
@@ -234,7 +265,21 @@ class AppState extends ChangeNotifier {
       ];
     }
 
-    _banners = await _backend.loadBanners();
+    final loadedBanners = await _backend.loadBanners();
+    if (loadedBanners.isNotEmpty) {
+      _banners = loadedBanners;
+    }
+
+    _payments = await _backend.loadPayments();
+    final savedReviews = await _backend.loadShopReviews();
+    if (savedReviews.isNotEmpty) {
+      final existingRevIds = savedReviews.map((r) => r.id).toSet();
+      _shopReviews = [
+        ...savedReviews,
+        ..._shopReviews.where((r) => !existingRevIds.contains(r.id)),
+      ];
+    }
+    _checkShopSubscriptionExpiryInternal();
 
     final fbUser = _authService.currentUser;
     if (fbUser != null) {
@@ -249,6 +294,16 @@ class AppState extends ChangeNotifier {
           _userName = session.userName;
           _userPhone = session.userPhone;
           _userEmail = session.userEmail;
+          final savedQuota = await _backend.loadUserFreeAdsUsed(_userId);
+          if (savedQuota != null) {
+            _freePostsUsed = savedQuota;
+          }
+          final savedFavs = await _backend.loadUserSavedIds(_userId);
+          if (savedFavs != null) {
+            _savedIds
+              ..clear()
+              ..addAll(savedFavs);
+          }
         } else {
           _isLoggedIn = false;
           _sessionExpired = true;
@@ -285,6 +340,12 @@ class AppState extends ChangeNotifier {
     _userId = user.uid.isNotEmpty
         ? user.uid
         : _userName.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '_');
+    final savedQuota = await _backend.loadUserFreeAdsUsed(_userId);
+    _freePostsUsed = savedQuota ?? (_userId == 'tariq_mahmood' ? 2 : 0);
+    final savedFavs = await _backend.loadUserSavedIds(_userId);
+    _savedIds
+      ..clear()
+      ..addAll(savedFavs ?? (_userId == 'tariq_mahmood' ? ['cg125'] : const []));
     await _backend.createSession(
       userId: _userId,
       userName: _userName,
@@ -344,6 +405,63 @@ class AppState extends ChangeNotifier {
     return _authService.sendPasswordResetEmail(email);
   }
 
+  Future<AuthActionResult> requestEmailUpdate({
+    required String newEmail,
+    String? currentPassword,
+  }) async {
+    final res = await _authService.updateEmailWithVerification(
+      newEmail: newEmail,
+      currentPassword: currentPassword,
+    );
+    if (res.success && res.user != null && res.user!.email.isNotEmpty) {
+      _userEmail = res.user!.email.trim();
+      if (_isLoggedIn) {
+        unawaited(
+          _backend.createSession(
+            userId: _userId,
+            userName: _userName,
+            userPhone: _userPhone,
+            userEmail: _userEmail,
+          ),
+        );
+      }
+      notifyListeners();
+    }
+    return res;
+  }
+
+  Future<AuthActionResult> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) {
+    return _authService.changePassword(
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+    );
+  }
+
+  Future<bool> syncVerifiedEmail() async {
+    final refreshed = await _authService.reloadCurrentUser();
+    if (refreshed != null &&
+        refreshed.email.isNotEmpty &&
+        refreshed.email.trim() != _userEmail) {
+      _userEmail = refreshed.email.trim();
+      if (_isLoggedIn) {
+        unawaited(
+          _backend.createSession(
+            userId: _userId,
+            userName: _userName,
+            userPhone: _userPhone,
+            userEmail: _userEmail,
+          ),
+        );
+      }
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
   Future<void> signIn({String? name, String? phone, String? email}) async {
     _isLoggedIn = true;
     _sessionExpired = false;
@@ -352,6 +470,12 @@ class AppState extends ChangeNotifier {
     if (phone != null && phone.trim().isNotEmpty) _userPhone = phone.trim();
     if (email != null && email.trim().isNotEmpty) _userEmail = email.trim();
     _userId = _userName.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '_');
+    final savedQuota = await _backend.loadUserFreeAdsUsed(_userId);
+    _freePostsUsed = savedQuota ?? (_userId == 'tariq_mahmood' ? 2 : 0);
+    final savedFavs = await _backend.loadUserSavedIds(_userId);
+    _savedIds
+      ..clear()
+      ..addAll(savedFavs ?? (_userId == 'tariq_mahmood' ? ['cg125'] : const []));
     await _backend.createSession(
       userId: _userId,
       userName: _userName,
@@ -499,7 +623,14 @@ class AppState extends ChangeNotifier {
     } else {
       _savedIds.add(id);
     }
+    unawaited(_backend.saveUserSavedIds(_userId, _savedIds.toList()));
     notifyListeners();
+  }
+
+  int viewsFor(String id) {
+    final idx = _listings.indexWhere((e) => e.id == id);
+    if (idx >= 0) return _listings[idx].viewsCount;
+    return 0;
   }
 
   void recordView(String id) {
@@ -507,6 +638,13 @@ class AppState extends ChangeNotifier {
     _recentlyViewedIds.insert(0, id);
     if (_recentlyViewedIds.length > 10) {
       _recentlyViewedIds.removeLast();
+    }
+    final idx = _listings.indexWhere((e) => e.id == id);
+    if (idx >= 0) {
+      _listings[idx] = _listings[idx].copyWith(
+        viewsCount: _listings[idx].viewsCount + 1,
+      );
+      _persistCustomListings();
     }
     notifyListeners();
   }
@@ -557,7 +695,11 @@ class AppState extends ChangeNotifier {
           ? item.status == PostStatus.sold
           : item.status == PostStatus.active;
       if (!matchesStatus) return false;
-      if (category != 'All' && item.category != category) return false;
+      if (category != 'All' &&
+          MarketplaceCategories.normalizeCategory(item.category) !=
+              MarketplaceCategories.normalizeCategory(category)) {
+        return false;
+      }
       if (province != null &&
           province != 'All' &&
           province != 'All Pakistan' &&
@@ -644,6 +786,7 @@ class AppState extends ChangeNotifier {
     String? videoUrl,
     int? videoDurationSeconds,
     int? announcementColor,
+    Map<String, String> attributes = const {},
   }) {
     if (!_isLoggedIn) {
       return const BackendActionResult(
@@ -685,12 +828,17 @@ class AppState extends ChangeNotifier {
       );
     }
 
-    // Auto-approve posts immediately so they appear on Home & Explore for all accounts during testing.
-    const status = PostStatus.active;
-    _freePostsUsed++;
+    final requiresPayment =
+        !isAnnouncement && requiresPaymentForNextAd;
+    final status =
+        requiresPayment ? PostStatus.pendingPayment : PostStatus.active;
+    if (!isAnnouncement && !hasActiveShopSubscription && !requiresPayment) {
+      _freePostsUsed++;
+      unawaited(_backend.saveUserFreeAdsUsed(_userId, _freePostsUsed));
+    }
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final item = ListingItem(
-      id: 'post_$nowMs',
+      id: 'post_${nowMs}_${_listings.length}',
       title: title.trim(),
       pricePkr: pricePkr,
       category: category,
@@ -726,9 +874,146 @@ class AppState extends ChangeNotifier {
       createdAtMs: nowMs,
       isNegotiable: isNegotiable,
       status: status,
+      attributes: attributes,
     );
     _listings = [item, ..._listings];
     _persistCustomListings();
+    if (requiresPayment) {
+      final refId = adReferenceIdFor(item);
+      _notifications = [
+        AppNotification(
+          id: 'n_pay_$nowMs',
+          title: 'Payment Required (Rs. $paidAdFeePkr)',
+          body:
+              'Free ad quota (5/5) used. Pay Rs. $paidAdFeePkr and submit receipt for Ad Reference $refId.',
+          time: 'Just now',
+          kind: NotificationKind.payment,
+          isUnread: true,
+        ),
+        ..._notifications,
+      ];
+    }
+    notifyListeners();
+    return BackendActionResult(
+      success: true,
+      errorKey: requiresPayment ? 'payment_required:${item.id}' : null,
+    );
+  }
+
+  ListingItem? byId(String id) =>
+      _listings.where((e) => e.id == id).firstOrNull;
+
+  String adReferenceIdFor(ListingItem item) {
+    final compact = item.id.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '');
+    final suffix = compact.length >= 8
+        ? compact.substring(compact.length - 8).toUpperCase()
+        : compact.toUpperCase();
+    return 'LM-AD-$suffix';
+  }
+
+  String buildAdPaymentWhatsAppUrl(ListingItem item) {
+    final refId = adReferenceIdFor(item);
+    final digits =
+        (_ownerConfig.whatsappNumber ?? '').replaceAll(RegExp(r'[^0-9]'), '');
+    final msg = Uri.encodeComponent(
+      'Assalam-o-Alaikum, I want to pay Rs. $paidAdFeePkr for my Laki Market advertisement.\n'
+      'Ad Reference ID: $refId\n'
+      'Title: ${item.title}\n'
+      'User: $_userName',
+    );
+    return 'https://wa.me/$digits?text=$msg';
+  }
+
+  bool _isDuplicateReceipt(String referenceCode, String receiptPath) {
+    final normalizedRef = referenceCode.trim().toLowerCase();
+    final normalizedPath = receiptPath.trim().toLowerCase();
+    return _payments.any(
+      (p) =>
+          p.referenceCode.trim().toLowerCase() == normalizedRef ||
+          (normalizedPath.isNotEmpty &&
+              p.receiptPath.trim().toLowerCase() == normalizedPath),
+    );
+  }
+
+  BackendActionResult submitAdPaymentReceipt({
+    required String listingId,
+    required String referenceCode,
+    required String receiptPath,
+  }) {
+    if (!_isLoggedIn) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'sign_in_required',
+      );
+    }
+    final item = _listings.where((e) => e.id == listingId).firstOrNull;
+    if (item == null) {
+      return const BackendActionResult(success: false, errorKey: 'not_found');
+    }
+    if (item.effectiveOwnerId != _userId) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'unauthorized',
+      );
+    }
+    if (item.status != PostStatus.pendingPayment) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'payment_not_required',
+      );
+    }
+    if (referenceCode.trim().length < 3 || receiptPath.trim().isEmpty) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'invalid_receipt',
+      );
+    }
+    if (_isDuplicateReceipt(referenceCode, receiptPath)) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'duplicate_receipt',
+      );
+    }
+    final alreadyPending = _payments.any(
+      (p) =>
+          p.targetId == listingId &&
+          p.purpose == PaymentPurposeType.paidAd &&
+          p.status == PaymentVerificationStatus.pending,
+    );
+    if (alreadyPending) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'payment_already_pending',
+      );
+    }
+
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final tx = PaymentTransactionRecord(
+      id: 'pay_$nowMs',
+      userId: _userId,
+      purpose: PaymentPurposeType.paidAd,
+      targetId: listingId,
+      targetTitle: item.title,
+      amountPkr: paidAdFeePkr,
+      referenceCode: referenceCode.trim(),
+      receiptPath: receiptPath.trim(),
+      status: PaymentVerificationStatus.pending,
+      createdAtMs: nowMs,
+    );
+    _payments = [tx, ..._payments];
+    unawaited(_backend.savePayments(_payments));
+    _notifications = [
+      AppNotification(
+        id: 'n_rec_$nowMs',
+        title: 'Receipt Submitted',
+        body:
+            'Your Rs. $paidAdFeePkr receipt (${tx.referenceCode}) for "${item.title}" is pending admin approval.',
+        time: 'Just now',
+        kind: NotificationKind.payment,
+        isUnread: true,
+      ),
+      ..._notifications,
+    ];
     notifyListeners();
     return const BackendActionResult(success: true);
   }
@@ -798,13 +1083,32 @@ class AppState extends ChangeNotifier {
     return const BackendActionResult(success: true);
   }
 
+  BackendActionResult activatePost(String id) {
+    final item = _listings.where((e) => e.id == id).firstOrNull;
+    if (item == null) {
+      return const BackendActionResult(success: false, errorKey: 'not_found');
+    }
+    final auth = _backend.verifyOwnership(
+      item: item,
+      isLoggedIn: _isLoggedIn,
+      currentUserId: _userId,
+    );
+    if (!auth.success) return auth;
+    _listings = _listings
+        .map((e) => e.id == id ? e.copyWith(status: PostStatus.active) : e)
+        .toList();
+    _persistCustomListings();
+    notifyListeners();
+    return const BackendActionResult(success: true);
+  }
+
   // ---------------------------------------------------------------------------
   // Admin-managed Promotional Banners (no hardcoded Flutter banners)
   // ---------------------------------------------------------------------------
 
   List<PromotionalBanner> get activeBanners {
     final list = _banners.where((b) => b.isCurrentlyActive).toList()
-      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+      ..sort((a, b) => a.displayOrder.compareTo(b.displayOrder));
     return List.unmodifiable(list);
   }
 
@@ -1127,7 +1431,7 @@ class AppState extends ChangeNotifier {
           sellerName: 'Zainab Mobile & Tech',
           sellerPhone: '0301-5551122',
           sellerSince: 'Shop',
-          images: ['assets/images/products/electronics_laptop.svg'],
+          images: ['assets/images/banners/banner_electronics.jpg'],
           ownerId: 'seller_zainab_electronics',
           isNegotiable: false,
           visibility: ListingVisibility.shopOnly,
@@ -1171,7 +1475,7 @@ class AppState extends ChangeNotifier {
           sellerName: 'Khan Style Studio',
           sellerPhone: '0321-4447788',
           sellerSince: 'Shop',
-          images: ['assets/images/products/clothing_kurta.svg'],
+          images: ['assets/images/categories/cat_clothing.jpg'],
           ownerId: 'seller_khan_fashion',
           isNegotiable: false,
           visibility: ListingVisibility.shopOnly,
@@ -1192,7 +1496,7 @@ class AppState extends ChangeNotifier {
           sellerName: 'Marwat Home Decor',
           sellerPhone: '0333-9992211',
           sellerSince: 'Shop',
-          images: ['assets/images/products/furniture_sofa.svg'],
+          images: ['assets/images/banners/banner_furniture.jpg'],
           ownerId: 'seller_marwat_home',
           isNegotiable: false,
           visibility: ListingVisibility.shopOnly,
@@ -1330,7 +1634,8 @@ class AppState extends ChangeNotifier {
     final c = city.trim().toLowerCase();
     return publicShops.where((shop) {
       if (category != 'All' &&
-          shop.category.toLowerCase() != category.toLowerCase()) {
+          MarketplaceCategories.normalizeCategory(shop.category).toLowerCase() !=
+              MarketplaceCategories.normalizeCategory(category).toLowerCase()) {
         return false;
       }
       if (c.isNotEmpty &&
@@ -1366,7 +1671,8 @@ class AppState extends ChangeNotifier {
     final seenIds = <String>{};
     for (final shop in publicShops) {
       if (category != 'All' &&
-          shop.category.toLowerCase() != category.toLowerCase()) {
+          MarketplaceCategories.normalizeCategory(shop.category).toLowerCase() !=
+              MarketplaceCategories.normalizeCategory(category).toLowerCase()) {
         continue;
       }
       for (final product in shopProducts(shop.id)) {
@@ -1419,6 +1725,8 @@ class AppState extends ChangeNotifier {
     required String contactNumber,
     String logoImage = '',
     String coverImage = '',
+    String? paymentReferenceCode,
+    String? paymentReceiptPath,
   }) {
     if (!_isLoggedIn) {
       return const BackendActionResult(
@@ -1442,9 +1750,38 @@ class AppState extends ChangeNotifier {
         errorKey: 'invalid_shop_fields',
       );
     }
+    if (paymentReferenceCode != null &&
+        paymentReceiptPath != null &&
+        _isDuplicateReceipt(paymentReferenceCode, paymentReceiptPath)) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'duplicate_receipt',
+      );
+    }
+
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final shopId = 'shop_$nowMs';
+    final hasReceipt = paymentReferenceCode != null &&
+        paymentReferenceCode.trim().isNotEmpty &&
+        paymentReceiptPath != null &&
+        paymentReceiptPath.trim().isNotEmpty;
+
+    final subRecord = hasReceipt
+        ? ShopSubscriptionRecord(
+            id: 'sub_$nowMs',
+            shopId: shopId,
+            amountPkr: shopSubscriptionFeePkr,
+            durationDays: shopSubscriptionDurationDays,
+            status: ShopSubscriptionStatus.pending,
+            isRenewal: false,
+            referenceCode: paymentReferenceCode.trim(),
+            receiptPath: paymentReceiptPath.trim(),
+            createdAtMs: nowMs,
+          )
+        : null;
 
     final shop = ShopModel(
-      id: 'shop_${DateTime.now().millisecondsSinceEpoch}',
+      id: shopId,
       ownerId: _userId,
       ownerName: _userName,
       name: name.trim(),
@@ -1456,13 +1793,525 @@ class AppState extends ChangeNotifier {
       logoImage: logoImage.trim(),
       coverImage: coverImage.trim(),
       approvalStatus: ShopApprovalStatus.pending,
-      isVerified: false,
-      createdAtMs: DateTime.now().millisecondsSinceEpoch,
+      subscriptionStatus: ShopSubscriptionStatus.pending,
+      isVerified: isUserIdentityVerified,
+      verificationStatus: isUserIdentityVerified
+          ? ShopVerificationStatus.verified
+          : ShopVerificationStatus.notSubmitted,
+      createdAtMs: nowMs,
+      paymentReferenceCode: paymentReferenceCode?.trim(),
+      paymentReceiptPath: paymentReceiptPath?.trim(),
+      subscriptionHistory: subRecord != null ? [subRecord] : const [],
     );
     _shops = [shop, ..._shops];
     unawaited(_backend.saveShops(_shops));
+
+    if (hasReceipt) {
+      final tx = PaymentTransactionRecord(
+        id: 'pay_$nowMs',
+        userId: _userId,
+        purpose: PaymentPurposeType.shopApplication,
+        targetId: shopId,
+        targetTitle: shop.name,
+        amountPkr: shopSubscriptionFeePkr,
+        referenceCode: paymentReferenceCode.trim(),
+        receiptPath: paymentReceiptPath.trim(),
+        status: PaymentVerificationStatus.pending,
+        createdAtMs: nowMs,
+      );
+      _payments = [tx, ..._payments];
+      unawaited(_backend.savePayments(_payments));
+      _notifications = [
+        AppNotification(
+          id: 'n_shop_app_$nowMs',
+          title: 'Shop Application Pending',
+          body:
+              'Your Rs. $shopSubscriptionFeePkr receipt for "${shop.name}" is pending admin approval.',
+          time: 'Just now',
+          kind: NotificationKind.payment,
+          isUnread: true,
+        ),
+        ..._notifications,
+      ];
+    }
+
     notifyListeners();
     return const BackendActionResult(success: true);
+  }
+
+  BackendActionResult renewShopSubscription({
+    required String shopId,
+    required String referenceCode,
+    required String receiptPath,
+  }) {
+    if (!_isLoggedIn) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'sign_in_required',
+      );
+    }
+    final index = _shops.indexWhere((s) => s.id == shopId);
+    if (index == -1) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'shop_not_found',
+      );
+    }
+    final shop = _shops[index];
+    if (shop.ownerId != _userId) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'unauthorized',
+      );
+    }
+    if (referenceCode.trim().length < 3 || receiptPath.trim().isEmpty) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'invalid_receipt',
+      );
+    }
+    if (_isDuplicateReceipt(referenceCode, receiptPath)) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'duplicate_receipt',
+      );
+    }
+    final alreadyPending = shop.subscriptionHistory.any(
+      (s) => s.isRenewal && s.status == ShopSubscriptionStatus.pending,
+    );
+    if (alreadyPending) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'renewal_already_pending',
+      );
+    }
+
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final record = ShopSubscriptionRecord(
+      id: 'sub_ren_$nowMs',
+      shopId: shopId,
+      amountPkr: shopSubscriptionFeePkr,
+      durationDays: shopSubscriptionDurationDays,
+      status: ShopSubscriptionStatus.pending,
+      isRenewal: true,
+      referenceCode: referenceCode.trim(),
+      receiptPath: receiptPath.trim(),
+      createdAtMs: nowMs,
+    );
+    _shops[index] = shop.copyWith(
+      subscriptionHistory: [record, ...shop.subscriptionHistory],
+    );
+    unawaited(_backend.saveShops(_shops));
+
+    final tx = PaymentTransactionRecord(
+      id: 'pay_ren_$nowMs',
+      userId: _userId,
+      purpose: PaymentPurposeType.shopRenewal,
+      targetId: shopId,
+      targetTitle: '${shop.name} (Renewal)',
+      amountPkr: shopSubscriptionFeePkr,
+      referenceCode: referenceCode.trim(),
+      receiptPath: receiptPath.trim(),
+      status: PaymentVerificationStatus.pending,
+      createdAtMs: nowMs,
+    );
+    _payments = [tx, ..._payments];
+    unawaited(_backend.savePayments(_payments));
+    _notifications = [
+      AppNotification(
+        id: 'n_ren_$nowMs',
+        title: 'Shop Renewal Submitted',
+        body:
+            'Your Rs. $shopSubscriptionFeePkr renewal receipt for "${shop.name}" is pending admin approval.',
+        time: 'Just now',
+        kind: NotificationKind.payment,
+        isUnread: true,
+      ),
+      ..._notifications,
+    ];
+    notifyListeners();
+    return const BackendActionResult(success: true);
+  }
+
+  void _checkShopSubscriptionExpiryInternal() {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    var changed = false;
+    for (var i = 0; i < _shops.length; i++) {
+      final shop = _shops[i];
+      if (shop.approvalStatus == ShopApprovalStatus.approved &&
+          shop.subscriptionStatus == ShopSubscriptionStatus.active &&
+          shop.subscriptionExpiresAtMs != null &&
+          shop.subscriptionExpiresAtMs! <= nowMs) {
+        _shops[i] = shop.copyWith(
+          subscriptionStatus: ShopSubscriptionStatus.expired,
+          isTemporarilyDeactivated: true,
+        );
+        changed = true;
+      }
+    }
+    if (changed) {
+      unawaited(_backend.saveShops(_shops));
+    }
+  }
+
+  @visibleForTesting
+  void adminApproveShopForTesting(String shopId, {int durationDays = 30}) {
+    final index = _shops.indexWhere((s) => s.id == shopId);
+    if (index == -1) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final expMs = nowMs + durationDays * Duration.millisecondsPerDay;
+    final shop = _shops[index];
+    _shops[index] = shop.copyWith(
+      approvalStatus: ShopApprovalStatus.approved,
+      subscriptionStatus: ShopSubscriptionStatus.active,
+      subscriptionStartedAtMs: nowMs,
+      subscriptionExpiresAtMs: expMs,
+      isTemporarilyDeactivated: false,
+      subscriptionHistory: shop.subscriptionHistory
+          .map(
+            (r) => r.status == ShopSubscriptionStatus.pending
+                ? r.copyWith(
+                    status: ShopSubscriptionStatus.active,
+                    startsAtMs: nowMs,
+                    expiresAtMs: expMs,
+                  )
+                : r,
+          )
+          .toList(),
+    );
+    _payments = _payments
+        .map(
+          (p) => p.targetId == shopId &&
+                  p.status == PaymentVerificationStatus.pending
+              ? p.copyWith(status: PaymentVerificationStatus.verified)
+              : p,
+        )
+        .toList();
+    unawaited(_backend.saveShops(_shops));
+    notifyListeners();
+  }
+
+  @visibleForTesting
+  void adminExpireShopForTesting(String shopId) {
+    final index = _shops.indexWhere((s) => s.id == shopId);
+    if (index == -1) return;
+    _shops[index] = _shops[index].copyWith(
+      subscriptionStatus: ShopSubscriptionStatus.expired,
+      subscriptionExpiresAtMs: DateTime.now().millisecondsSinceEpoch - 1000,
+      isTemporarilyDeactivated: true,
+    );
+    notifyListeners();
+  }
+
+  @visibleForTesting
+  void adminVerifyAdPaymentForTesting(String listingId, {required bool approve}) {
+    final idx = _listings.indexWhere((l) => l.id == listingId);
+    if (idx != -1) {
+      _listings[idx] = _listings[idx].copyWith(
+        status: approve ? PostStatus.active : PostStatus.rejected,
+      );
+    }
+    _payments = _payments
+        .map(
+          (p) => p.targetId == listingId &&
+                  p.purpose == PaymentPurposeType.paidAd &&
+                  p.status == PaymentVerificationStatus.pending
+              ? p.copyWith(
+                  status: approve
+                      ? PaymentVerificationStatus.verified
+                      : PaymentVerificationStatus.rejected,
+                )
+              : p,
+        )
+        .toList();
+    notifyListeners();
+  }
+
+  final Map<String, Map<String, String>> _privateShopVerificationDocs = {};
+
+  BackendActionResult submitShopVerification({
+    required String shopId,
+    required String cnicFrontPath,
+    required String cnicBackPath,
+    required String selfiePath,
+  }) {
+    if (!_isLoggedIn) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'sign_in_required',
+      );
+    }
+    final index = _shops.indexWhere((s) => s.id == shopId);
+    if (index == -1) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'shop_not_found',
+      );
+    }
+    final shop = _shops[index];
+    if (shop.ownerId != _userId) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'unauthorized',
+      );
+    }
+    if (shop.verificationStatus == ShopVerificationStatus.verified) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'already_verified',
+      );
+    }
+    if (shop.verificationStatus == ShopVerificationStatus.pending) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'verification_pending',
+      );
+    }
+    final paths = [cnicFrontPath.trim(), cnicBackPath.trim(), selfiePath.trim()];
+    if (paths.any((p) => p.isEmpty)) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'invalid_verification_docs',
+      );
+    }
+    if (paths.any((p) => RegExp(r'^https?://', caseSensitive: false).hasMatch(p))) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'public_url_not_allowed',
+      );
+    }
+
+    _privateShopVerificationDocs[shopId] = {
+      'cnicFrontKey': 'private/kyc/$shopId/cnic-front/${paths[0]}',
+      'cnicBackKey': 'private/kyc/$shopId/cnic-back/${paths[1]}',
+      'selfieKey': 'private/kyc/$shopId/selfie/${paths[2]}',
+    };
+
+    _shops[index] = shop.copyWith(
+      verificationStatus: ShopVerificationStatus.pending,
+      clearVerificationRejectionReason: true,
+    );
+    unawaited(_backend.saveShops(_shops));
+
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    _notifications = [
+      AppNotification(
+        id: 'n_ver_$nowMs',
+        title: 'Identity Verification Submitted',
+        body:
+            'Your CNIC & selfie documents for "${shop.name}" are pending admin review.',
+        time: 'Just now',
+        kind: NotificationKind.account,
+        isUnread: true,
+      ),
+      ..._notifications,
+    ];
+    notifyListeners();
+    return const BackendActionResult(success: true);
+  }
+
+  @visibleForTesting
+  void adminReviewShopVerificationForTesting(
+    String shopId, {
+    required bool approve,
+    String? rejectionReason,
+  }) {
+    final index = _shops.indexWhere((s) => s.id == shopId);
+    if (index == -1) return;
+    final shop = _shops[index];
+    _shops[index] = shop.copyWith(
+      isVerified: approve,
+      verificationStatus: approve
+          ? ShopVerificationStatus.verified
+          : ShopVerificationStatus.rejected,
+      verificationRejectionReason: approve
+          ? null
+          : (rejectionReason ?? 'Documents could not be verified'),
+      clearVerificationRejectionReason: approve,
+    );
+    if (approve && shop.ownerId == _userId) {
+      _userVerificationStatus = ShopVerificationStatus.verified;
+      _userVerificationRejectionReason = null;
+    }
+    notifyListeners();
+  }
+
+  BackendActionResult submitUserVerification({
+    required String cnicFrontPath,
+    required String cnicBackPath,
+    required String selfiePath,
+  }) {
+    if (!_isLoggedIn) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'sign_in_required',
+      );
+    }
+    if (_userVerificationStatus == ShopVerificationStatus.verified) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'already_verified',
+      );
+    }
+    if (_userVerificationStatus == ShopVerificationStatus.pending) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'verification_pending',
+      );
+    }
+    final paths = [cnicFrontPath.trim(), cnicBackPath.trim(), selfiePath.trim()];
+    if (paths.any((p) => p.isEmpty)) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'invalid_verification_docs',
+      );
+    }
+    if (paths.any((p) => RegExp(r'^https?://', caseSensitive: false).hasMatch(p))) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'public_url_not_allowed',
+      );
+    }
+
+    _privateUserVerificationDocs[_userId] = {
+      'cnicFrontKey': 'private/kyc/users/$_userId/cnic-front/${paths[0]}',
+      'cnicBackKey': 'private/kyc/users/$_userId/cnic-back/${paths[1]}',
+      'selfieKey': 'private/kyc/users/$_userId/selfie/${paths[2]}',
+    };
+    _userVerificationStatus = ShopVerificationStatus.pending;
+    _userVerificationRejectionReason = null;
+
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    _notifications = [
+      AppNotification(
+        id: 'n_u_ver_$nowMs',
+        title: 'Identity Verification Submitted',
+        body: 'Your CNIC & selfie documents are pending admin review.',
+        time: 'Just now',
+        kind: NotificationKind.account,
+        isUnread: true,
+      ),
+      ..._notifications,
+    ];
+    notifyListeners();
+    return const BackendActionResult(success: true);
+  }
+
+  @visibleForTesting
+  void adminReviewUserVerificationForTesting({
+    required bool approve,
+    String? rejectionReason,
+  }) {
+    _userVerificationStatus = approve
+        ? ShopVerificationStatus.verified
+        : ShopVerificationStatus.rejected;
+    _userVerificationRejectionReason = approve
+        ? null
+        : (rejectionReason ?? 'Documents could not be verified');
+
+    if (approve && myShop != null) {
+      final shopIdx = _shops.indexWhere((s) => s.id == myShop!.id);
+      if (shopIdx != -1) {
+        _shops[shopIdx] = _shops[shopIdx].copyWith(
+          isVerified: true,
+          verificationStatus: ShopVerificationStatus.verified,
+          clearVerificationRejectionReason: true,
+        );
+      }
+    }
+    notifyListeners();
+  }
+
+  List<ShopReview> shopReviews(String shopId) {
+    final items = _shopReviews.where((r) => r.shopId == shopId).toList()
+      ..sort((a, b) => b.createdAtMs.compareTo(a.createdAtMs));
+    return items;
+  }
+
+  int shopReviewCount(String shopId) =>
+      _shopReviews.where((r) => r.shopId == shopId).length;
+
+  double shopAverageRating(String shopId) {
+    final reviews = _shopReviews.where((r) => r.shopId == shopId).toList();
+    if (reviews.isEmpty) return 0;
+    final total = reviews.fold<int>(0, (sum, r) => sum + r.rating);
+    return total / reviews.length;
+  }
+
+  BackendActionResult addShopReview({
+    required String shopId,
+    required int rating,
+    required String comment,
+    String? productTitle,
+  }) {
+    if (!_isLoggedIn) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'sign_in_required',
+      );
+    }
+    final shop = shopById(shopId);
+    if (shop == null) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'shop_not_found',
+      );
+    }
+    if (shop.ownerId == _userId) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'cannot_review_own_shop',
+      );
+    }
+    if (rating < 1 || rating > 5 || comment.trim().length < 3) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'invalid_review',
+      );
+    }
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final review = ShopReview(
+      id: 'rev_${nowMs}_${_shopReviews.length}',
+      shopId: shopId,
+      reviewerId: _userId,
+      reviewerName: _userName,
+      rating: rating,
+      comment: comment.trim(),
+      productTitle: productTitle?.trim().isEmpty == true
+          ? null
+          : productTitle?.trim(),
+      createdAtMs: nowMs,
+    );
+    _shopReviews = [review, ..._shopReviews];
+    unawaited(_backend.saveShopReviews(_shopReviews));
+    notifyListeners();
+    return const BackendActionResult(success: true);
+  }
+
+  List<ShopReview> _initialShopReviews() {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    return [
+      ShopReview(
+        id: 'rev_demo_1',
+        shopId: 'shop_demo_1',
+        reviewerId: 'buyer_ahmad',
+        reviewerName: 'Ahmad Khan',
+        rating: 5,
+        comment: 'Original PTA-approved phone and fast delivery. Recommended!',
+        productTitle: 'Samsung Galaxy A54 5G 256GB PTA Approved',
+        createdAtMs: nowMs - 2 * Duration.millisecondsPerDay,
+      ),
+      ShopReview(
+        id: 'rev_demo_2',
+        shopId: 'shop_demo_2',
+        reviewerId: 'buyer_sana',
+        reviewerName: 'Sana Ullah',
+        rating: 4,
+        comment: 'Good quality sneakers, exact same size as shown.',
+        productTitle: 'Nike Running Sneakers Size 42',
+        createdAtMs: nowMs - 4 * Duration.millisecondsPerDay,
+      ),
+    ];
   }
 
   BackendActionResult updateShop({
@@ -1546,6 +2395,12 @@ class AppState extends ChangeNotifier {
         errorKey: 'unauthorized',
       );
     }
+    if (!shop.isSubscriptionActive) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'shop_subscription_inactive',
+      );
+    }
     final listing = _listings.where((l) => l.id == listingId).firstOrNull;
     if (listing == null) {
       return const BackendActionResult(
@@ -1594,6 +2449,12 @@ class AppState extends ChangeNotifier {
         errorKey: 'unauthorized',
       );
     }
+    if (!shop.isSubscriptionActive) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'shop_subscription_inactive',
+      );
+    }
     _shops[shopIndex] = shop.copyWith(
       linkedListingIds:
           shop.linkedListingIds.where((id) => id != listingId).toList(),
@@ -1633,6 +2494,12 @@ class AppState extends ChangeNotifier {
       return const BackendActionResult(
         success: false,
         errorKey: 'unauthorized',
+      );
+    }
+    if (!shop.isSubscriptionActive) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'shop_subscription_inactive',
       );
     }
     if (title.trim().isEmpty ||
@@ -1726,6 +2593,12 @@ class AppState extends ChangeNotifier {
         errorKey: 'unauthorized',
       );
     }
+    if (!shop.isSubscriptionActive) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'shop_subscription_inactive',
+      );
+    }
     final index = _listings.indexWhere(
       (e) => e.id == productId && e.isShopOnly && e.shopId == shopId,
     );
@@ -1793,6 +2666,12 @@ class AppState extends ChangeNotifier {
         errorKey: 'unauthorized',
       );
     }
+    if (!shop.isSubscriptionActive) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'shop_subscription_inactive',
+      );
+    }
     final existing = _listings
         .where((e) => e.id == productId && e.isShopOnly && e.shopId == shopId)
         .firstOrNull;
@@ -1840,9 +2719,23 @@ class AppState extends ChangeNotifier {
         errorKey: 'shop_not_found',
       );
     }
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final isApproved = status == ShopApprovalStatus.approved;
+    final isVer = isApproved ? verified : false;
     _shops[index] = _shops[index].copyWith(
       approvalStatus: status,
-      isVerified: status == ShopApprovalStatus.approved ? verified : false,
+      isVerified: isVer,
+      verificationStatus: isVer
+          ? ShopVerificationStatus.verified
+          : _shops[index].verificationStatus,
+      subscriptionStatus: isApproved
+          ? ShopSubscriptionStatus.active
+          : ShopSubscriptionStatus.rejected,
+      subscriptionStartedAtMs: isApproved ? nowMs : null,
+      subscriptionExpiresAtMs: isApproved
+          ? nowMs + shopSubscriptionDurationDays * Duration.millisecondsPerDay
+          : null,
+      isTemporarilyDeactivated: false,
     );
     unawaited(_backend.saveShops(_shops));
     notifyListeners();
@@ -1904,7 +2797,9 @@ class AppState extends ChangeNotifier {
   }
 
   List<ShopModel> _initialShops() {
-    return const [
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final demoExpiryMs = nowMs + 25 * Duration.millisecondsPerDay;
+    return [
       ShopModel(
         id: 'shop_demo_1',
         ownerId: 'seller_zainab_electronics',
@@ -1917,10 +2812,14 @@ class AppState extends ChangeNotifier {
             'PTA-approved smartphones, laptops, and original accessories.',
         contactNumber: '0301-5551122',
         logoImage: 'assets/images/products/mobile_a54.jpg',
-        coverImage: 'assets/images/products/electronics_laptop.svg',
-        linkedListingIds: ['a54', 'laptop_hp'],
+        coverImage: 'assets/images/banners/banner_electronics.jpg',
+        linkedListingIds: const ['a54', 'laptop_hp'],
         approvalStatus: ShopApprovalStatus.approved,
+        subscriptionStatus: ShopSubscriptionStatus.active,
+        subscriptionStartedAtMs: nowMs,
+        subscriptionExpiresAtMs: demoExpiryMs,
         isVerified: true,
+        verificationStatus: ShopVerificationStatus.verified,
         createdAtMs: 1700000100000,
       ),
       ShopModel(
@@ -1935,9 +2834,12 @@ class AppState extends ChangeNotifier {
             'Quality sneakers, eastern wear, and everyday fashion essentials.',
         contactNumber: '0321-4447788',
         logoImage: 'assets/images/products/shoes_sneakers.jpg',
-        coverImage: 'assets/images/products/clothing_kurta.svg',
-        linkedListingIds: ['shoes_nike', 'kurta_cotton'],
+        coverImage: 'assets/images/categories/cat_clothing.jpg',
+        linkedListingIds: const ['shoes_nike', 'kurta_cotton'],
         approvalStatus: ShopApprovalStatus.approved,
+        subscriptionStatus: ShopSubscriptionStatus.active,
+        subscriptionStartedAtMs: nowMs,
+        subscriptionExpiresAtMs: demoExpiryMs,
         isVerified: false,
         createdAtMs: 1700000050000,
       ),
@@ -1951,11 +2853,15 @@ class AppState extends ChangeNotifier {
         address: 'University Road, Peshawar',
         description: 'Modern wooden furniture and home decor items.',
         contactNumber: '0333-9992211',
-        logoImage: 'assets/images/products/furniture_sofa.svg',
+        logoImage: 'assets/images/banners/banner_furniture.jpg',
         coverImage: 'assets/images/products/property_house.jpg',
-        linkedListingIds: ['sofa_5seater'],
+        linkedListingIds: const ['sofa_5seater'],
         approvalStatus: ShopApprovalStatus.approved,
+        subscriptionStatus: ShopSubscriptionStatus.active,
+        subscriptionStartedAtMs: nowMs,
+        subscriptionExpiresAtMs: demoExpiryMs,
         isVerified: true,
+        verificationStatus: ShopVerificationStatus.verified,
         createdAtMs: 1700000020000,
       ),
     ];

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_localizations.dart';
 import '../services/contact_service.dart';
@@ -88,6 +89,18 @@ class HelpSupportScreen extends StatelessWidget {
               context,
               () => contact.callPhone(config.callNumber),
             ),
+          ),
+          const SizedBox(height: 10),
+          _SupportActionTile(
+            icon: Icons.email_outlined,
+            label: 'Email Support',
+            subtitle: config.supportEmail ?? l10n.t('not_configured'),
+            onTap: () async {
+              final email = config.supportEmail?.trim();
+              if (email == null || email.isEmpty) return;
+              final uri = Uri(scheme: 'mailto', path: email);
+              await launchUrl(uri, mode: LaunchMode.externalApplication);
+            },
           ),
         ],
       ),

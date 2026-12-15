@@ -1,6 +1,20 @@
-import { PaymentStatus, Prisma, PrismaClient } from '@prisma/client';
+import {
+  ListingStatus,
+  NotificationType,
+  PaymentPurpose,
+  PaymentStatus,
+  Prisma,
+  PrismaClient,
+} from '@prisma/client';
 import { AppError } from '../../middleware/error_handler';
 import {
+  assertNoDuplicateReceipt,
+  computeReceiptHash,
+  PAID_AD_FEE_PKR,
+} from '../../utils/payment_receipt';
+import { NotificationService } from '../notifications/notification.service';
+import {
+  CreateAdPaymentReceiptInput,
   CreatePaymentInput,
   ListMyPaymentsQuery,
 } from './payment.validation';
@@ -9,7 +23,79 @@ const uuidRegex =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export class PaymentService {
-  constructor(private readonly prisma: PrismaClient) {}
+  private readonly notifications: NotificationService;
+
+  constructor(private readonly prisma: PrismaClient) {
+    this.notifications = new NotificationService(prisma);
+  }
+
+  async submitAdPaymentReceipt(
+    userId: string,
+    input: CreateAdPaymentReceiptInput,
+  ) {
+    const listing = await this.prisma.listing.findFirst({
+      where: {
+        id: input.listingId,
+        sellerId: userId,
+        deletedAt: null,
+      },
+      select: { id: true, title: true, status: true },
+    });
+    if (!listing) {
+      throw new AppError(404, 'Listing not found');
+    }
+    if (listing.status !== ListingStatus.PENDING_PAYMENT) {
+      throw new AppError(
+        409,
+        'This advertisement does not currently require a paid ad receipt',
+      );
+    }
+
+    const existingPending = await this.prisma.payment.findFirst({
+      where: {
+        listingId: listing.id,
+        purpose: PaymentPurpose.PAID_AD,
+        status: PaymentStatus.PENDING,
+      },
+      select: { id: true },
+    });
+    if (existingPending) {
+      throw new AppError(
+        409,
+        'A payment receipt for this advertisement is already pending verification',
+      );
+    }
+
+    const receiptHash = computeReceiptHash(input.proofUrl, input.receiptHash);
+    await assertNoDuplicateReceipt(this.prisma, input.referenceCode, receiptHash);
+
+    const payment = await this.prisma.payment.create({
+      data: {
+        userId,
+        listingId: listing.id,
+        purpose: PaymentPurpose.PAID_AD,
+        amount: new Prisma.Decimal(PAID_AD_FEE_PKR),
+        currency: 'PKR',
+        status: PaymentStatus.PENDING,
+        referenceCode: input.referenceCode.trim(),
+        proofUrl: input.proofUrl.trim(),
+        receiptHash,
+      },
+    });
+
+    await this.notifications.createAndDispatch({
+      userId,
+      type: NotificationType.PAYMENT_SUBMITTED,
+      title: 'Ad Payment Receipt Submitted',
+      body: `Your Rs. ${PAID_AD_FEE_PKR} payment receipt (${payment.referenceCode}) for "${listing.title}" is pending admin verification.`,
+      data: { listingId: listing.id, paymentId: payment.id },
+    });
+
+    return {
+      ...payment,
+      amount: Number(payment.amount),
+    };
+  }
 
   async submitPayment(userId: string, input: CreatePaymentInput) {
     const pkg = await this.prisma.package.findFirst({

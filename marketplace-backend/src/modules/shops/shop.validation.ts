@@ -10,6 +10,21 @@ export const createShopSchema = z.object({
   contactPhone: z.string().trim().min(7).max(25),
   logoUrl: z.string().trim().url().optional(),
   coverUrl: z.string().trim().url().optional(),
+  referenceCode: z.string().trim().min(3).max(120).optional(),
+  proofUrl: z.string().trim().url().max(500).optional(),
+  receiptHash: z.string().trim().min(8).max(128).optional(),
+});
+
+export const applyShopSchema = createShopSchema.extend({
+  referenceCode: z.string().trim().min(3).max(120),
+  proofUrl: z.string().trim().url().max(500),
+  receiptHash: z.string().trim().min(8).max(128).optional(),
+});
+
+export const renewShopSubscriptionSchema = z.object({
+  referenceCode: z.string().trim().min(3).max(120),
+  proofUrl: z.string().trim().url().max(500),
+  receiptHash: z.string().trim().min(8).max(128).optional(),
 });
 
 export const updateShopSchema = createShopSchema.partial();
@@ -38,9 +53,31 @@ export const searchShopsQuerySchema = z.object({
 export const adminReviewShopSchema = z.object({
   approvalStatus: z.nativeEnum(ShopApprovalStatus),
   isVerified: z.boolean().default(false),
+  rejectionReason: z.string().trim().max(300).optional(),
 });
 
+export const submitShopVerificationSchema = z
+  .object({
+    cnicFrontKey: z.string().trim().min(5).max(500),
+    cnicBackKey: z.string().trim().min(5).max(500),
+    selfieKey: z.string().trim().min(5).max(500),
+  })
+  .strict();
+
+export const adminReviewShopVerificationSchema = z
+  .object({
+    status: z.enum(['VERIFIED', 'REJECTED']),
+    rejectionReason: z.string().trim().max(400).optional(),
+  })
+  .strict();
+
 export type CreateShopInput = z.infer<typeof createShopSchema>;
+export type ApplyShopInput = z.infer<typeof applyShopSchema>;
+export type RenewShopSubscriptionInput = z.infer<typeof renewShopSubscriptionSchema>;
+export type SubmitShopVerificationInput = z.infer<typeof submitShopVerificationSchema>;
+export type AdminReviewShopVerificationInput = z.infer<
+  typeof adminReviewShopVerificationSchema
+>;
 export type UpdateShopInput = z.infer<typeof updateShopSchema>;
 export type CreateShopProductInput = z.infer<typeof createShopProductSchema>;
 export type UpdateShopProductInput = z.infer<typeof updateShopProductSchema>;

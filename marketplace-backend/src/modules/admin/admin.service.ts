@@ -1,14 +1,22 @@
 import {
   ListingStatus,
+  ListingVisibility,
   NotificationType,
+  PaymentPurpose,
   PaymentStatus,
   Prisma,
   PrismaClient,
   ReportStatus,
   RoleName,
+  ShopApprovalStatus,
+  ShopSubscriptionStatus,
   UserStatus,
 } from '@prisma/client';
 import { AppError } from '../../middleware/error_handler';
+import {
+  isShopSubscriptionActive,
+  SHOP_SUBSCRIPTION_DURATION_DAYS,
+} from '../../utils/payment_receipt';
 import {
   AdminListingsQuery,
   AdminPaymentsQuery,
@@ -121,17 +129,51 @@ export class AdminService {
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.listing.findUnique({
         where: { id: listingId },
-        select: { id: true, sellerId: true, title: true, status: true, deletedAt: true },
+        select: {
+          id: true,
+          sellerId: true,
+          title: true,
+          status: true,
+          visibility: true,
+          deletedAt: true,
+        },
       });
 
       if (!existing || existing.deletedAt !== null) {
         throw new AppError(404, 'Listing not found');
       }
 
+      if (
+        existing.status === ListingStatus.PENDING_PAYMENT &&
+        input.status === ListingStatus.APPROVED
+      ) {
+        throw new AppError(
+          409,
+          'Paid advertisement cannot be approved before payment verification',
+        );
+      }
+
       const updated = await tx.listing.update({
         where: { id: listingId },
         data: { status: input.status },
       });
+
+      if (
+        input.status === ListingStatus.APPROVED &&
+        existing.status !== ListingStatus.APPROVED &&
+        existing.visibility === ListingVisibility.MARKETPLACE
+      ) {
+        const shop = await tx.shop.findUnique({
+          where: { ownerId: existing.sellerId },
+        });
+        const hasActiveShop = shop ? isShopSubscriptionActive(shop) : false;
+        if (!hasActiveShop) {
+          await tx.user.update({
+            where: { id: existing.sellerId },
+            data: { freeAdsUsed: { increment: 1 } },
+          });
+        }
+      }
 
       await tx.moderationHistory.create({
         data: {
@@ -531,18 +573,26 @@ export class AdminService {
     return this.prisma.$transaction(async (tx) => {
       const payment = await tx.payment.findUnique({
         where: { id: paymentId },
-        include: { package: true },
+        include: {
+          package: true,
+          shop: true,
+          shopSubscription: true,
+          listing: { select: { id: true, title: true } },
+        },
       });
       if (!payment) {
         throw new AppError(404, 'Payment record not found');
       }
 
+      const now = new Date();
       const updated = await tx.payment.update({
         where: { id: paymentId },
         data: {
           status: input.status,
+          rejectionReason:
+            input.status === PaymentStatus.REJECTED ? (input.note ?? null) : null,
           verifiedById: adminId,
-          verifiedAt: new Date(),
+          verifiedAt: now,
         },
       });
 
@@ -561,6 +611,184 @@ export class AdminService {
             expiresAt: nextExpiry,
           },
         });
+      }
+
+      if (
+        payment.purpose === PaymentPurpose.SHOP_APPLICATION &&
+        payment.shopId
+      ) {
+        const durationDays =
+          payment.shopSubscription?.durationDays ?? SHOP_SUBSCRIPTION_DURATION_DAYS;
+        const expiresAt = new Date(
+          now.getTime() + durationDays * 24 * 60 * 60 * 1000,
+        );
+        if (input.status === PaymentStatus.VERIFIED) {
+          await tx.shop.update({
+            where: { id: payment.shopId },
+            data: {
+              approvalStatus: ShopApprovalStatus.APPROVED,
+              subscriptionStatus: ShopSubscriptionStatus.ACTIVE,
+              subscriptionStartedAt: now,
+              subscriptionExpiresAt: expiresAt,
+              isTemporarilyDeactivated: false,
+              deactivatedAt: null,
+              rejectionReason: null,
+              reminder7DaySentFor: null,
+              reminder1DaySentFor: null,
+              expiredNoticeSentFor: null,
+            },
+          });
+          if (payment.shopSubscriptionId) {
+            await tx.shopSubscription.update({
+              where: { id: payment.shopSubscriptionId },
+              data: {
+                status: ShopSubscriptionStatus.ACTIVE,
+                startsAt: now,
+                expiresAt,
+                approvedById: adminId,
+                approvedAt: now,
+              },
+            });
+          }
+          await tx.notification.create({
+            data: {
+              userId: payment.userId,
+              type: NotificationType.SHOP_APPROVED,
+              title: 'Shop Approved & Activated',
+              body: `Your shop "${payment.shop?.name ?? 'Shop'}" is now active for 30 days with unlimited product ads.`,
+              data: { shopId: payment.shopId, paymentId },
+            },
+          });
+        } else if (input.status === PaymentStatus.REJECTED) {
+          await tx.shop.update({
+            where: { id: payment.shopId },
+            data: {
+              approvalStatus: ShopApprovalStatus.REJECTED,
+              subscriptionStatus: ShopSubscriptionStatus.REJECTED,
+              rejectionReason: input.note ?? 'Payment verification rejected',
+            },
+          });
+          if (payment.shopSubscriptionId) {
+            await tx.shopSubscription.update({
+              where: { id: payment.shopSubscriptionId },
+              data: {
+                status: ShopSubscriptionStatus.REJECTED,
+                rejectedReason: input.note ?? 'Payment verification rejected',
+              },
+            });
+          }
+          await tx.notification.create({
+            data: {
+              userId: payment.userId,
+              type: NotificationType.SHOP_REJECTED,
+              title: 'Shop Application Rejected',
+              body: `Your shop application payment was rejected.${input.note ? ` Reason: ${input.note}` : ''}`,
+              data: { shopId: payment.shopId, paymentId },
+            },
+          });
+        }
+      }
+
+      if (payment.purpose === PaymentPurpose.SHOP_RENEWAL && payment.shopId) {
+        const durationDays =
+          payment.shopSubscription?.durationDays ?? SHOP_SUBSCRIPTION_DURATION_DAYS;
+        const baseTime =
+          payment.shop?.subscriptionExpiresAt &&
+          payment.shop.subscriptionExpiresAt.getTime() > now.getTime()
+            ? payment.shop.subscriptionExpiresAt.getTime()
+            : now.getTime();
+        const nextExpiry = new Date(
+          baseTime + durationDays * 24 * 60 * 60 * 1000,
+        );
+
+        if (input.status === PaymentStatus.VERIFIED) {
+          await tx.shop.update({
+            where: { id: payment.shopId },
+            data: {
+              approvalStatus: ShopApprovalStatus.APPROVED,
+              subscriptionStatus: ShopSubscriptionStatus.ACTIVE,
+              subscriptionStartedAt: now,
+              subscriptionExpiresAt: nextExpiry,
+              isTemporarilyDeactivated: false,
+              deactivatedAt: null,
+              reminder7DaySentFor: null,
+              reminder1DaySentFor: null,
+              expiredNoticeSentFor: null,
+            },
+          });
+          if (payment.shopSubscriptionId) {
+            await tx.shopSubscription.update({
+              where: { id: payment.shopSubscriptionId },
+              data: {
+                status: ShopSubscriptionStatus.ACTIVE,
+                startsAt: now,
+                expiresAt: nextExpiry,
+                approvedById: adminId,
+                approvedAt: now,
+              },
+            });
+          }
+          await tx.notification.create({
+            data: {
+              userId: payment.userId,
+              type: NotificationType.SHOP_SUBSCRIPTION_RENEWED,
+              title: 'Shop Subscription Renewed',
+              body: `Your shop "${payment.shop?.name ?? 'Shop'}" subscription has been renewed until ${nextExpiry.toISOString().slice(0, 10)}.`,
+              data: { shopId: payment.shopId, paymentId },
+            },
+          });
+        } else if (input.status === PaymentStatus.REJECTED) {
+          if (payment.shopSubscriptionId) {
+            await tx.shopSubscription.update({
+              where: { id: payment.shopSubscriptionId },
+              data: {
+                status: ShopSubscriptionStatus.REJECTED,
+                rejectedReason: input.note ?? 'Renewal payment rejected',
+              },
+            });
+          }
+          await tx.notification.create({
+            data: {
+              userId: payment.userId,
+              type: NotificationType.PAYMENT_REJECTED,
+              title: 'Shop Renewal Rejected',
+              body: `Your shop renewal payment was rejected.${input.note ? ` Reason: ${input.note}` : ''}`,
+              data: { shopId: payment.shopId, paymentId },
+            },
+          });
+        }
+      }
+
+      if (payment.purpose === PaymentPurpose.PAID_AD && payment.listingId) {
+        if (input.status === PaymentStatus.VERIFIED) {
+          await tx.listing.update({
+            where: { id: payment.listingId },
+            data: { status: ListingStatus.APPROVED },
+          });
+          await tx.notification.create({
+            data: {
+              userId: payment.userId,
+              type: NotificationType.LISTING_APPROVED,
+              title: 'Paid Ad Approved & Published',
+              body: `Payment verified! Your advertisement "${payment.listing?.title ?? 'Listing'}" is now live.`,
+              data: { listingId: payment.listingId, paymentId },
+            },
+          });
+        } else if (input.status === PaymentStatus.REJECTED) {
+          await tx.listing.update({
+            where: { id: payment.listingId },
+            data: { status: ListingStatus.REJECTED },
+          });
+          await tx.notification.create({
+            data: {
+              userId: payment.userId,
+              type: NotificationType.PAYMENT_REJECTED,
+              title: 'Ad Payment Rejected',
+              body: `Your Rs. 50 payment for "${payment.listing?.title ?? 'Listing'}" was rejected.${input.note ? ` Reason: ${input.note}` : ''}`,
+              data: { listingId: payment.listingId, paymentId },
+            },
+          });
+        }
       }
 
       await tx.adminLog.create({

@@ -8,6 +8,9 @@ import {
 } from '../../middleware/auth.middleware';
 import { AppError } from '../../middleware/error_handler';
 import { sendSuccess } from '../../utils/api_response';
+import { runShopSubscriptionChecks } from '../../jobs/subscription_scheduler';
+import { ShopService } from '../shops/shop.service';
+import { adminReviewShopVerificationSchema } from '../shops/shop.validation';
 import { AdminService } from './admin.service';
 import {
   adminListingsQuerySchema,
@@ -251,6 +254,104 @@ export function createAdminRouter(
           payload,
         );
         return sendSuccess(res, updated, 'Payment verification updated');
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/subscriptions/check-expiry',
+    requireAuth,
+    requireRole(RoleName.ADMIN, RoleName.SUPER_ADMIN),
+    async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const summary = await runShopSubscriptionChecks(prisma);
+        return sendSuccess(res, summary, 'Subscription expiry checks completed');
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.get(
+    '/shops/:id/verification',
+    requireAuth,
+    requireRole(RoleName.ADMIN, RoleName.SUPER_ADMIN),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const shopService = new ShopService(prisma);
+        const data = await shopService.adminGetShopVerification(
+          String(req.params.id),
+        );
+        return sendSuccess(res, data, 'Shop verification documents fetched');
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.patch(
+    '/shops/:id/verification',
+    requireAuth,
+    requireRole(RoleName.ADMIN, RoleName.SUPER_ADMIN),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        if (!req.authUser) throw new AppError(401, 'Authentication required');
+        const input = adminReviewShopVerificationSchema.parse(req.body ?? {});
+        const shopService = new ShopService(prisma);
+        const updated = await shopService.adminReviewShopVerification(
+          String(req.params.id),
+          req.authUser.id,
+          input,
+        );
+        return sendSuccess(
+          res,
+          { shop: updated },
+          'Shop identity verification updated',
+        );
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.get(
+    '/users/:id/verification',
+    requireAuth,
+    requireRole(RoleName.ADMIN, RoleName.SUPER_ADMIN),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const shopService = new ShopService(prisma);
+        const data = await shopService.adminGetUserVerification(
+          String(req.params.id),
+        );
+        return sendSuccess(res, data, 'User verification documents fetched');
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.patch(
+    '/users/:id/verification',
+    requireAuth,
+    requireRole(RoleName.ADMIN, RoleName.SUPER_ADMIN),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        if (!req.authUser) throw new AppError(401, 'Authentication required');
+        const input = adminReviewShopVerificationSchema.parse(req.body ?? {});
+        const shopService = new ShopService(prisma);
+        const updated = await shopService.adminReviewUserVerification(
+          String(req.params.id),
+          req.authUser.id,
+          input,
+        );
+        return sendSuccess(
+          res,
+          { user: updated },
+          'User identity verification updated',
+        );
       } catch (err) {
         return next(err);
       }

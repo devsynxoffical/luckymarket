@@ -93,11 +93,11 @@ class _SignInScreenState extends State<SignInScreen> {
       body: Stack(
         children: [
           Positioned(
-            top: -80,
-            right: -80,
+            top: -105,
+            right: -90,
             child: Container(
-              width: 210,
-              height: 210,
+              width: 195,
+              height: 195,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: AppColors.primaryGreen.withValues(alpha: 0.14),
@@ -112,128 +112,138 @@ class _SignInScreenState extends State<SignInScreen> {
               height: 220,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AppColors.primaryGreen.withValues(alpha: 0.12),
+                color: AppColors.accentRed.withValues(alpha: 0.12),
               ),
             ),
           ),
           SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(22, 28, 22, 18),
-              child: Form(
-                key: _formKey,
-                child: Column(
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                physics: const ClampingScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(22, 10, 22, 10),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: constraints.maxHeight - 20,
+                  ),
+                  child: Form(
+                    key: _formKey,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
                     Center(
                       child: Column(
                         children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Image.asset(
-                                'assets/images/logo.png',
-                                width: 50,
-                                height: 50,
-                                fit: BoxFit.contain,
-                              ),
-                              const SizedBox(width: 10),
-                              Text(
-                                'Laki\nMarket',
-                                style: TextStyle(
-                                  fontSize: 23,
-                                  fontWeight: FontWeight.w800,
-                                  color: onSurface,
-                                  height: 0.98,
-                                  letterSpacing: -0.3,
-                                ),
-                              ),
-                            ],
+                          Image.asset(
+                            'assets/images/logo.png',
+                            height: 76,
+                            fit: BoxFit.contain,
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 4),
                           Text(
                             'Buy and sell with confidence',
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 12,
                               color: onSurfaceVariant,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 10),
                     SizedBox(
-                      height: 112,
+                      height: 92,
                       width: double.infinity,
                       child: Image.asset(
                         'assets/images/login_collage.png',
                         fit: BoxFit.contain,
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    Text(
-                      'Welcome Back!',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
-                        color: onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Login to your account',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.next,
-                      decoration: InputDecoration(
-                        hintText: 'Email',
-                        prefixIcon: const Icon(Icons.email_outlined, size: 20),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(28),
-                          borderSide: BorderSide(
-                            color: Theme.of(context).dividerColor,
+                    Column(
+                      children: [
+                        Text(
+                          'Welcome Back!',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: onSurface,
                           ),
                         ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(28),
-                          borderSide: BorderSide(
-                            color: Theme.of(context).dividerColor,
+                        const SizedBox(height: 2),
+                        Text(
+                          'Login to your account',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: onSurfaceVariant,
                           ),
                         ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(28),
-                          borderSide: const BorderSide(
-                            color: AppColors.primaryGreen,
-                            width: 1.5,
-                          ),
-                        ),
-                      ),
-                      validator: (value) {
-                        final text = value?.trim() ?? '';
-                        if (text.isEmpty || !text.contains('@')) {
-                          return l10n.t('valid_email_error');
-                        }
-                        return null;
-                      },
+                      ],
                     ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _passwordController,
-                      obscureText: _obscurePassword,
-                      textInputAction: TextInputAction.done,
-                      decoration: InputDecoration(
-                        hintText: 'Password',
-                        prefixIcon: const Icon(Icons.lock_outline, size: 20),
+                    Column(
+                      children: [
+                        TextFormField(
+                          controller: _emailController,
+                          keyboardType: TextInputType.emailAddress,
+                          textInputAction: TextInputAction.next,
+                          decoration: InputDecoration(
+                            hintText: 'Email',
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 11,
+                            ),
+                            prefixIcon:
+                                const Icon(Icons.email_outlined, size: 20),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(28),
+                              borderSide: BorderSide(
+                                color: Theme.of(context).dividerColor,
+                              ),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(28),
+                              borderSide: BorderSide(
+                                color: Theme.of(context).dividerColor,
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(28),
+                              borderSide: const BorderSide(
+                                color: AppColors.primaryGreen,
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                          validator: (value) {
+                            final text = value?.trim() ?? '';
+                            if (text.isEmpty) {
+                              return 'Email is required';
+                            }
+                            final emailRegex =
+                                RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+                            if (!emailRegex.hasMatch(text)) {
+                              return l10n.t('valid_email_error');
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 8),
+                        TextFormField(
+                          controller: _passwordController,
+                          obscureText: _obscurePassword,
+                          textInputAction: TextInputAction.done,
+                          decoration: InputDecoration(
+                            hintText: 'Password',
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 11,
+                            ),
+                            prefixIcon:
+                                const Icon(Icons.lock_outline, size: 20),
                         suffixIcon: IconButton(
                           onPressed: () {
                             setState(
@@ -275,6 +285,8 @@ class _SignInScreenState extends State<SignInScreen> {
                         return null;
                       },
                     ),
+                      ],
+                    ),
                     const SizedBox(height: 6),
                     Align(
                       alignment: AlignmentDirectional.centerEnd,
@@ -303,12 +315,12 @@ class _SignInScreenState extends State<SignInScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                     ElevatedButton(
                       onPressed: _submitting ? null : _submitSignIn,
                       style: ElevatedButton.styleFrom(
                         shape: const StadiumBorder(),
-                        minimumSize: const Size.fromHeight(50),
+                        minimumSize: const Size.fromHeight(46),
                       ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -319,7 +331,6 @@ class _SignInScreenState extends State<SignInScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
                     Row(
                       children: [
                         const Expanded(child: Divider()),
@@ -328,7 +339,7 @@ class _SignInScreenState extends State<SignInScreen> {
                           child: Text(
                             'OR',
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.w600,
                               color: onSurfaceVariant,
                             ),
@@ -337,7 +348,6 @@ class _SignInScreenState extends State<SignInScreen> {
                         const Expanded(child: Divider()),
                       ],
                     ),
-                    const SizedBox(height: 14),
                     Row(
                       children: [
                         Expanded(
@@ -361,7 +371,6 @@ class _SignInScreenState extends State<SignInScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 18),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -417,9 +426,11 @@ class _SignInScreenState extends State<SignInScreen> {
               ),
             ),
           ),
-        ],
+        ),
       ),
-    );
+    ],
+  ),
+);
   }
 }
 

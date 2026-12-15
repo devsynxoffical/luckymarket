@@ -1,16 +1,33 @@
 import {
   ListingStatus,
   ListingVisibility,
+  NotificationType,
+  PaymentPurpose,
+  PaymentStatus,
   Prisma,
   PrismaClient,
   ShopApprovalStatus,
+  ShopSubscriptionStatus,
+  ShopVerificationStatus,
 } from '@prisma/client';
 import { AppError } from '../../middleware/error_handler';
 import {
+  assertNoDuplicateReceipt,
+  computeReceiptHash,
+  isShopSubscriptionActive,
+  SHOP_SUBSCRIPTION_DURATION_DAYS,
+  SHOP_SUBSCRIPTION_FEE_PKR,
+} from '../../utils/payment_receipt';
+import { NotificationService } from '../notifications/notification.service';
+import {
   AdminReviewShopInput,
+  AdminReviewShopVerificationInput,
+  ApplyShopInput,
   CreateShopInput,
   CreateShopProductInput,
+  RenewShopSubscriptionInput,
   SearchShopsQuery,
+  SubmitShopVerificationInput,
   UpdateShopInput,
   UpdateShopProductInput,
 } from './shop.validation';
@@ -19,16 +36,28 @@ const uuidRegex =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export class ShopService {
-  constructor(private readonly prisma: PrismaClient) {}
+  private readonly notifications: NotificationService;
+
+  constructor(private readonly prisma: PrismaClient) {
+    this.notifications = new NotificationService(prisma);
+  }
 
   async listPublicShops(query: SearchShopsQuery) {
     const q = query.q?.trim();
     const category = query.category?.trim();
     const city = query.city?.trim();
+    const now = new Date();
+
+    const activeShopFilter: Prisma.ShopWhereInput = {
+      approvalStatus: ShopApprovalStatus.APPROVED,
+      subscriptionStatus: ShopSubscriptionStatus.ACTIVE,
+      isTemporarilyDeactivated: false,
+      subscriptionExpiresAt: { gt: now },
+    };
 
     const shops = await this.prisma.shop.findMany({
       where: {
-        approvalStatus: ShopApprovalStatus.APPROVED,
+        ...activeShopFilter,
         ...(category && category.toLowerCase() !== 'all'
           ? { category: { equals: category, mode: 'insensitive' } }
           : {}),
@@ -63,7 +92,7 @@ export class ShopService {
             status: ListingStatus.APPROVED,
             visibility: ListingVisibility.SHOP_ONLY,
             shop: {
-              approvalStatus: ShopApprovalStatus.APPROVED,
+              ...activeShopFilter,
               ...(category && category.toLowerCase() !== 'all'
                 ? { category: { equals: category, mode: 'insensitive' } }
                 : {}),
@@ -94,26 +123,209 @@ export class ShopService {
     return shop;
   }
 
+  async applyForShop(ownerId: string, input: ApplyShopInput) {
+    return this.createShop(ownerId, input);
+  }
+
   async createShop(ownerId: string, input: CreateShopInput) {
     const existing = await this.prisma.shop.findUnique({ where: { ownerId } });
     if (existing) {
       throw new AppError(409, 'User already owns a shop');
     }
-    return this.prisma.shop.create({
-      data: {
-        ownerId,
-        name: input.name,
-        category: input.category,
-        city: input.city,
-        address: input.address ?? null,
-        description: input.description,
-        contactPhone: input.contactPhone,
-        logoUrl: input.logoUrl ?? null,
-        coverUrl: input.coverUrl ?? null,
-        approvalStatus: ShopApprovalStatus.PENDING,
-        isVerified: false,
+    const ownerUser = await this.prisma.user.findUnique({
+      where: { id: ownerId },
+      select: { verificationStatus: true, isVerified: true },
+    });
+    const isOwnerAlreadyVerified =
+      ownerUser?.verificationStatus === ShopVerificationStatus.VERIFIED;
+
+    const receiptHash = computeReceiptHash(input.proofUrl, input.receiptHash);
+    if (input.referenceCode || receiptHash) {
+      await assertNoDuplicateReceipt(this.prisma, input.referenceCode, receiptHash);
+    }
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const shop = await tx.shop.create({
+        data: {
+          ownerId,
+          name: input.name,
+          category: input.category,
+          city: input.city,
+          address: input.address ?? null,
+          description: input.description,
+          contactPhone: input.contactPhone,
+          logoUrl: input.logoUrl ?? null,
+          coverUrl: input.coverUrl ?? null,
+          approvalStatus: ShopApprovalStatus.PENDING,
+          subscriptionStatus: ShopSubscriptionStatus.PENDING,
+          isVerified: isOwnerAlreadyVerified,
+          verificationStatus: isOwnerAlreadyVerified
+            ? ShopVerificationStatus.VERIFIED
+            : ShopVerificationStatus.NOT_SUBMITTED,
+        },
+      });
+
+      let subscription = null;
+      let payment = null;
+      if (input.referenceCode && input.proofUrl) {
+        subscription = await tx.shopSubscription.create({
+          data: {
+            shopId: shop.id,
+            userId: ownerId,
+            amount: new Prisma.Decimal(SHOP_SUBSCRIPTION_FEE_PKR),
+            currency: 'PKR',
+            durationDays: SHOP_SUBSCRIPTION_DURATION_DAYS,
+            status: ShopSubscriptionStatus.PENDING,
+            isRenewal: false,
+          },
+        });
+        payment = await tx.payment.create({
+          data: {
+            userId: ownerId,
+            shopId: shop.id,
+            shopSubscriptionId: subscription.id,
+            purpose: PaymentPurpose.SHOP_APPLICATION,
+            amount: new Prisma.Decimal(SHOP_SUBSCRIPTION_FEE_PKR),
+            currency: 'PKR',
+            status: PaymentStatus.PENDING,
+            referenceCode: input.referenceCode.trim(),
+            proofUrl: input.proofUrl.trim(),
+            receiptHash,
+          },
+        });
+      }
+
+      return { shop, subscription, payment };
+    });
+
+    if (result.payment) {
+      await this.notifications.createAndDispatch({
+        userId: ownerId,
+        type: NotificationType.PAYMENT_SUBMITTED,
+        title: 'Shop Application Submitted',
+        body: `Your Rs. ${SHOP_SUBSCRIPTION_FEE_PKR} payment receipt (${result.payment.referenceCode}) for "${result.shop.name}" is pending admin verification.`,
+        data: { shopId: result.shop.id, paymentId: result.payment.id },
+      });
+    }
+
+    return result.shop;
+  }
+
+  async getMySubscription(ownerId: string) {
+    const shop = await this.prisma.shop.findUnique({ where: { ownerId } });
+    if (!shop) {
+      throw new AppError(404, 'Shop not found');
+    }
+
+    const latestSubscription = await this.prisma.shopSubscription.findFirst({
+      where: { shopId: shop.id },
+      orderBy: { createdAt: 'desc' },
+      include: { payments: { orderBy: { createdAt: 'desc' }, take: 1 } },
+    });
+
+    const now = new Date();
+    const active = isShopSubscriptionActive(shop, now);
+    const daysRemaining =
+      shop.subscriptionExpiresAt && shop.subscriptionExpiresAt.getTime() > now.getTime()
+        ? Math.ceil(
+            (shop.subscriptionExpiresAt.getTime() - now.getTime()) /
+              (1000 * 60 * 60 * 24),
+          )
+        : 0;
+
+    return {
+      shop,
+      latestSubscription,
+      isSubscriptionActive: active,
+      daysRemaining,
+      feePkr: SHOP_SUBSCRIPTION_FEE_PKR,
+      durationDays: SHOP_SUBSCRIPTION_DURATION_DAYS,
+      unlimitedAds: active,
+    };
+  }
+
+  async getMySubscriptionHistory(ownerId: string) {
+    const shop = await this.prisma.shop.findUnique({ where: { ownerId } });
+    if (!shop) {
+      throw new AppError(404, 'Shop not found');
+    }
+
+    const subscriptions = await this.prisma.shopSubscription.findMany({
+      where: { shopId: shop.id },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        payments: { orderBy: { createdAt: 'desc' } },
       },
     });
+
+    return { shopId: shop.id, subscriptions };
+  }
+
+  async renewSubscription(ownerId: string, input: RenewShopSubscriptionInput) {
+    const shop = await this.prisma.shop.findUnique({ where: { ownerId } });
+    if (!shop) {
+      throw new AppError(404, 'Shop not found');
+    }
+
+    const pendingRenewal = await this.prisma.shopSubscription.findFirst({
+      where: {
+        shopId: shop.id,
+        status: ShopSubscriptionStatus.PENDING,
+        isRenewal: true,
+      },
+    });
+    if (pendingRenewal) {
+      throw new AppError(
+        409,
+        'A subscription renewal request is already pending admin verification',
+      );
+    }
+
+    const receiptHash = computeReceiptHash(input.proofUrl, input.receiptHash);
+    await assertNoDuplicateReceipt(this.prisma, input.referenceCode, receiptHash);
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const subscription = await tx.shopSubscription.create({
+        data: {
+          shopId: shop.id,
+          userId: ownerId,
+          amount: new Prisma.Decimal(SHOP_SUBSCRIPTION_FEE_PKR),
+          currency: 'PKR',
+          durationDays: SHOP_SUBSCRIPTION_DURATION_DAYS,
+          status: ShopSubscriptionStatus.PENDING,
+          isRenewal: true,
+        },
+      });
+      const payment = await tx.payment.create({
+        data: {
+          userId: ownerId,
+          shopId: shop.id,
+          shopSubscriptionId: subscription.id,
+          purpose: PaymentPurpose.SHOP_RENEWAL,
+          amount: new Prisma.Decimal(SHOP_SUBSCRIPTION_FEE_PKR),
+          currency: 'PKR',
+          status: PaymentStatus.PENDING,
+          referenceCode: input.referenceCode.trim(),
+          proofUrl: input.proofUrl.trim(),
+          receiptHash,
+        },
+      });
+      return { subscription, payment };
+    });
+
+    await this.notifications.createAndDispatch({
+      userId: ownerId,
+      type: NotificationType.PAYMENT_SUBMITTED,
+      title: 'Shop Renewal Submitted',
+      body: `Your Rs. ${SHOP_SUBSCRIPTION_FEE_PKR} renewal receipt (${result.payment.referenceCode}) is pending admin approval.`,
+      data: {
+        shopId: shop.id,
+        subscriptionId: result.subscription.id,
+        paymentId: result.payment.id,
+      },
+    });
+
+    return result;
   }
 
   async updateShop(ownerId: string, shopId: string, input: UpdateShopInput) {
@@ -142,10 +354,8 @@ export class ShopService {
     if (!uuidRegex.test(shopId)) throw new AppError(400, 'Invalid shop ID');
     const shop = await this.prisma.shop.findUnique({ where: { id: shopId } });
     if (!shop) throw new AppError(404, 'Shop not found');
-    if (
-      shop.approvalStatus !== ShopApprovalStatus.APPROVED &&
-      shop.ownerId !== viewerUserId
-    ) {
+    const isOwner = shop.ownerId === viewerUserId;
+    if (!isOwner && !isShopSubscriptionActive(shop)) {
       throw new AppError(404, 'Shop not found');
     }
 
@@ -193,6 +403,12 @@ export class ShopService {
     if (!shop) throw new AppError(404, 'Shop not found');
     if (shop.ownerId !== ownerId) {
       throw new AppError(403, 'Only the shop owner can add shop products');
+    }
+    if (!isShopSubscriptionActive(shop)) {
+      throw new AppError(
+        403,
+        'An active approved shop subscription (PKR 300 / 30 days) is required to publish shop products',
+      );
     }
 
     const category = await this.prisma.category.findFirst({
@@ -293,15 +509,463 @@ export class ShopService {
     const shop = await this.prisma.shop.findUnique({ where: { id: shopId } });
     if (!shop) throw new AppError(404, 'Shop not found');
 
-    return this.prisma.shop.update({
+    const now = new Date();
+    const isApproved = input.approvalStatus === ShopApprovalStatus.APPROVED;
+    const isRejected = input.approvalStatus === ShopApprovalStatus.REJECTED;
+    const expiresAt = new Date(
+      now.getTime() + SHOP_SUBSCRIPTION_DURATION_DAYS * 24 * 60 * 60 * 1000,
+    );
+
+    const updated = await this.prisma.shop.update({
       where: { id: shopId },
       data: {
         approvalStatus: input.approvalStatus,
-        isVerified:
-          input.approvalStatus === ShopApprovalStatus.APPROVED
-            ? input.isVerified
-            : false,
+        isVerified: isApproved ? input.isVerified : false,
+        ...(isApproved
+          ? {
+              subscriptionStatus: ShopSubscriptionStatus.ACTIVE,
+              subscriptionStartedAt: now,
+              subscriptionExpiresAt: expiresAt,
+              isTemporarilyDeactivated: false,
+              deactivatedAt: null,
+              rejectionReason: null,
+            }
+          : isRejected
+            ? {
+                subscriptionStatus: ShopSubscriptionStatus.REJECTED,
+                rejectionReason: input.rejectionReason ?? null,
+              }
+            : {}),
       },
     });
+
+    if (isApproved || isRejected) {
+      await this.notifications.createAndDispatch({
+        userId: shop.ownerId,
+        type: isApproved
+          ? NotificationType.SHOP_APPROVED
+          : NotificationType.SHOP_REJECTED,
+        title: isApproved ? 'Shop Approved' : 'Shop Rejected',
+        body: isApproved
+          ? `Your shop "${shop.name}" is now active for ${SHOP_SUBSCRIPTION_DURATION_DAYS} days!`
+          : `Your shop "${shop.name}" was rejected.${input.rejectionReason ? ` Reason: ${input.rejectionReason}` : ''}`,
+        data: { shopId: shop.id },
+      });
+    }
+
+    return updated;
+  }
+
+  private normalizePrivateKey(rawKey: string, prefix: string): string {
+    const trimmed = rawKey.trim();
+    if (/^https?:\/\//i.test(trimmed)) {
+      throw new AppError(
+        400,
+        'Identity documents must be stored as private storage keys, not public URLs',
+      );
+    }
+    return trimmed.startsWith('private/kyc/')
+      ? trimmed
+      : `private/kyc/${prefix}/${trimmed.replace(/^\/+/, '')}`;
+  }
+
+  async submitShopVerification(
+    ownerId: string,
+    input: SubmitShopVerificationInput,
+  ) {
+    const shop = await this.prisma.shop.findUnique({ where: { ownerId } });
+    if (!shop) {
+      throw new AppError(
+        403,
+        'Only users who own a shop can request identity verification',
+      );
+    }
+    if (shop.verificationStatus === ShopVerificationStatus.VERIFIED) {
+      throw new AppError(409, 'Your shop is already verified');
+    }
+    if (shop.verificationStatus === ShopVerificationStatus.PENDING) {
+      throw new AppError(
+        409,
+        'An identity verification request is already pending review',
+      );
+    }
+
+    const cnicFrontKey = this.normalizePrivateKey(
+      input.cnicFrontKey,
+      `${shop.id}/cnic-front`,
+    );
+    const cnicBackKey = this.normalizePrivateKey(
+      input.cnicBackKey,
+      `${shop.id}/cnic-back`,
+    );
+    const selfieKey = this.normalizePrivateKey(
+      input.selfieKey,
+      `${shop.id}/selfie`,
+    );
+
+    const verification = await this.prisma.$transaction(async (tx) => {
+      const record = await tx.shopVerification.create({
+        data: {
+          shopId: shop.id,
+          ownerId,
+          cnicFrontKey,
+          cnicBackKey,
+          selfieKey,
+          status: ShopVerificationStatus.PENDING,
+        },
+      });
+      await tx.shop.update({
+        where: { id: shop.id },
+        data: {
+          verificationStatus: ShopVerificationStatus.PENDING,
+          verificationRejectionReason: null,
+        },
+      });
+      return record;
+    });
+
+    await this.notifications.createAndDispatch({
+      userId: ownerId,
+      type: NotificationType.ACCOUNT,
+      title: 'Identity Verification Submitted',
+      body: `Your CNIC & selfie documents for "${shop.name}" have been submitted and are pending admin review.`,
+      data: { shopId: shop.id, verificationId: verification.id },
+    });
+
+    return {
+      id: verification.id,
+      shopId: shop.id,
+      status: verification.status,
+      createdAt: verification.createdAt,
+    };
+  }
+
+  async getMyShopVerification(ownerId: string) {
+    const shop = await this.prisma.shop.findUnique({ where: { ownerId } });
+    if (!shop) {
+      throw new AppError(404, 'Shop not found');
+    }
+
+    const latest = await this.prisma.shopVerification.findFirst({
+      where: { shopId: shop.id },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        status: true,
+        rejectionReason: true,
+        reviewedAt: true,
+        createdAt: true,
+      },
+    });
+
+    return {
+      shopId: shop.id,
+      verificationStatus: shop.verificationStatus,
+      isVerified: shop.isVerified,
+      rejectionReason: shop.verificationRejectionReason,
+      latestSubmission: latest,
+    };
+  }
+
+  async adminGetShopVerification(shopId: string) {
+    if (!uuidRegex.test(shopId)) throw new AppError(400, 'Invalid shop ID');
+    const shop = await this.prisma.shop.findUnique({ where: { id: shopId } });
+    if (!shop) throw new AppError(404, 'Shop not found');
+
+    const latest = await this.prisma.shopVerification.findFirst({
+      where: { shopId },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return {
+      shopId: shop.id,
+      verificationStatus: shop.verificationStatus,
+      isVerified: shop.isVerified,
+      rejectionReason: shop.verificationRejectionReason,
+      latestSubmission: latest,
+    };
+  }
+
+  async adminReviewShopVerification(
+    shopId: string,
+    adminId: string,
+    input: AdminReviewShopVerificationInput,
+  ) {
+    if (!uuidRegex.test(shopId)) throw new AppError(400, 'Invalid shop ID');
+    const shop = await this.prisma.shop.findUnique({ where: { id: shopId } });
+    if (!shop) throw new AppError(404, 'Shop not found');
+
+    const latest = await this.prisma.shopVerification.findFirst({
+      where: { shopId },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!latest) {
+      throw new AppError(404, 'No verification submission found for this shop');
+    }
+
+    const nextStatus =
+      input.status === 'VERIFIED'
+        ? ShopVerificationStatus.VERIFIED
+        : ShopVerificationStatus.REJECTED;
+    const isVerified = nextStatus === ShopVerificationStatus.VERIFIED;
+    const rejectionReason =
+      nextStatus === ShopVerificationStatus.REJECTED
+        ? (input.rejectionReason?.trim() || 'Documents could not be verified')
+        : null;
+    const now = new Date();
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.shopVerification.update({
+        where: { id: latest.id },
+        data: {
+          status: nextStatus,
+          rejectionReason,
+          reviewedById: adminId,
+          reviewedAt: now,
+        },
+      });
+      if (isVerified) {
+        await tx.user.update({
+          where: { id: shop.ownerId },
+          data: {
+            verificationStatus: ShopVerificationStatus.VERIFIED,
+            isVerified: true,
+            verificationRejectionReason: null,
+          },
+        });
+      }
+      return tx.shop.update({
+        where: { id: shopId },
+        data: {
+          verificationStatus: nextStatus,
+          isVerified,
+          verificationRejectionReason: rejectionReason,
+        },
+      });
+    });
+
+    await this.notifications.createAndDispatch({
+      userId: shop.ownerId,
+      type: isVerified
+        ? NotificationType.SHOP_APPROVED
+        : NotificationType.ACCOUNT,
+      title: isVerified
+        ? 'Shop Identity Verified'
+        : 'Identity Verification Rejected',
+      body: isVerified
+        ? `Congratulations! "${shop.name}" is now verified and displays the blue verification badge.`
+        : `Your identity verification for "${shop.name}" was rejected. Reason: ${rejectionReason}`,
+      data: { shopId: shop.id, verificationStatus: nextStatus },
+    });
+
+    return updated;
+  }
+
+  async submitUserVerification(
+    userId: string,
+    input: SubmitShopVerificationInput,
+  ) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, name: true, verificationStatus: true },
+    });
+    if (!user) throw new AppError(404, 'User not found');
+    if (user.verificationStatus === ShopVerificationStatus.VERIFIED) {
+      throw new AppError(409, 'Your identity is already verified');
+    }
+    if (user.verificationStatus === ShopVerificationStatus.PENDING) {
+      throw new AppError(
+        409,
+        'An identity verification request is already pending review',
+      );
+    }
+
+    const cnicFrontKey = this.normalizePrivateKey(
+      input.cnicFrontKey,
+      `users/${userId}/cnic-front`,
+    );
+    const cnicBackKey = this.normalizePrivateKey(
+      input.cnicBackKey,
+      `users/${userId}/cnic-back`,
+    );
+    const selfieKey = this.normalizePrivateKey(
+      input.selfieKey,
+      `users/${userId}/selfie`,
+    );
+
+    const verification = await this.prisma.$transaction(async (tx) => {
+      const record = await tx.userVerification.create({
+        data: {
+          userId,
+          cnicFrontKey,
+          cnicBackKey,
+          selfieKey,
+          status: ShopVerificationStatus.PENDING,
+        },
+      });
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          verificationStatus: ShopVerificationStatus.PENDING,
+          verificationRejectionReason: null,
+        },
+      });
+      return record;
+    });
+
+    await this.notifications.createAndDispatch({
+      userId,
+      type: NotificationType.ACCOUNT,
+      title: 'Identity Verification Submitted',
+      body: 'Your CNIC & selfie documents have been submitted and are pending admin review.',
+      data: { userId, verificationId: verification.id },
+    });
+
+    return {
+      id: verification.id,
+      userId,
+      status: verification.status,
+      createdAt: verification.createdAt,
+    };
+  }
+
+  async getMyUserVerification(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        verificationStatus: true,
+        isVerified: true,
+        verificationRejectionReason: true,
+      },
+    });
+    if (!user) throw new AppError(404, 'User not found');
+
+    const latest = await this.prisma.userVerification.findFirst({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        status: true,
+        rejectionReason: true,
+        reviewedAt: true,
+        createdAt: true,
+      },
+    });
+
+    return {
+      userId: user.id,
+      verificationStatus: user.verificationStatus,
+      isVerified: user.isVerified,
+      rejectionReason: user.verificationRejectionReason,
+      latestSubmission: latest,
+    };
+  }
+
+  async adminGetUserVerification(userId: string) {
+    if (!uuidRegex.test(userId)) throw new AppError(400, 'Invalid user ID');
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        verificationStatus: true,
+        isVerified: true,
+        verificationRejectionReason: true,
+      },
+    });
+    if (!user) throw new AppError(404, 'User not found');
+
+    const latest = await this.prisma.userVerification.findFirst({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return {
+      userId: user.id,
+      verificationStatus: user.verificationStatus,
+      isVerified: user.isVerified,
+      rejectionReason: user.verificationRejectionReason,
+      latestSubmission: latest,
+    };
+  }
+
+  async adminReviewUserVerification(
+    userId: string,
+    adminId: string,
+    input: AdminReviewShopVerificationInput,
+  ) {
+    if (!uuidRegex.test(userId)) throw new AppError(400, 'Invalid user ID');
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, name: true },
+    });
+    if (!user) throw new AppError(404, 'User not found');
+
+    const latest = await this.prisma.userVerification.findFirst({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!latest) {
+      throw new AppError(404, 'No verification submission found for this user');
+    }
+
+    const nextStatus =
+      input.status === 'VERIFIED'
+        ? ShopVerificationStatus.VERIFIED
+        : ShopVerificationStatus.REJECTED;
+    const isVerified = nextStatus === ShopVerificationStatus.VERIFIED;
+    const rejectionReason =
+      nextStatus === ShopVerificationStatus.REJECTED
+        ? (input.rejectionReason?.trim() || 'Documents could not be verified')
+        : null;
+    const now = new Date();
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.userVerification.update({
+        where: { id: latest.id },
+        data: {
+          status: nextStatus,
+          rejectionReason,
+          reviewedById: adminId,
+          reviewedAt: now,
+        },
+      });
+      const updatedUser = await tx.user.update({
+        where: { id: userId },
+        data: {
+          verificationStatus: nextStatus,
+          isVerified,
+          verificationRejectionReason: rejectionReason,
+        },
+      });
+      if (isVerified) {
+        const shop = await tx.shop.findUnique({ where: { ownerId: userId } });
+        if (shop) {
+          await tx.shop.update({
+            where: { id: shop.id },
+            data: {
+              verificationStatus: ShopVerificationStatus.VERIFIED,
+              isVerified: true,
+              verificationRejectionReason: null,
+            },
+          });
+        }
+      }
+      return updatedUser;
+    });
+
+    await this.notifications.createAndDispatch({
+      userId,
+      type: NotificationType.ACCOUNT,
+      title: isVerified
+        ? 'Identity Verified'
+        : 'Identity Verification Rejected',
+      body: isVerified
+        ? 'Congratulations! Your profile is now verified with the blue verification tick.'
+        : `Your identity verification was rejected. Reason: ${rejectionReason}`,
+      data: { userId, verificationStatus: nextStatus },
+    });
+
+    return updated;
   }
 }

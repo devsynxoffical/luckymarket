@@ -35,6 +35,7 @@ enum ListingCondition {
 
 enum ListingStatus {
   PENDING
+  PENDING_PAYMENT
   APPROVED
   REJECTED
   SOLD
@@ -62,6 +63,37 @@ enum NotificationType {
   FAVORITE_UPDATE
   ANNOUNCEMENT
   ACCOUNT
+  SHOP_APPROVED
+  SHOP_REJECTED
+  SHOP_SUBSCRIPTION_REMINDER
+  SHOP_SUBSCRIPTION_EXPIRED
+  SHOP_SUBSCRIPTION_RENEWED
+  PAYMENT_REQUIRED
+  PAYMENT_SUBMITTED
+  PAYMENT_APPROVED
+  PAYMENT_REJECTED
+}
+
+enum ShopSubscriptionStatus {
+  PENDING
+  ACTIVE
+  EXPIRED
+  SUSPENDED
+  REJECTED
+}
+
+enum PaymentPurpose {
+  PACKAGE
+  SHOP_APPLICATION
+  SHOP_RENEWAL
+  PAID_AD
+}
+
+enum ShopVerificationStatus {
+  NOT_SUBMITTED
+  PENDING
+  VERIFIED
+  REJECTED
 }
 
 enum ReportReason {
@@ -99,8 +131,11 @@ model User {
   phone          String?
   avatarUrl      String?    @map("avatar_url")
   avatarPublicId String?    @map("avatar_public_id")
-  status         UserStatus @default(ACTIVE)
-  isVerified     Boolean    @default(false) @map("is_verified")
+  status                      UserStatus             @default(ACTIVE)
+  isVerified                  Boolean                @default(false) @map("is_verified")
+  verificationStatus          ShopVerificationStatus @default(NOT_SUBMITTED) @map("verification_status")
+  verificationRejectionReason String?                @map("verification_rejection_reason")
+  freeAdsUsed                 Int                    @default(0) @map("free_ads_used")
   deletedAt      DateTime?  @map("deleted_at")
   createdAt      DateTime   @default(now()) @map("created_at")
   updatedAt      DateTime   @updatedAt @map("updated_at")
@@ -130,6 +165,8 @@ model User {
   verifiedPayments    Payment[]           @relation("PaymentVerifier")
   updatedAppSettings  AppSetting[]
   shop                Shop?
+  shopSubscriptions   ShopSubscription[]
+  userVerifications   UserVerification[]
 
   @@index([status])
   @@index([createdAt])
@@ -236,26 +273,108 @@ model Category {
 }
 
 model Shop {
-  id             String             @id @default(uuid()) @db.Uuid
-  ownerId        String             @unique @map("owner_id") @db.Uuid
-  name           String
-  category       String
-  city           String
-  address        String?
-  description    String
-  contactPhone   String             @map("contact_phone")
-  logoUrl        String?            @map("logo_url")
-  coverUrl       String?            @map("cover_url")
-  approvalStatus ShopApprovalStatus @default(PENDING) @map("approval_status")
-  isVerified     Boolean            @default(false) @map("is_verified")
-  createdAt      DateTime           @default(now()) @map("created_at")
-  updatedAt      DateTime           @updatedAt @map("updated_at")
+  id                       String                 @id @default(uuid()) @db.Uuid
+  ownerId                  String                 @unique @map("owner_id") @db.Uuid
+  name                     String
+  category                 String
+  city                     String
+  address                  String?
+  description              String
+  contactPhone             String                 @map("contact_phone")
+  logoUrl                  String?                @map("logo_url")
+  coverUrl                 String?                @map("cover_url")
+  approvalStatus           ShopApprovalStatus     @default(PENDING) @map("approval_status")
+  isVerified               Boolean                @default(false) @map("is_verified")
+  verificationStatus       ShopVerificationStatus @default(NOT_SUBMITTED) @map("verification_status")
+  verificationRejectionReason String?             @map("verification_rejection_reason")
+  subscriptionStatus       ShopSubscriptionStatus @default(PENDING) @map("subscription_status")
+  subscriptionStartedAt    DateTime?              @map("subscription_started_at")
+  subscriptionExpiresAt    DateTime?              @map("subscription_expires_at")
+  isTemporarilyDeactivated Boolean                @default(false) @map("is_temporarily_deactivated")
+  deactivatedAt            DateTime?              @map("deactivated_at")
+  reminder7DaySentFor      DateTime?              @map("reminder_7day_sent_for")
+  reminder1DaySentFor      DateTime?              @map("reminder_1day_sent_for")
+  expiredNoticeSentFor     DateTime?              @map("expired_notice_sent_for")
+  rejectionReason          String?                @map("rejection_reason")
+  createdAt                DateTime               @default(now()) @map("created_at")
+  updatedAt                DateTime               @updatedAt @map("updated_at")
 
-  owner    User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  listings Listing[]
+  owner         User               @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  listings      Listing[]
+  subscriptions ShopSubscription[]
+  payments      Payment[]
+  verifications ShopVerification[]
 
   @@index([approvalStatus, category])
+  @@index([subscriptionStatus, subscriptionExpiresAt])
   @@map("shops")
+}
+
+model ShopSubscription {
+  id             String                 @id @default(uuid()) @db.Uuid
+  shopId         String                 @map("shop_id") @db.Uuid
+  userId         String                 @map("user_id") @db.Uuid
+  amount         Decimal                @default(300) @db.Decimal(10, 2)
+  currency       String                 @default("PKR")
+  durationDays   Int                    @default(30) @map("duration_days")
+  status         ShopSubscriptionStatus @default(PENDING)
+  isRenewal      Boolean                @default(false) @map("is_renewal")
+  startsAt       DateTime?              @map("starts_at")
+  expiresAt      DateTime?              @map("expires_at")
+  approvedById   String?                @map("approved_by_id") @db.Uuid
+  approvedAt     DateTime?              @map("approved_at")
+  rejectedReason String?                @map("rejected_reason")
+  createdAt      DateTime               @default(now()) @map("created_at")
+  updatedAt      DateTime               @updatedAt @map("updated_at")
+
+  shop     Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payments Payment[]
+
+  @@index([shopId, status])
+  @@index([userId, status])
+  @@index([expiresAt, status])
+  @@map("shop_subscriptions")
+}
+
+model ShopVerification {
+  id              String                 @id @default(uuid()) @db.Uuid
+  shopId          String                 @map("shop_id") @db.Uuid
+  ownerId         String                 @map("owner_id") @db.Uuid
+  cnicFrontKey    String                 @map("cnic_front_key")
+  cnicBackKey     String                 @map("cnic_back_key")
+  selfieKey       String                 @map("selfie_key")
+  status          ShopVerificationStatus @default(PENDING)
+  rejectionReason String?                @map("rejection_reason")
+  reviewedById    String?                @map("reviewed_by_id") @db.Uuid
+  reviewedAt      DateTime?              @map("reviewed_at")
+  createdAt       DateTime               @default(now()) @map("created_at")
+  updatedAt       DateTime               @updatedAt @map("updated_at")
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, status])
+  @@index([ownerId, status])
+  @@map("shop_verifications")
+}
+
+model UserVerification {
+  id              String                 @id @default(uuid()) @db.Uuid
+  userId          String                 @map("user_id") @db.Uuid
+  cnicFrontKey    String                 @map("cnic_front_key")
+  cnicBackKey     String                 @map("cnic_back_key")
+  selfieKey       String                 @map("selfie_key")
+  status          ShopVerificationStatus @default(PENDING)
+  rejectionReason String?                @map("rejection_reason")
+  reviewedById    String?                @map("reviewed_by_id") @db.Uuid
+  reviewedAt      DateTime?              @map("reviewed_at")
+  createdAt       DateTime               @default(now()) @map("created_at")
+  updatedAt       DateTime               @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@map("user_verifications")
 }
 
 model Listing {
@@ -588,26 +707,35 @@ model Package {
 }
 
 model Payment {
-  id            String        @id @default(uuid()) @db.Uuid
-  userId        String        @map("user_id") @db.Uuid
-  packageId     String?       @map("package_id") @db.Uuid
-  listingId     String?       @map("listing_id") @db.Uuid
-  amount        Decimal       @db.Decimal(10, 2)
-  currency      String        @default("PKR")
-  status        PaymentStatus @default(PENDING)
-  referenceCode String?       @map("reference_code")
-  proofUrl      String?       @map("proof_url")
-  verifiedById  String?       @map("verified_by_id") @db.Uuid
-  verifiedAt    DateTime?     @map("verified_at")
-  createdAt     DateTime      @default(now()) @map("created_at")
-  updatedAt     DateTime      @updatedAt @map("updated_at")
+  id                 String         @id @default(uuid()) @db.Uuid
+  userId             String         @map("user_id") @db.Uuid
+  packageId          String?        @map("package_id") @db.Uuid
+  listingId          String?        @map("listing_id") @db.Uuid
+  shopId             String?        @map("shop_id") @db.Uuid
+  shopSubscriptionId String?        @map("shop_subscription_id") @db.Uuid
+  purpose            PaymentPurpose @default(PACKAGE)
+  amount             Decimal        @db.Decimal(10, 2)
+  currency           String         @default("PKR")
+  status             PaymentStatus  @default(PENDING)
+  referenceCode      String?        @unique @map("reference_code")
+  proofUrl           String?        @map("proof_url")
+  receiptHash        String?        @unique @map("receipt_hash")
+  rejectionReason    String?        @map("rejection_reason")
+  verifiedById       String?        @map("verified_by_id") @db.Uuid
+  verifiedAt         DateTime?      @map("verified_at")
+  createdAt          DateTime       @default(now()) @map("created_at")
+  updatedAt          DateTime       @updatedAt @map("updated_at")
 
-  user       User     @relation("PaymentOwner", fields: [userId], references: [id], onDelete: Cascade)
-  package    Package? @relation(fields: [packageId], references: [id], onDelete: SetNull)
-  listing    Listing? @relation(fields: [listingId], references: [id], onDelete: SetNull)
-  verifiedBy User?    @relation("PaymentVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+  user             User              @relation("PaymentOwner", fields: [userId], references: [id], onDelete: Cascade)
+  package          Package?          @relation(fields: [packageId], references: [id], onDelete: SetNull)
+  listing          Listing?          @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  shop             Shop?             @relation(fields: [shopId], references: [id], onDelete: SetNull)
+  shopSubscription ShopSubscription? @relation(fields: [shopSubscriptionId], references: [id], onDelete: SetNull)
+  verifiedBy       User?             @relation("PaymentVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
 
   @@index([userId, status])
+  @@index([purpose, status])
+  @@index([shopId, status])
   @@map("payments")
 }
 

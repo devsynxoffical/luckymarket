@@ -2,11 +2,17 @@ import {
   ListingCondition,
   ListingStatus,
   ListingVisibility,
+  NotificationType,
   Prisma,
   PrismaClient,
   RoleName,
 } from '@prisma/client';
 import { AppError } from '../../middleware/error_handler';
+import {
+  FREE_ADS_QUOTA,
+  isShopSubscriptionActive,
+  PAID_AD_FEE_PKR,
+} from '../../utils/payment_receipt';
 import {
   CreateListingInput,
   MyListingsQuery,
@@ -236,6 +242,52 @@ export class ListingService {
     }
   }
 
+  async getUserAdQuota(userId: string) {
+    const [user, shop, paymentConfig] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { freeAdsUsed: true },
+      }),
+      this.prisma.shop.findUnique({
+        where: { ownerId: userId },
+      }),
+      this.prisma.appSetting.findUnique({
+        where: { key: 'payment_config' },
+        select: { value: true },
+      }),
+    ]);
+
+    if (!user) {
+      throw new AppError(404, 'User not found');
+    }
+
+    const hasActiveShop = shop ? isShopSubscriptionActive(shop) : false;
+    const rawConfig =
+      paymentConfig &&
+      typeof paymentConfig.value === 'object' &&
+      paymentConfig.value !== null
+        ? (paymentConfig.value as Record<string, unknown>)
+        : {};
+    const adminWhatsapp =
+      typeof rawConfig.adminWhatsapp === 'string' &&
+      rawConfig.adminWhatsapp.trim().length > 0
+        ? rawConfig.adminWhatsapp.trim()
+        : '+92 345 2652908';
+
+    return {
+      freeAdsLimit: FREE_ADS_QUOTA,
+      freeAdsUsed: user.freeAdsUsed,
+      remainingFreeAds: hasActiveShop
+        ? null
+        : Math.max(0, FREE_ADS_QUOTA - user.freeAdsUsed),
+      hasActiveShopSubscription: hasActiveShop,
+      unlimitedAds: hasActiveShop,
+      paidAdFeePkr: PAID_AD_FEE_PKR,
+      adminWhatsapp,
+      requiresPaymentForNextAd: !hasActiveShop && user.freeAdsUsed >= FREE_ADS_QUOTA,
+    };
+  }
+
   async createListing(sellerId: string, input: CreateListingInput) {
     await this.validateCategoryRefs(input.categoryId, input.subcategoryId);
 
@@ -249,24 +301,33 @@ export class ListingService {
       }
     }
 
-    const moderation = await this.getModerationConfig();
+    const [moderation, quota] = await Promise.all([
+      this.getModerationConfig(),
+      this.getUserAdQuota(sellerId),
+    ]);
     const expiresAt = new Date(
       Date.now() + moderation.defaultExpiryDays * 24 * 60 * 60 * 1000,
     );
 
-    const created = await this.prisma.listing.create({
-      data: {
-        sellerId,
-        categoryId: input.categoryId,
-        subcategoryId: input.subcategoryId ?? null,
-        locationId: input.locationId ?? null,
-        title: input.title,
-        description: input.description,
-        price: new Prisma.Decimal(input.price),
-        condition: input.condition,
-        status: moderation.autoApprove
-          ? ListingStatus.APPROVED
-          : ListingStatus.PENDING,
+    const paymentRequired = quota.requiresPaymentForNextAd;
+    const initialStatus = paymentRequired
+      ? ListingStatus.PENDING_PAYMENT
+      : moderation.autoApprove
+        ? ListingStatus.APPROVED
+        : ListingStatus.PENDING;
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const listing = await tx.listing.create({
+        data: {
+          sellerId,
+          categoryId: input.categoryId,
+          subcategoryId: input.subcategoryId ?? null,
+          locationId: input.locationId ?? null,
+          title: input.title,
+          description: input.description,
+          price: new Prisma.Decimal(input.price),
+          condition: input.condition,
+          status: initialStatus,
         isNegotiable: input.isNegotiable,
         province: input.province,
         district: input.district,
@@ -302,9 +363,48 @@ export class ListingService {
           : {}),
       },
       include: listingInclude,
+      });
+
+      if (
+        !quota.hasActiveShopSubscription &&
+        initialStatus === ListingStatus.APPROVED
+      ) {
+        await tx.user.update({
+          where: { id: sellerId },
+          data: { freeAdsUsed: { increment: 1 } },
+        });
+      }
+
+      if (paymentRequired) {
+        const refId = `LM-AD-${listing.id.slice(0, 8).toUpperCase()}`;
+        await tx.notification.create({
+          data: {
+            userId: sellerId,
+            type: NotificationType.PAYMENT_REQUIRED,
+            title: 'Payment Required for Advertisement',
+            body: `Free ad quota used (${FREE_ADS_QUOTA}/${FREE_ADS_QUOTA}). Pay Rs. ${PAID_AD_FEE_PKR} and submit receipt for ad reference ${refId}.`,
+            data: {
+              listingId: listing.id,
+              adReferenceId: refId,
+              feePkr: PAID_AD_FEE_PKR,
+            },
+          },
+        });
+      }
+
+      return listing;
     });
 
-    return toListingDto(created);
+    const dto = toListingDto(created);
+    return {
+      ...dto,
+      paymentRequired,
+      feePkr: paymentRequired ? PAID_AD_FEE_PKR : 0,
+      adReferenceId: paymentRequired
+        ? `LM-AD-${created.id.slice(0, 8).toUpperCase()}`
+        : null,
+      adminWhatsapp: quota.adminWhatsapp,
+    };
   }
 
   async searchPublicListings(

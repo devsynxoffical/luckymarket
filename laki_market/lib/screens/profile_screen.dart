@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../models/shop_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../widgets/main_widgets.dart';
@@ -11,6 +12,7 @@ import 'create_edit_shop_screen.dart';
 import 'manage_shop_screen.dart';
 import 'profile_sub_screens.dart';
 import 'settings_screen.dart';
+import 'shop_verification_screen.dart';
 import 'sign_in_screen.dart';
 
 /// Profile screen with zero duplicate settings and full dark/light theme support.
@@ -75,15 +77,32 @@ class ProfileScreen extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              state.isLoggedIn
-                                  ? state.userName
-                                  : l10n.t('guest_user'),
-                              style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                                color: onSurface,
-                              ),
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    state.isLoggedIn
+                                        ? state.userName
+                                        : l10n.t('guest_user'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w700,
+                                      color: onSurface,
+                                    ),
+                                  ),
+                                ),
+                                if (state.isLoggedIn &&
+                                    state.isUserIdentityVerified) ...[
+                                  const SizedBox(width: 5),
+                                  const Icon(
+                                    Icons.verified,
+                                    size: 18,
+                                    color: Color(0xFF1D9BF0),
+                                  ),
+                                ],
+                              ],
                             ),
                             const SizedBox(height: 2),
                             Text(
@@ -160,6 +179,29 @@ class ProfileScreen extends StatelessWidget {
                               ? const CreateEditShopScreen()
                               : const ManageShopScreen(),
                         );
+                      },
+                    ),
+                    _MenuRowData(
+                      icon: state.isUserIdentityVerified
+                          ? Icons.verified
+                          : Icons.verified_user_outlined,
+                      iconColor: state.isUserIdentityVerified
+                          ? const Color(0xFF1D9BF0)
+                          : AppColors.primaryGreen,
+                      label: switch (state.userVerificationStatus) {
+                        ShopVerificationStatus.notSubmitted => 'Get Verified',
+                        ShopVerificationStatus.pending =>
+                          'Get Verified (Pending)',
+                        ShopVerificationStatus.verified => 'Identity Verified',
+                        ShopVerificationStatus.rejected =>
+                          'Get Verified (Rejected)',
+                      },
+                      onTap: () {
+                        if (!state.isLoggedIn) {
+                          _push(context, const SignInScreen());
+                          return;
+                        }
+                        _push(context, const UserVerificationScreen());
                       },
                     ),
                     _MenuRowData(

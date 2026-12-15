@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/shop_models.dart';
@@ -7,6 +8,7 @@ import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../widgets/main_widgets.dart';
 import 'manage_shop_screen.dart';
+import 'shop_subscription_screens.dart';
 
 /// Simple form to create or edit a seller's shop.
 class CreateEditShopScreen extends StatefulWidget {
@@ -27,10 +29,12 @@ class _CreateEditShopScreenState extends State<CreateEditShopScreen> {
   late final TextEditingController _cityCtrl;
   late final TextEditingController _addressCtrl;
   late final TextEditingController _phoneCtrl;
+  final _paymentRefCtrl = TextEditingController();
 
   late String _category;
   String _logoPath = '';
   String _coverPath = '';
+  String _receiptPath = '';
   bool _submitting = false;
 
   bool get _isEdit => widget.existingShop != null;
@@ -56,6 +60,7 @@ class _CreateEditShopScreenState extends State<CreateEditShopScreen> {
     _cityCtrl.dispose();
     _addressCtrl.dispose();
     _phoneCtrl.dispose();
+    _paymentRefCtrl.dispose();
     super.dispose();
   }
 
@@ -82,8 +87,27 @@ class _CreateEditShopScreenState extends State<CreateEditShopScreen> {
     }
   }
 
+  Future<void> _pickReceipt() async {
+    final file = await _picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 85,
+      maxWidth: 1280,
+    );
+    if (file != null && mounted) {
+      setState(() => _receiptPath = file.path);
+    }
+  }
+
   void _submit() {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!_isEdit && _receiptPath.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please upload your PKR 300 payment receipt.'),
+        ),
+      );
+      return;
+    }
     setState(() => _submitting = true);
 
     final state = AppScope.of(context);
@@ -108,15 +132,20 @@ class _CreateEditShopScreenState extends State<CreateEditShopScreen> {
             contactNumber: _phoneCtrl.text,
             logoImage: _logoPath,
             coverImage: _coverPath,
+            paymentReferenceCode: _paymentRefCtrl.text,
+            paymentReceiptPath: _receiptPath,
           );
 
     if (!mounted) return;
     setState(() => _submitting = false);
 
     if (!res.success) {
-      final msg = res.errorKey == 'already_has_shop'
-          ? 'You can create one shop per account.'
-          : 'Please check your shop details.';
+      final msg = switch (res.errorKey) {
+        'already_has_shop' => 'You can create one shop per account.',
+        'duplicate_receipt' =>
+          'Duplicate payment reference or receipt. Please use a unique payment.',
+        _ => 'Please check your shop details.',
+      };
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
       return;
     }
@@ -260,9 +289,64 @@ class _CreateEditShopScreenState extends State<CreateEditShopScreen> {
               },
             ),
             if (!_isEdit) ...[
-              const SizedBox(height: 4),
+              const SizedBox(height: 12),
+              PaymentInstructionsCard(
+                title: 'Shop Subscription (30 Days • Unlimited Ads)',
+                amountPkr: AppState.shopSubscriptionFeePkr,
+                adminWhatsapp:
+                    AppScope.of(context).ownerConfig.whatsappNumber ?? '',
+                onOpenWhatsApp: () async {
+                  final num = (AppScope.of(context)
+                              .ownerConfig
+                              .whatsappNumber ??
+                          '')
+                      .replaceAll(RegExp(r'[^0-9]'), '');
+                  final msg = Uri.encodeComponent(
+                    'Assalam-o-Alaikum, I am applying for a Laki Market Shop (${_nameCtrl.text.trim()}) and paying PKR 300.',
+                  );
+                  await launchUrl(
+                    Uri.parse('https://wa.me/$num?text=$msg'),
+                    mode: LaunchMode.externalApplication,
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _paymentRefCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Payment Reference / TID *',
+                  hintText: 'e.g. TXN-300912',
+                ),
+                validator: (v) {
+                  if (_isEdit) return null;
+                  if (v == null || v.trim().length < 3) {
+                    return 'Enter your payment transaction reference.';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: _pickReceipt,
+                icon: const Icon(Icons.upload_file),
+                label: Text(
+                  _receiptPath.isEmpty
+                      ? 'Upload PKR 300 Payment Receipt *'
+                      : 'Receipt Selected (Change)',
+                ),
+              ),
+              if (_receiptPath.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  _receiptPath,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: onSurfaceVariant),
+                ),
+              ],
+              const SizedBox(height: 6),
               Text(
-                'New shops go live in the Shop tab after admin approval.',
+                'Your shop stays Pending until Admin verifies your PKR 300 receipt.',
                 style: TextStyle(fontSize: 12, color: onSurfaceVariant),
               ),
             ],
@@ -270,7 +354,7 @@ class _CreateEditShopScreenState extends State<CreateEditShopScreen> {
             ElevatedButton(
               onPressed: _submitting ? null : _submit,
               child: Text(
-                _isEdit ? 'Save Changes' : 'Create Shop',
+                _isEdit ? 'Save Changes' : 'Submit Shop Application',
               ),
             ),
           ],

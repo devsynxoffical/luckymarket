@@ -9,7 +9,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:laki_market/config/owner_config.dart';
 import 'package:laki_market/data/dummy_catalog.dart';
+import 'package:laki_market/data/marketplace_categories.dart';
 import 'package:laki_market/data/pakistan_locations.dart';
+import 'package:laki_market/services/watermark_service.dart';
 import 'package:laki_market/l10n/app_localizations.dart';
 import 'package:laki_market/main.dart';
 import 'package:laki_market/models/banner_models.dart';
@@ -21,8 +23,10 @@ import 'package:laki_market/screens/category_selection_screen.dart';
 import 'package:laki_market/screens/chat_details_screen.dart';
 import 'package:laki_market/screens/create_account_screen.dart';
 import 'package:laki_market/screens/create_post_screen.dart';
+import 'package:laki_market/screens/profile_sub_screens.dart';
 import 'package:laki_market/screens/explore_screen.dart';
 import 'package:laki_market/screens/help_support_screen.dart';
+import 'package:laki_market/screens/shop_verification_screen.dart';
 import 'package:laki_market/screens/home_screen.dart';
 import 'package:laki_market/screens/listing_details_screen.dart';
 import 'package:laki_market/screens/main_shell_screen.dart';
@@ -319,17 +323,36 @@ void main() {
         ),
       );
 
-      // Enter product title, then cancel camera -> title must be preserved
+      // Open Add More, enter product title, then cancel camera -> title must be preserved
+      await tester.scrollUntilVisible(
+        find.text('Add More'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Add More'));
+      await tester.pumpAndSettle();
       await tester.enterText(
-        find.widgetWithText(
-          TextField,
-          'e.g., Honda CG 125 2023 / مثال: ہونڈا سی جی 125',
-        ),
+        find.widgetWithText(TextField, 'e.g., Honda CG 125 2023'),
         'My Test Bike',
+      );
+      await tester.scrollUntilVisible(
+        find.text('Camera'),
+        -200,
+        scrollable: find.byType(Scrollable).first,
       );
       await tester.tap(find.text('Camera'));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('My Test Bike'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('My Test Bike'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('0 / 15 added'),
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('0 / 15 added'), findsOneWidget);
 
       // Gallery adds 2 photos
@@ -398,12 +421,12 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Edit Post'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Motorcycles'),
-        200,
-        scrollable: find.byType(Scrollable).first,
+      await tester.drag(
+        find.byType(SingleChildScrollView).first,
+        const Offset(0, -300),
       );
-      expect(find.text('Motorcycles'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('Bikes'), findsOneWidget);
       expect(find.byIcon(Icons.chevron_right), findsNothing);
       await tester.scrollUntilVisible(
         find.text('Save Changes'),
@@ -493,7 +516,7 @@ void main() {
       await tester.pumpWidget(wrap(state, const MainShellScreen()));
       expect(find.text('Home'), findsOneWidget);
       expect(find.text('Shop'), findsOneWidget);
-      expect(find.text('Sell'), findsOneWidget);
+      expect(find.text('Create Post'), findsOneWidget);
       expect(find.text('Chat'), findsOneWidget);
       expect(find.text('Profile'), findsOneWidget);
 
@@ -576,10 +599,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(state.notificationsEnabled, isFalse);
 
-      // HelpSupportScreen shows Call & WhatsApp with +92 345 2652908
+      // HelpSupportScreen shows Call, WhatsApp & Email support
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(wrap(state, const HelpSupportScreen()));
-      expect(find.text('+92 345 2652908'), findsNWidgets(2));
+      expect(find.text('+92 308 2652908'), findsNWidgets(2));
+      expect(find.text('lakkimarket786@gmail.com'), findsOneWidget);
       expect(find.text('Facebook Page'), findsNothing);
 
       // HomeScreen shows minimal branding and filter button
@@ -756,7 +780,7 @@ void main() {
       await tester.tap(checkboxFinder);
       await tester.pumpAndSettle();
 
-      expect(find.text('Punjab'), findsWidgets);
+      expect(find.textContaining('Punjab'), findsWidgets);
       expect(find.text('Lahore'), findsWidgets);
     });
 
@@ -803,12 +827,12 @@ void main() {
       // Unchecking same WhatsApp reveals separate WhatsApp field
       expect(find.text('WhatsApp number'), findsNothing);
       await tester.scrollUntilVisible(
-        find.text('WhatsApp number is the same as contact number'),
+        find.text('WhatsApp same as phone / واٹس ایپ یہی ہے'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
       await tester.tap(
-        find.text('WhatsApp number is the same as contact number'),
+        find.text('WhatsApp same as phone / واٹس ایپ یہی ہے'),
       );
       await tester.pumpAndSettle();
       expect(find.text('WhatsApp number'), findsOneWidget);
@@ -892,11 +916,11 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(
-        find.textContaining('Category & Subcategory'),
+        find.text('Category / کیٹیگری'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.textContaining('Category & Subcategory'), findsOneWidget);
+      expect(find.text('Category / کیٹیگری'), findsOneWidget);
       expect(find.text('Standard Bikes'), findsOneWidget);
 
       await tester.tap(find.text('Standard Bikes'));
@@ -925,21 +949,10 @@ void main() {
     });
 
     testWidgets(
-        'HomeScreen displays 3-row header, active banners, visual categories, Recently Viewed, All Ads vs Nearby Ads, and 3-dot menu',
+        'HomeScreen displays 3-row header, 5 promotional banners, visual categories, Recently Viewed, All Ads vs Nearby Ads, and 3-dot menu',
         (tester) async {
       final state = AppState();
       state.markGuestScrollPromptShown();
-      state.adminUpsertBanner(
-        banner: const PromotionalBanner(
-          id: 'b_active',
-          title: 'Welcome to Lakki Market',
-          subtitle: 'Buy and sell across Pakistan',
-          badgeText: 'Laki Market',
-          imageUrl: AppTheme.logoAsset,
-          isActive: true,
-        ),
-        isAuthorizedAdmin: true,
-      );
       state.adminUpsertBanner(
         banner: const PromotionalBanner(
           id: 'b_inactive',
@@ -953,9 +966,28 @@ void main() {
       await tester.pumpWidget(wrap(state, const Scaffold(body: HomeScreen())));
       await tester.pumpAndSettle();
 
-      // Active banner shows, inactive banner never shows
-      expect(find.text('Welcome to Lakki Market'), findsOneWidget);
+      // First banner is always "Welcome to Laki Market", inactive banner never shows
+      expect(find.text('Welcome to Laki Market'), findsOneWidget);
+      expect(find.text('Buy, Sell & Discover Near You'), findsOneWidget);
       expect(find.text('Hidden Inactive Banner'), findsNothing);
+
+      // Manual swipe reveals remaining 4 banners
+      final bannerPageView = find.byType(PageView);
+      await tester.fling(bannerPageView, const Offset(-450, 0), 1000);
+      await tester.pumpAndSettle();
+      expect(find.text('Find Your Next Ride'), findsOneWidget);
+
+      await tester.fling(bannerPageView, const Offset(-450, 0), 1000);
+      await tester.pumpAndSettle();
+      expect(find.text('Upgrade Your Smartphone'), findsOneWidget);
+
+      await tester.fling(bannerPageView, const Offset(-450, 0), 1000);
+      await tester.pumpAndSettle();
+      expect(find.text('Discover Electronics'), findsOneWidget);
+
+      await tester.fling(bannerPageView, const Offset(-450, 0), 1000);
+      await tester.pumpAndSettle();
+      expect(find.text('Make Your Home Better'), findsOneWidget);
 
       // Categories include Mobiles
       expect(find.text('Mobiles'), findsOneWidget);
@@ -1014,19 +1046,18 @@ void main() {
       expect(find.text('Shop'), findsOneWidget);
       expect(find.text('Search shops...'), findsOneWidget);
       expect(find.text('All'), findsOneWidget);
-      expect(find.text('Electronics'), findsAtLeastNWidgets(1));
-      expect(find.text('Fashion'), findsAtLeastNWidgets(1));
+      expect(find.text('Electronics & Home Appliances'), findsAtLeastNWidgets(1));
       expect(find.text('Zainab Mobile & Tech'), findsOneWidget);
       expect(find.text('Khan Style Studio'), findsOneWidget);
 
-      // Filter by Fashion category chip
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Fashion'));
+      // Filter by Electronics & Home Appliances category chip
+      await tester.tap(find.text('Electronics & Home Appliances').first);
       await tester.pumpAndSettle();
-      expect(find.text('Khan Style Studio'), findsOneWidget);
-      expect(find.text('Zainab Mobile & Tech'), findsNothing);
+      expect(find.text('Zainab Mobile & Tech'), findsOneWidget);
+      expect(find.text('Khan Style Studio'), findsNothing);
 
       // Search by product name shows both matching shop & product
-      await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
+      await tester.tap(find.text('All').first);
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Samsung');
       await tester.pumpAndSettle();
@@ -1227,7 +1258,7 @@ void main() {
       await tester.pumpWidget(wrap(state, const MainShellScreen()));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Sell'));
+      await tester.tap(find.text('Create Post'));
       await tester.pumpAndSettle();
       expect(find.text('Join Laki Market'), findsOneWidget);
       expect(find.byType(SignInScreen), findsNothing);
@@ -1253,6 +1284,7 @@ void main() {
         description: 'Electronics and accessories.',
         contactNumber: '0300-5559988',
       );
+      seller.adminApproveShopForTesting(seller.myShop!.id);
 
       await tester.pumpWidget(wrap(seller, const ManageShopScreen()));
       await tester.pumpAndSettle();
@@ -1278,6 +1310,7 @@ void main() {
         contactNumber: '0300-7778899',
       );
       final shop = seller.myShop!;
+      seller.adminApproveShopForTesting(shop.id);
       seller.adminReviewShop(
         shopId: shop.id,
         status: ShopApprovalStatus.approved,
@@ -1416,6 +1449,504 @@ void main() {
         isFalse,
       );
     });
+
+    test('Shop subscription lifecycle: Rs. 300 application, pending state, admin activation, expiry & renewal',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final state = AppState();
+      await state.initialize();
+      await state.signIn(name: 'Shop Sub Tester');
+
+      final createRes = state.createShop(
+        name: 'Marwat Tech Store',
+        category: 'Electronics',
+        city: 'Lakki Marwat',
+        description: 'Smartphones, chargers, and accessories.',
+        contactNumber: '0300-1234567',
+        paymentReferenceCode: 'TXN-SHOP-300',
+        paymentReceiptPath: '/tmp/shop_receipt.jpg',
+      );
+      expect(createRes.success, isTrue);
+      final shop = state.myShop!;
+      expect(shop.approvalStatus, ShopApprovalStatus.pending);
+      expect(shop.isSubscriptionActive, isFalse);
+      expect(state.publicShops.any((s) => s.id == shop.id), isFalse);
+
+      // Blocked from adding shop products while pending
+      final blockedProd = state.createShopProduct(
+        shopId: shop.id,
+        title: 'AirPods Pro',
+        pricePkr: 15000,
+        category: 'Electronics',
+        condition: 'New',
+        description: 'Sealed box',
+        city: 'Lakki Marwat',
+        location: 'Main Bazar',
+      );
+      expect(blockedProd.success, isFalse);
+      expect(blockedProd.errorKey, 'shop_subscription_inactive');
+
+      // Authorized admin activates 30-day Rs. 300 subscription
+      state.adminApproveShopForTesting(shop.id, durationDays: 30);
+      expect(state.myShop!.isSubscriptionActive, isTrue);
+      expect(state.hasUnlimitedAds, isTrue);
+      expect(state.publicShops.any((s) => s.id == shop.id), isTrue);
+
+      final prodRes = state.createShopProduct(
+        shopId: shop.id,
+        title: 'AirPods Pro',
+        pricePkr: 15000,
+        category: 'Electronics',
+        condition: 'New',
+        description: 'Sealed box',
+        city: 'Lakki Marwat',
+        location: 'Main Bazar',
+      );
+      expect(prodRes.success, isTrue);
+
+      // Expiry temporarily deactivates shop & hides from public while preserving product data
+      state.adminExpireShopForTesting(shop.id);
+      expect(state.myShop!.isTemporarilyDeactivated, isTrue);
+      expect(state.publicShops.any((s) => s.id == shop.id), isFalse);
+      expect(state.shopProducts(shop.id).length, 1);
+
+      // Duplicate receipt protection on renewal
+      final dupRenew = state.renewShopSubscription(
+        shopId: shop.id,
+        referenceCode: 'TXN-SHOP-300',
+        receiptPath: '/tmp/shop_renew.jpg',
+      );
+      expect(dupRenew.success, isFalse);
+      expect(dupRenew.errorKey, 'duplicate_receipt');
+
+      // Valid renewal stays inactive until admin approves
+      final renewRes = state.renewShopSubscription(
+        shopId: shop.id,
+        referenceCode: 'TXN-RENEW-300',
+        receiptPath: '/tmp/shop_renew.jpg',
+      );
+      expect(renewRes.success, isTrue);
+      expect(state.myShop!.isSubscriptionActive, isFalse);
+
+      state.adminApproveShopForTesting(shop.id, durationDays: 30);
+      expect(state.myShop!.isSubscriptionActive, isTrue);
+      expect(state.publicShops.any((s) => s.id == shop.id), isTrue);
+    });
+
+    test('Normal user 5 free ads quota, 6th Rs. 50 paid ad flow, duplicate receipt check, and quota persistence',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final state = AppState();
+      await state.initialize();
+      await state.signIn(name: 'Quota User');
+      expect(state.freePostsUsed, 0);
+      expect(state.freePostsRemaining, 5);
+
+      for (var i = 1; i <= 5; i++) {
+        final res = state.createPost(
+          title: 'Free Item $i',
+          pricePkr: 5000 + i,
+          category: 'Mobiles',
+          province: 'KPK',
+          district: 'Lakki Marwat',
+          area: 'Lakki City',
+          description: 'Good condition item $i',
+          phone: '0300-1112233',
+          isNegotiable: false,
+          images: const [AppTheme.onboardingBikeAsset],
+        );
+        expect(res.success, isTrue);
+        expect(res.errorKey, isNull);
+      }
+      expect(state.freePostsUsed, 5);
+      expect(state.freePostsRemaining, 0);
+      expect(state.requiresPaymentForNextAd, isTrue);
+
+      // 6th ad requires Rs. 50 payment and is not published publicly
+      final sixth = state.createPost(
+        title: 'Paid Item 6',
+        pricePkr: 12000,
+        category: 'Mobiles',
+        province: 'KPK',
+        district: 'Lakki Marwat',
+        area: 'Lakki City',
+        description: 'Sixth ad requiring Rs. 50',
+        phone: '0300-1112233',
+        isNegotiable: false,
+        images: const [AppTheme.onboardingBikeAsset],
+      );
+      expect(sixth.success, isTrue);
+      expect(sixth.errorKey, startsWith('payment_required:'));
+      final sixthId = sixth.errorKey!.split(':').last;
+      final sixthListing = state.byId(sixthId)!;
+      expect(sixthListing.status, PostStatus.pendingPayment);
+      expect(state.activeListings.any((l) => l.id == sixthId), isFalse);
+
+      // WhatsApp prefilled URL contains ad reference ID
+      final waUrl = state.buildAdPaymentWhatsAppUrl(sixthListing);
+      expect(waUrl, contains(state.adReferenceIdFor(sixthListing)));
+
+      // Submit Rs. 50 receipt -> stays pendingPayment until admin verifies
+      final receiptRes = state.submitAdPaymentReceipt(
+        listingId: sixthId,
+        referenceCode: 'TXN-AD-50',
+        receiptPath: '/tmp/ad_50_receipt.jpg',
+      );
+      expect(receiptRes.success, isTrue);
+      expect(state.byId(sixthId)!.status, PostStatus.pendingPayment);
+
+      // Admin verifies -> ad becomes active
+      state.adminVerifyAdPaymentForTesting(sixthId, approve: true);
+      expect(state.byId(sixthId)!.status, PostStatus.active);
+      expect(state.activeListings.any((l) => l.id == sixthId), isTrue);
+
+      // Quota persists across logout & re-login
+      await state.logout();
+      await state.signIn(name: 'Quota User');
+      expect(state.freePostsUsed, 5);
+      expect(state.freePostsRemaining, 0);
+    });
+
+    testWidgets(
+        'Shop owner identity verification: documents, pending, rejection, resubmission & blue tick',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final state = AppState();
+      await state.initialize();
+      await state.signIn(name: 'Verify Owner');
+
+      state.createShop(
+        name: 'Khyber Gadgets',
+        category: 'Electronics',
+        city: 'Lakki Marwat',
+        description: 'Mobile phones and accessories.',
+        contactNumber: '0300-1234567',
+        paymentReferenceCode: 'TXN-VER-300',
+        paymentReceiptPath: '/tmp/ver_shop_receipt.jpg',
+      );
+      final shop = state.myShop!;
+      state.adminApproveShopForTesting(shop.id, durationDays: 30);
+
+      // Public URL rejected
+      final badRes = state.submitShopVerification(
+        shopId: shop.id,
+        cnicFrontPath: 'https://public.example.com/front.jpg',
+        cnicBackPath: '/tmp/back.jpg',
+        selfiePath: '/tmp/selfie.jpg',
+      );
+      expect(badRes.success, isFalse);
+      expect(badRes.errorKey, 'public_url_not_allowed');
+
+      // Submit valid documents -> Pending
+      final subRes = state.submitShopVerification(
+        shopId: shop.id,
+        cnicFrontPath: '/tmp/front.jpg',
+        cnicBackPath: '/tmp/back.jpg',
+        selfiePath: '/tmp/selfie.jpg',
+      );
+      expect(subRes.success, isTrue);
+      expect(state.myShop!.verificationStatus, ShopVerificationStatus.pending);
+      expect(state.myShop!.showVerifiedBadge, isFalse);
+
+      // Admin rejects with reason
+      state.adminReviewShopVerificationForTesting(
+        shop.id,
+        approve: false,
+        rejectionReason: 'CNIC back is cropped.',
+      );
+      expect(state.myShop!.verificationStatus, ShopVerificationStatus.rejected);
+      expect(state.myShop!.verificationRejectionReason, 'CNIC back is cropped.');
+      expect(state.myShop!.showVerifiedBadge, isFalse);
+
+      // Owner resubmits -> Pending
+      final resub = state.submitShopVerification(
+        shopId: shop.id,
+        cnicFrontPath: '/tmp/front2.jpg',
+        cnicBackPath: '/tmp/back2.jpg',
+        selfiePath: '/tmp/selfie2.jpg',
+      );
+      expect(resub.success, isTrue);
+      expect(state.myShop!.verificationStatus, ShopVerificationStatus.pending);
+
+      // Admin approves -> Blue verification tick awarded
+      state.adminReviewShopVerificationForTesting(shop.id, approve: true);
+      expect(state.myShop!.verificationStatus, ShopVerificationStatus.verified);
+      expect(state.myShop!.showVerifiedBadge, isTrue);
+
+      await tester.pumpWidget(wrap(state, const ManageShopScreen()));
+      await tester.pumpAndSettle();
+      expect(find.text('Verified Shop'), findsOneWidget);
+      expect(find.text('Identity Verified'), findsOneWidget);
+      final verifiedIcon = tester.widget<Icon>(find.byIcon(Icons.verified).first);
+      expect(verifiedIcon.color, const Color(0xFF1D9BF0));
+
+      // Shop categories exclude Vehicles and include OLX product/property categories
+      expect(ShopCategories.all.contains('Vehicles'), isFalse);
+      expect(ShopCategories.all.contains('Mobiles'), isTrue);
+      expect(ShopCategories.all.contains('Property'), isTrue);
+      expect(ShopCategories.all.contains('Kids'), isTrue);
+    });
+
+    testWidgets(
+        'ShopVerificationScreen uses camera-only live capture and ShopProfileScreen supports product ratings & reviews',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final state = AppState();
+      await state.initialize();
+      await state.signIn(name: 'Reviewer Ali');
+
+      state.createShop(
+        name: 'Ali Shop',
+        category: 'Electronics',
+        city: 'Lakki Marwat',
+        description: 'Electronics store.',
+        contactNumber: '0300-1112233',
+      );
+      await tester.pumpWidget(wrap(state, const ShopVerificationScreen()));
+      await tester.pumpAndSettle();
+      expect(find.text('Gallery'), findsNothing);
+      expect(find.text('Capture Live Photo (Camera)'), findsNWidgets(3));
+
+      // Cannot review own shop
+      final ownReview = state.addShopReview(
+        shopId: state.myShop!.id,
+        rating: 5,
+        comment: 'Self review',
+      );
+      expect(ownReview.success, isFalse);
+      expect(ownReview.errorKey, 'cannot_review_own_shop');
+
+      // Review another shop (shop_demo_1) with product tag
+      final addRes = state.addShopReview(
+        shopId: 'shop_demo_1',
+        rating: 4,
+        comment: 'Great service and genuine product!',
+        productTitle: 'Samsung Galaxy A54 5G 256GB PTA Approved',
+      );
+      expect(addRes.success, isTrue);
+
+      await tester.pumpWidget(
+        wrap(state, const ShopProfileScreen(shopId: 'shop_demo_1')),
+      );
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        await tester.dragFrom(const Offset(20, 300), const Offset(0, -400));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Shop Ratings & Reviews'), findsOneWidget);
+      expect(find.text('Write Review'), findsOneWidget);
+      expect(find.text('Great service and genuine product!'), findsOneWidget);
+      expect(find.text('4.5 ★ average from 2 review(s)'), findsOneWidget);
+
+      // Nearby Ads strict location filter: Rawalpindi location does not show Sargodha/Lakki Marwat ads
+      state.setLocation(
+        const SelectedLocation(
+          province: 'Punjab',
+          district: 'Rawalpindi',
+          area: 'Saddar',
+        ),
+      );
+      await tester.pumpWidget(wrap(state, const Scaffold(body: HomeScreen())));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(CustomScrollView).first, const Offset(0, -400));
+      await tester.pumpAndSettle();
+      expect(find.text('Nearby Ads'), findsOneWidget);
+      expect(find.text('Massey Ferguson 240 Tractor (2019)'), findsNothing);
+    });
+
+    testWidgets(
+        'Master requirements: Logo-only auth, Add More CreatePost, Subcategory images, Favourites persistence, Normal User Get Verified & Shop linking',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final state = AppState();
+      await state.initialize();
+      await state.signIn(name: 'Master Tester');
+
+      // 1. Login screen shows logo-only (no extra app text name) + tagline
+      await tester.pumpWidget(wrap(state, const SignInScreen()));
+      await tester.pumpAndSettle();
+      expect(find.text('Laki\nMarket'), findsNothing);
+      expect(find.text('Buy and sell with confidence'), findsOneWidget);
+
+      // 2. CreateAccount screen shows logo-only (no extra app text name) + tagline
+      await tester.pumpWidget(wrap(state, const CreateAccountScreen()));
+      await tester.pumpAndSettle();
+      expect(find.text('Laki\nMarket'), findsNothing);
+      expect(find.text("Join Pakistan's Trusted Marketplace"), findsOneWidget);
+
+      // 3. CreatePost has Add More button, Title inside Add More, and category-specific fields
+      await tester.pumpWidget(
+        wrap(state, const Scaffold(body: CreatePostScreen())),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Title / عنوان'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('Add More'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Add More'));
+      await tester.pumpAndSettle();
+      expect(find.text('Title / عنوان *'), findsOneWidget);
+      expect(find.text('Fuel Type'), findsOneWidget);
+      expect(find.byType(DropdownButtonFormField<String>), findsWidgets);
+
+      // 4. Subcategories have distinct relevant images
+      final vehicleSubs =
+          MarketplaceCategories.visualSubcategoriesFor('Vehicles');
+      final carsImg =
+          vehicleSubs.firstWhere((s) => s.name == 'Cars').imagePath;
+      final tractorsImg = vehicleSubs
+          .firstWhere((s) => s.name == 'Tractors & Trailers')
+          .imagePath;
+      expect(carsImg, isNot(equals(tractorsImg)));
+
+      // 5. Favourites persist across logout & restart
+      state.toggleSaved('alto');
+      expect(state.isSaved('alto'), isTrue);
+      await state.logout();
+      await state.signIn(name: 'Master Tester');
+      expect(state.isSaved('alto'), isTrue);
+
+      // 6. Normal user Get Verified -> admin approves -> blue tick & auto-linked on shop creation
+      final userVerRes = state.submitUserVerification(
+        cnicFrontPath: '/tmp/u_front.jpg',
+        cnicBackPath: '/tmp/u_back.jpg',
+        selfiePath: '/tmp/u_selfie.jpg',
+      );
+      expect(userVerRes.success, isTrue);
+      expect(state.userVerificationStatus, ShopVerificationStatus.pending);
+      state.adminReviewUserVerificationForTesting(approve: true);
+      expect(state.isUserIdentityVerified, isTrue);
+
+      state.createShop(
+        name: 'Verified User Shop',
+        category: 'Electronics',
+        city: 'Lakki Marwat',
+        description: 'Auto-linked verified shop.',
+        contactNumber: '0300-1234567',
+        paymentReferenceCode: 'TXN-LINK-300',
+        paymentReceiptPath: '/tmp/link_receipt.jpg',
+      );
+      expect(
+        state.myShop!.verificationStatus,
+        ShopVerificationStatus.verified,
+      );
+      expect(state.myShop!.isVerified, isTrue);
+
+      // 7. Watermark opacity is between 8% and 10%
+      expect(WatermarkService.watermarkOpacity, inInclusiveRange(0.08, 0.10));
+
+      // 8. Categories include unified Property and all OLX categories
+      const expectedOlx = [
+        'Mobiles',
+        'Vehicles',
+        'Property',
+        'Electronics & Home Appliances',
+        'Bikes',
+        'Business, Industrial & Agriculture',
+        'Services',
+        'Jobs',
+        'Animals',
+        'Furniture & Home Decor',
+        'Fashion & Beauty',
+        'Books, Sports & Hobbies',
+        'Kids',
+      ];
+      for (final cat in expectedOlx) {
+        expect(
+          MarketplaceCategories.visualCategories.any((c) => c.name == cat),
+          isTrue,
+          reason: 'Missing OLX category: $cat',
+        );
+      }
+      expect(
+        PakistanLocations.provinceForDistrict('Lahore'),
+        'Punjab',
+      );
+      expect(
+        MarketplaceCategories.subcategoryImageMap['Smart Watches'],
+        'assets/images/products/sub_smart_watch.jpg',
+      );
+    });
+    testWidgets(
+        'EditProfileScreen requires account verification before updating email or changing password',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final fakeAuth = _FakeAuthAdapter();
+      final state = AppState(authService: AuthService(adapter: fakeAuth));
+      await state.initialize();
+      await state.signInWithEmail(
+        email: 'tariq@gmail.com',
+        password: 'password123',
+      );
+
+      await tester.pumpWidget(wrap(state, const EditProfileScreen()));
+      await tester.pumpAndSettle();
+
+      // Scroll to Account Security card
+      await tester.scrollUntilVisible(
+        find.text('Change Password'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      // 1. Update Email: wrong password fails verification
+      await tester.tap(find.text('Update Email').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Current Password'),
+        'wrong',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'New Email'),
+        'newtariq@gmail.com',
+      );
+      await tester.tap(find.text('Verify & Send Link'));
+      await tester.pumpAndSettle();
+      expect(find.text('Current password is incorrect.'), findsOneWidget);
+
+      // Correct password succeeds and sends verification link
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Current Password'),
+        'password123',
+      );
+      await tester.tap(find.text('Verify & Send Link'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Verification link sent to newtariq@gmail.com'),
+        findsOneWidget,
+      );
+
+      // 2. Change Password: wrong current password fails verification
+      await tester.tap(find.text('Change Password'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Current Password'),
+        'wrong',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'New Password'),
+        'newpass123',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Confirm New Password'),
+        'newpass123',
+      );
+      await tester.tap(find.text('Verify & Update'));
+      await tester.pumpAndSettle();
+      expect(find.text('Current password is incorrect.'), findsOneWidget);
+
+      // Correct current password succeeds
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Current Password'),
+        'password123',
+      );
+      await tester.tap(find.text('Verify & Update'));
+      await tester.pumpAndSettle();
+      expect(find.text('Password updated successfully.'), findsOneWidget);
+    });
   });
 }
 
@@ -1468,6 +1999,42 @@ class _FakeAuthAdapter implements AuthBackendAdapter {
     );
     return AuthActionResult.ok(_user!);
   }
+
+  @override
+  Future<AuthActionResult> updateEmailWithVerification({
+    required String newEmail,
+    String? currentPassword,
+  }) async {
+    if (currentPassword == 'wrong' || currentPassword == null || currentPassword.isEmpty) {
+      return const AuthActionResult.fail('Current password is incorrect.');
+    }
+    final user = _user ??
+        const AuthUserInfo(uid: 'uid_email', email: 'tariq@gmail.com');
+    return AuthActionResult.ok(
+      user,
+      message:
+          'Verification link sent to ${newEmail.trim()}. Verify it from your inbox to complete the email change.',
+    );
+  }
+
+  @override
+  Future<AuthActionResult> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    if (currentPassword == 'wrong' || currentPassword.isEmpty) {
+      return const AuthActionResult.fail('Current password is incorrect.');
+    }
+    final user = _user ??
+        const AuthUserInfo(uid: 'uid_email', email: 'tariq@gmail.com');
+    return AuthActionResult.ok(
+      user,
+      message: 'Password updated successfully.',
+    );
+  }
+
+  @override
+  Future<AuthUserInfo?> reloadCurrentUser() async => _user;
 
   @override
   Future<void> signOut() async {

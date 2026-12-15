@@ -1,0 +1,859 @@
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../config/owner_config.dart';
+import '../models/shop_models.dart';
+import '../state/app_state.dart';
+import '../theme/app_colors.dart';
+
+String _formatDateMs(int? ms) {
+  if (ms == null || ms <= 0) return '—';
+  final dt = DateTime.fromMillisecondsSinceEpoch(ms);
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  return '${dt.day.toString().padLeft(2, '0')} ${months[dt.month - 1]} ${dt.year}';
+}
+
+String _subStatusLabel(ShopSubscriptionStatus status) {
+  return switch (status) {
+    ShopSubscriptionStatus.pending => 'Pending Approval',
+    ShopSubscriptionStatus.active => 'Active',
+    ShopSubscriptionStatus.expired => 'Expired',
+    ShopSubscriptionStatus.suspended => 'Temporarily Suspended',
+    ShopSubscriptionStatus.rejected => 'Rejected',
+  };
+}
+
+Color _subStatusColor(ShopSubscriptionStatus status) {
+  return switch (status) {
+    ShopSubscriptionStatus.active => AppColors.primaryGreen,
+    ShopSubscriptionStatus.pending => AppColors.mutedAmber,
+    ShopSubscriptionStatus.expired ||
+    ShopSubscriptionStatus.suspended ||
+    ShopSubscriptionStatus.rejected =>
+      AppColors.accentRed,
+  };
+}
+
+/// Shared payment instructions card for PKR 300 shop subscription / renewal
+/// or PKR 50 paid advertisement.
+class PaymentInstructionsCard extends StatelessWidget {
+  const PaymentInstructionsCard({
+    super.key,
+    required this.title,
+    required this.amountPkr,
+    required this.adminWhatsapp,
+    this.referenceId,
+    this.onOpenWhatsApp,
+  });
+
+  final String title;
+  final int amountPkr;
+  final String adminWhatsapp;
+  final String? referenceId;
+  final VoidCallback? onOpenWhatsApp;
+
+  @override
+  Widget build(BuildContext context) {
+    final onSurfaceVariant = Theme.of(context).colorScheme.onSurfaceVariant;
+    final dividerColor = Theme.of(context).dividerColor;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.primaryGreen.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: AppColors.primaryGreen.withValues(alpha: 0.28),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.payments_outlined,
+                color: AppColors.primaryGreen,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryGreen,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  'PKR $amountPkr',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (referenceId != null) ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: Theme.of(context).cardColor,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: dividerColor),
+              ),
+              child: Text(
+                'Reference ID: $referenceId',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            margin: const EdgeInsets.only(bottom: 8),
+            decoration: BoxDecoration(
+              color: Theme.of(context).cardColor,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: dividerColor),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Account Name: ${OwnerConfig.defaultConfig.paymentAccountName ?? 'Guldar Shah'}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12.5,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'EasyPaisa Account: ${OwnerConfig.defaultConfig.easyPaisaNumber ?? '03452652908'}',
+                  style: const TextStyle(fontSize: 12.5),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Raast ID: ${OwnerConfig.defaultConfig.raastId ?? '03082652908'}',
+                  style: const TextStyle(fontSize: 12.5),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            '1. Send PKR $amountPkr to the EasyPaisa / Raast account above.\n'
+            '2. Enter your transaction reference code and upload your payment receipt below.\n'
+            '3. Your request stays Pending until verified by Admin ($adminWhatsapp).',
+            style: TextStyle(
+              fontSize: 12.5,
+              color: onSurfaceVariant,
+              height: 1.4,
+            ),
+          ),
+          if (onOpenWhatsApp != null) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: onOpenWhatsApp,
+              icon: const Icon(Icons.chat_outlined, size: 18),
+              label: Text('WhatsApp Admin ($adminWhatsapp)'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class ShopSubscriptionDetailsScreen extends StatelessWidget {
+  const ShopSubscriptionDetailsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final shop = state.myShop;
+    if (shop == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Shop Subscription')),
+        body: const Center(child: Text('No shop found for this account.')),
+      );
+    }
+
+    final statusColor = _subStatusColor(shop.subscriptionStatus);
+    final hasPendingRenewal = shop.subscriptionHistory.any(
+      (s) => s.isRenewal && s.status == ShopSubscriptionStatus.pending,
+    );
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Shop Subscription')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Theme.of(context).cardColor,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Theme.of(context).dividerColor),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        shop.name,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: statusColor.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        _subStatusLabel(shop.subscriptionStatus),
+                        style: TextStyle(
+                          color: statusColor,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                _DetailRow(
+                  label: 'Plan Fee',
+                  value: 'PKR ${AppState.shopSubscriptionFeePkr} / 30 Days',
+                ),
+                _DetailRow(
+                  label: 'Product Ads',
+                  value: shop.isSubscriptionActive
+                      ? 'Unlimited (Active)'
+                      : 'Inactive until approved',
+                ),
+                _DetailRow(
+                  label: 'Started On',
+                  value: _formatDateMs(shop.subscriptionStartedAtMs),
+                ),
+                _DetailRow(
+                  label: 'Expires On',
+                  value: _formatDateMs(shop.subscriptionExpiresAtMs),
+                ),
+                _DetailRow(
+                  label: 'Days Remaining',
+                  value: shop.isSubscriptionActive
+                      ? '${shop.daysRemaining} day(s)'
+                      : '0 days',
+                ),
+                if (shop.isTemporarilyDeactivated) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.accentRed.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Text(
+                      'Your shop is temporarily hidden because the subscription expired. All your shop & product data is preserved. Renew to restore visibility.',
+                      style: TextStyle(
+                        color: AppColors.accentRed,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+                if (hasPendingRenewal) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.mutedAmber.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Text(
+                      'A renewal receipt is currently pending admin verification.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          ElevatedButton.icon(
+            onPressed: hasPendingRenewal
+                ? null
+                : () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const RenewShopSubscriptionScreen(),
+                      ),
+                    );
+                  },
+            icon: const Icon(Icons.autorenew),
+            label: Text(
+              hasPendingRenewal
+                  ? 'Renewal Pending Approval'
+                  : 'Renew Subscription (PKR 300)',
+            ),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const ShopSubscriptionHistoryScreen(),
+                ),
+              );
+            },
+            icon: const Icon(Icons.history),
+            label: const Text('Subscription History'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class RenewShopSubscriptionScreen extends StatefulWidget {
+  const RenewShopSubscriptionScreen({super.key});
+
+  @override
+  State<RenewShopSubscriptionScreen> createState() =>
+      _RenewShopSubscriptionScreenState();
+}
+
+class _RenewShopSubscriptionScreenState
+    extends State<RenewShopSubscriptionScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _refCtrl = TextEditingController();
+  final _picker = ImagePicker();
+  String? _receiptPath;
+  bool _submitting = false;
+
+  @override
+  void dispose() {
+    _refCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickReceipt() async {
+    final file = await _picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 85,
+      maxWidth: 1280,
+    );
+    if (file != null && mounted) {
+      setState(() => _receiptPath = file.path);
+    }
+  }
+
+  Future<void> _openWhatsApp(String number, String shopName) async {
+    final digits = number.replaceAll(RegExp(r'[^0-9]'), '');
+    final msg = Uri.encodeComponent(
+      'Assalam-o-Alaikum, I want to renew my Laki Market shop "$shopName" for PKR 300 (30 days).',
+    );
+    final uri = Uri.parse('https://wa.me/$digits?text=$msg');
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  void _submit() {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (_receiptPath == null || _receiptPath!.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please upload your payment receipt.')),
+      );
+      return;
+    }
+
+    final state = AppScope.of(context);
+    final shop = state.myShop;
+    if (shop == null) return;
+
+    setState(() => _submitting = true);
+    final res = state.renewShopSubscription(
+      shopId: shop.id,
+      referenceCode: _refCtrl.text,
+      receiptPath: _receiptPath!,
+    );
+    setState(() => _submitting = false);
+
+    if (!res.success) {
+      final msg = switch (res.errorKey) {
+        'duplicate_receipt' =>
+          'Duplicate reference or receipt. Please submit a unique payment.',
+        'renewal_already_pending' =>
+          'A renewal request is already pending admin verification.',
+        _ => 'Unable to submit renewal receipt.',
+      };
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Renewal receipt submitted and pending admin approval.'),
+      ),
+    );
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final shop = state.myShop;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Renew Shop Subscription')),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            PaymentInstructionsCard(
+              title: 'Shop Subscription Renewal (30 Days)',
+              amountPkr: AppState.shopSubscriptionFeePkr,
+              adminWhatsapp: state.ownerConfig.whatsappNumber ?? '',
+              onOpenWhatsApp: () => _openWhatsApp(
+                state.ownerConfig.whatsappNumber ?? '',
+                shop?.name ?? 'My Shop',
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _refCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Transaction Reference / TID *',
+                hintText: 'e.g. TXN-884210',
+              ),
+              validator: (v) => (v == null || v.trim().length < 3)
+                  ? 'Enter a valid transaction reference.'
+                  : null,
+            ),
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: _pickReceipt,
+              icon: const Icon(Icons.upload_file),
+              label: Text(
+                _receiptPath == null
+                    ? 'Upload Payment Receipt *'
+                    : 'Receipt Selected (Change)',
+              ),
+            ),
+            if (_receiptPath != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                _receiptPath!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: _submitting ? null : _submit,
+              child: Text(
+                _submitting ? 'Submitting...' : 'Submit Renewal Receipt',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class ShopSubscriptionHistoryScreen extends StatelessWidget {
+  const ShopSubscriptionHistoryScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final history = state.myShop?.subscriptionHistory ?? const [];
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Subscription History')),
+      body: history.isEmpty
+          ? const Center(child: Text('No subscription records yet.'))
+          : ListView.separated(
+              padding: const EdgeInsets.all(16),
+              itemCount: history.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                final rec = history[index];
+                final color = _subStatusColor(rec.status);
+                return Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).cardColor,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Theme.of(context).dividerColor),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              rec.isRenewal
+                                  ? '30-Day Renewal'
+                                  : 'Initial Shop Subscription',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            _subStatusLabel(rec.status),
+                            style: TextStyle(
+                              color: color,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Amount: PKR ${rec.amountPkr} • Ref: ${rec.referenceCode}',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Submitted: ${_formatDateMs(rec.createdAtMs)} • Expires: ${_formatDateMs(rec.expiresAtMs)}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+    );
+  }
+}
+
+class AdPaymentScreen extends StatefulWidget {
+  const AdPaymentScreen({super.key, required this.listingId});
+
+  final String listingId;
+
+  @override
+  State<AdPaymentScreen> createState() => _AdPaymentScreenState();
+}
+
+class _AdPaymentScreenState extends State<AdPaymentScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _refCtrl = TextEditingController();
+  final _picker = ImagePicker();
+  String? _receiptPath;
+  bool _submitting = false;
+
+  @override
+  void dispose() {
+    _refCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickReceipt() async {
+    final file = await _picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 85,
+      maxWidth: 1280,
+    );
+    if (file != null && mounted) {
+      setState(() => _receiptPath = file.path);
+    }
+  }
+
+  void _submit() {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (_receiptPath == null || _receiptPath!.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please upload your payment receipt.')),
+      );
+      return;
+    }
+
+    final state = AppScope.of(context);
+    setState(() => _submitting = true);
+    final res = state.submitAdPaymentReceipt(
+      listingId: widget.listingId,
+      referenceCode: _refCtrl.text,
+      receiptPath: _receiptPath!,
+    );
+    setState(() => _submitting = false);
+
+    if (!res.success) {
+      final msg = switch (res.errorKey) {
+        'duplicate_receipt' =>
+          'Duplicate reference or receipt. Please use a unique payment.',
+        'payment_already_pending' =>
+          'Payment receipt already submitted and pending approval.',
+        _ => 'Unable to submit payment receipt.',
+      };
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Payment receipt submitted. Your ad will publish after admin approval.',
+        ),
+      ),
+    );
+    Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final listing = state.byId(widget.listingId);
+    if (listing == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Ad Payment')),
+        body: const Center(child: Text('Advertisement not found.')),
+      );
+    }
+    final refId = state.adReferenceIdFor(listing);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Paid Advertisement (PKR 50)')),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            PaymentInstructionsCard(
+              title: 'Free Quota Used (5/5) — Pay Per Ad',
+              amountPkr: AppState.paidAdFeePkr,
+              adminWhatsapp: state.ownerConfig.whatsappNumber ?? '',
+              referenceId: refId,
+              onOpenWhatsApp: () async {
+                final uri = Uri.parse(state.buildAdPaymentWhatsAppUrl(listing));
+                await launchUrl(uri, mode: LaunchMode.externalApplication);
+              },
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Advertisement: ${listing.title}',
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _refCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Transaction Reference / TID *',
+                hintText: 'e.g. TXN-501293',
+              ),
+              validator: (v) => (v == null || v.trim().length < 3)
+                  ? 'Enter a valid transaction reference.'
+                  : null,
+            ),
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: _pickReceipt,
+              icon: const Icon(Icons.upload_file),
+              label: Text(
+                _receiptPath == null
+                    ? 'Upload Payment Receipt *'
+                    : 'Receipt Selected (Change)',
+              ),
+            ),
+            if (_receiptPath != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                _receiptPath!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: _submitting ? null : _submit,
+              child: Text(
+                _submitting ? 'Submitting...' : 'Submit Payment Receipt',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class PaymentHistoryScreen extends StatelessWidget {
+  const PaymentHistoryScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final payments = state.myPaymentHistory;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Payment History')),
+      body: payments.isEmpty
+          ? const Center(child: Text('No payment transactions yet.'))
+          : ListView.separated(
+              padding: const EdgeInsets.all(16),
+              itemCount: payments.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                final tx = payments[index];
+                final color = switch (tx.status) {
+                  PaymentVerificationStatus.verified => AppColors.primaryGreen,
+                  PaymentVerificationStatus.pending => AppColors.mutedAmber,
+                  PaymentVerificationStatus.rejected => AppColors.accentRed,
+                };
+                final purposeLabel = switch (tx.purpose) {
+                  PaymentPurposeType.shopApplication => 'Shop Subscription',
+                  PaymentPurposeType.shopRenewal => 'Shop Renewal',
+                  PaymentPurposeType.paidAd => 'Paid Advertisement',
+                };
+                return Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).cardColor,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Theme.of(context).dividerColor),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '$purposeLabel • PKR ${tx.amountPkr}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            tx.status.name.toUpperCase(),
+                            style: TextStyle(
+                              color: color,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${tx.targetTitle} • Ref: ${tx.referenceCode}',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Date: ${_formatDateMs(tx.createdAtMs)}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+    );
+  }
+}
+
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 13,
+            ),
+          ),
+          const Spacer(),
+          Text(
+            value,
+            style: const TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 13,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

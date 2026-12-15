@@ -9,6 +9,7 @@ import { AppError } from '../../middleware/error_handler';
 import { sendSuccess } from '../../utils/api_response';
 import { PaymentService } from './payment.service';
 import {
+  createAdPaymentReceiptSchema,
   createPaymentSchema,
   listMyPaymentsQuerySchema,
 } from './payment.validation';
@@ -33,6 +34,29 @@ export function createPaymentRouter(
           res,
           created,
           'Payment submitted and pending verification',
+          201,
+        );
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/ad-receipt',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        if (!req.authUser) throw new AppError(401, 'Authentication required');
+        const payload = createAdPaymentReceiptSchema.parse(req.body ?? {});
+        const created = await service.submitAdPaymentReceipt(
+          req.authUser.id,
+          payload,
+        );
+        return sendSuccess(
+          res,
+          created,
+          'Ad payment receipt submitted and pending verification',
           201,
         );
       } catch (err) {

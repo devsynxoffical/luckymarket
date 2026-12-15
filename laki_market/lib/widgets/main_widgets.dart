@@ -870,3 +870,44 @@ class LakkiLoadingSkeleton extends StatelessWidget {
     );
   }
 }
+
+/// Shared Favourite heart icon button used on Home product cards and Product Details.
+class FavouriteHeartButton extends StatelessWidget {
+  const FavouriteHeartButton({
+    super.key,
+    required this.isSaved,
+    required this.onTap,
+    this.size = 17,
+  });
+
+  final bool isSaved;
+  final VoidCallback onTap;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: AppColors.white.withValues(alpha: 0.92),
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.08),
+              blurRadius: 4,
+              offset: const Offset(0, 1),
+            ),
+          ],
+        ),
+        child: Icon(
+          isSaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+          size: size,
+          color: isSaved ? AppColors.primaryGreen : AppColors.charcoal,
+        ),
+      ),
+    );
+  }
+}

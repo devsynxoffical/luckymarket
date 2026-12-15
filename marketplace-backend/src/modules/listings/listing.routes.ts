@@ -77,6 +77,22 @@ export function createListingRouter(
   );
 
   router.get(
+    '/me/quota',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        if (!req.authUser) {
+          throw new AppError(401, 'Authentication required');
+        }
+        const quota = await listingService.getUserAdQuota(req.authUser.id);
+        return sendSuccess(res, quota, 'User ad quota fetched');
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.get(
     '/:id',
     optionalAuth,
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {

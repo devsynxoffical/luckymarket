@@ -74,7 +74,10 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
     }) {
       return InputDecoration(
         hintText: hint,
-        prefixIcon: Icon(prefix, size: 20),
+        isDense: true,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        prefixIcon: Icon(prefix, size: 19),
         suffixIcon: suffix,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(28),
@@ -98,11 +101,11 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
       body: Stack(
         children: [
           Positioned(
-            top: -80,
-            right: -80,
+            top: -105,
+            right: -90,
             child: Container(
-              width: 210,
-              height: 210,
+              width: 195,
+              height: 195,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: AppColors.primaryGreen.withValues(alpha: 0.14),
@@ -117,66 +120,56 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
               height: 220,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AppColors.primaryGreen.withValues(alpha: 0.12),
+                color: AppColors.accentRed.withValues(alpha: 0.12),
               ),
             ),
           ),
           SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(22, 28, 22, 24),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Column(
-                        children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.center,
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                physics: const ClampingScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(22, 14, 22, 10),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: constraints.maxHeight - 24,
+                  ),
+                  child: Form(
+                    key: _formKey,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Center(
+                          child: Column(
                             children: [
                               Image.asset(
                                 'assets/images/logo.png',
-                                width: 48,
-                                height: 48,
+                                height: 64,
                                 fit: BoxFit.contain,
                               ),
-                              const SizedBox(width: 10),
+                              const SizedBox(height: 3),
                               Text(
-                                'Laki\nMarket',
+                                'Join Pakistan\'s Trusted Marketplace',
+                                textAlign: TextAlign.center,
                                 style: TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w800,
-                                  color: onSurface,
-                                  height: 0.98,
-                                  letterSpacing: -0.3,
+                                  fontSize: 11.5,
+                                  color: onSurfaceVariant,
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Join Pakistan\'s Trusted Marketplace',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: onSurfaceVariant,
-                            ),
+                        ),
+                        const SizedBox(height: 6),
+                        SizedBox(
+                          height: 86,
+                          width: double.infinity,
+                          child: Image.asset(
+                            'assets/images/login_collage.png',
+                            fit: BoxFit.contain,
                           ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      height: 104,
-                      width: double.infinity,
-                      child: Image.asset(
-                        'assets/images/login_collage.png',
-                        fit: BoxFit.contain,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
+                        ),
+                        const SizedBox(height: 6),
                           TextFormField(
                             controller: _nameController,
                             textInputAction: TextInputAction.next,
@@ -191,7 +184,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                               return null;
                             },
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 7),
                           TextFormField(
                             controller: _emailController,
                             keyboardType: TextInputType.emailAddress,
@@ -202,13 +195,18 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                             ),
                             validator: (value) {
                               final text = value?.trim() ?? '';
-                              if (text.isEmpty || !text.contains('@')) {
+                              if (text.isEmpty) {
+                                return 'Email is required';
+                              }
+                              final emailRegex =
+                                  RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+                              if (!emailRegex.hasMatch(text)) {
                                 return l10n.t('valid_email_error');
                               }
                               return null;
                             },
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 7),
                           TextFormField(
                             controller: _phoneController,
                             keyboardType: TextInputType.phone,
@@ -224,7 +222,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                               return null;
                             },
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 7),
                           TextFormField(
                             controller: _passwordController,
                             obscureText: _obscurePassword,
@@ -254,7 +252,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                               return null;
                             },
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 7),
                           TextFormField(
                             controller: _confirmPasswordController,
                             obscureText: _obscureConfirm,
@@ -284,12 +282,12 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                               return null;
                             },
                           ),
-                          const SizedBox(height: 18),
+                          const SizedBox(height: 12),
                           ElevatedButton(
                             onPressed: _submitting ? null : _submitCreateAccount,
                             style: ElevatedButton.styleFrom(
                               shape: const StadiumBorder(),
-                              minimumSize: const Size.fromHeight(50),
+                              minimumSize: const Size.fromHeight(44),
                             ),
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.center,
@@ -300,7 +298,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                               ],
                             ),
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 8),
                           Row(
                             children: [
                               const Expanded(child: Divider()),
@@ -310,7 +308,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                                 child: Text(
                                   'OR',
                                   style: TextStyle(
-                                    fontSize: 12,
+                                    fontSize: 11.5,
                                     fontWeight: FontWeight.w600,
                                     color: onSurfaceVariant,
                                   ),
@@ -319,7 +317,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                               const Expanded(child: Divider()),
                             ],
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 8),
                           OutlinedButton.icon(
                             onPressed: _submitting
                                 ? null
@@ -351,12 +349,12 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                                   },
                             style: OutlinedButton.styleFrom(
                               shape: const StadiumBorder(),
-                              minimumSize: const Size.fromHeight(48),
+                              minimumSize: const Size.fromHeight(44),
                             ),
-                            icon: BrandLogos.google(size: 20),
+                            icon: BrandLogos.google(size: 18),
                             label: const Text('Continue with Google'),
                           ),
-                          const SizedBox(height: 18),
+                          const SizedBox(height: 8),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
@@ -385,6 +383,8 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                     ),
                   ),
                 ),
+              ),
+            ),
         ],
       ),
     );

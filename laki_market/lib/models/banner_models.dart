@@ -9,12 +9,18 @@ class PromotionalBanner {
     required this.imageUrl,
     this.actionType = BannerActionType.none,
     this.actionTarget,
+    this.targetUrl,
     this.backgroundColorHex = '#176B45',
     this.sortOrder = 0,
+    int? displayOrder,
     this.isActive = true,
     this.startsAt,
+    DateTime? startDate,
     this.endsAt,
-  });
+    DateTime? endDate,
+  })  : _displayOrder = displayOrder,
+        _startDate = startDate,
+        _endDate = endDate;
 
   final String id;
   final String title;
@@ -23,17 +29,26 @@ class PromotionalBanner {
   final String imageUrl;
   final BannerActionType actionType;
   final String? actionTarget;
+  final String? targetUrl;
   final String backgroundColorHex;
   final int sortOrder;
+  final int? _displayOrder;
   final bool isActive;
   final DateTime? startsAt;
+  final DateTime? _startDate;
   final DateTime? endsAt;
+  final DateTime? _endDate;
+
+  int get displayOrder => _displayOrder ?? sortOrder;
+  DateTime? get startDate => _startDate ?? startsAt;
+  DateTime? get endDate => _endDate ?? endsAt;
+  String? get effectiveTarget => targetUrl ?? actionTarget;
 
   bool get isCurrentlyActive {
     if (!isActive) return false;
     final now = DateTime.now();
-    if (startsAt != null && now.isBefore(startsAt!)) return false;
-    if (endsAt != null && now.isAfter(endsAt!)) return false;
+    if (startDate != null && now.isBefore(startDate!)) return false;
+    if (endDate != null && now.isAfter(endDate!)) return false;
     return true;
   }
 

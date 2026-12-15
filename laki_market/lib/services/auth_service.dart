@@ -21,9 +21,10 @@ class AuthActionResult {
     required this.success,
     this.user,
     this.errorMessage,
+    this.message,
   });
 
-  const AuthActionResult.ok(AuthUserInfo user)
+  const AuthActionResult.ok(AuthUserInfo user, {this.message})
       : success = true,
         user = user,
         errorMessage = null;
@@ -31,11 +32,13 @@ class AuthActionResult {
   const AuthActionResult.fail(String message)
       : success = false,
         user = null,
-        errorMessage = message;
+        errorMessage = message,
+        message = null;
 
   final bool success;
   final AuthUserInfo? user;
   final String? errorMessage;
+  final String? message;
 }
 
 abstract class AuthBackendAdapter {
@@ -49,6 +52,15 @@ abstract class AuthBackendAdapter {
   });
   Future<AuthActionResult> sendPasswordResetEmail(String email);
   Future<AuthActionResult> signInWithGoogle();
+  Future<AuthActionResult> updateEmailWithVerification({
+    required String newEmail,
+    String? currentPassword,
+  });
+  Future<AuthActionResult> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  });
+  Future<AuthUserInfo?> reloadCurrentUser();
   Future<void> signOut();
 }
 
@@ -214,6 +226,189 @@ class FirebaseAuthAdapter implements AuthBackendAdapter {
   }
 
   @override
+  Future<AuthActionResult> updateEmailWithVerification({
+    required String newEmail,
+    String? currentPassword,
+  }) async {
+    final auth = _auth;
+    if (auth == null) {
+      return const AuthActionResult.fail(
+        'Firebase is not initialized on this device.',
+      );
+    }
+    final user = auth.currentUser;
+    if (user == null) {
+      return const AuthActionResult.fail(
+        'Please sign in again to verify your account.',
+      );
+    }
+    final trimmedNewEmail = newEmail.trim();
+    if (trimmedNewEmail.isEmpty || !trimmedNewEmail.contains('@')) {
+      return const AuthActionResult.fail('Please enter a valid email address.');
+    }
+    if (trimmedNewEmail.toLowerCase() == (user.email ?? '').toLowerCase()) {
+      return const AuthActionResult.fail(
+        'New email must be different from your current email.',
+      );
+    }
+    try {
+      final hasPassword =
+          user.providerData.any((p) => p.providerId == 'password');
+      if (hasPassword) {
+        if (currentPassword == null || currentPassword.isEmpty) {
+          return const AuthActionResult.fail(
+            'Enter your current password to verify your account.',
+          );
+        }
+        final currentEmail = user.email ?? '';
+        if (currentEmail.isEmpty) {
+          return const AuthActionResult.fail(
+            'Current account email is unavailable.',
+          );
+        }
+        final cred = EmailAuthProvider.credential(
+          email: currentEmail,
+          password: currentPassword,
+        );
+        await user.reauthenticateWithCredential(cred);
+      } else if (user.providerData.any((p) => p.providerId == 'google.com')) {
+        if (!_googleInitialized) {
+          await GoogleSignIn.instance.initialize();
+          _googleInitialized = true;
+        }
+        final googleUser = await GoogleSignIn.instance.authenticate();
+        final idToken = googleUser.authentication.idToken;
+        if (idToken == null || idToken.isEmpty) {
+          return const AuthActionResult.fail(
+            'Google verification failed. Please try again.',
+          );
+        }
+        final authz = await googleUser.authorizationClient.authorizationForScopes(
+          const ['email'],
+        );
+        await user.reauthenticateWithCredential(
+          GoogleAuthProvider.credential(
+            idToken: idToken,
+            accessToken: authz?.accessToken,
+          ),
+        );
+      }
+
+      await user.verifyBeforeUpdateEmail(trimmedNewEmail);
+      final updated = _fromUser(auth.currentUser) ??
+          AuthUserInfo(
+            uid: user.uid,
+            email: user.email ?? '',
+            displayName: user.displayName,
+            phoneNumber: user.phoneNumber,
+          );
+      return AuthActionResult.ok(
+        updated,
+        message:
+            'Verification link sent to $trimmedNewEmail. Verify it from your inbox to complete the email change.',
+      );
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) {
+        return const AuthActionResult.fail('Account verification cancelled.');
+      }
+      return AuthActionResult.fail(
+        'Verification failed: ${e.description ?? e.code.name}',
+      );
+    } on FirebaseAuthException catch (e) {
+      return AuthActionResult.fail(_mapFirebaseError(e));
+    } catch (_) {
+      return const AuthActionResult.fail(
+        'Could not send email verification. Please try again.',
+      );
+    }
+  }
+
+  @override
+  Future<AuthActionResult> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final auth = _auth;
+    if (auth == null) {
+      return const AuthActionResult.fail(
+        'Firebase is not initialized on this device.',
+      );
+    }
+    final user = auth.currentUser;
+    if (user == null) {
+      return const AuthActionResult.fail(
+        'Please sign in again to verify your account.',
+      );
+    }
+    final hasPassword =
+        user.providerData.any((p) => p.providerId == 'password');
+    if (!hasPassword) {
+      return const AuthActionResult.fail(
+        'Password change is only available for email & password accounts.',
+      );
+    }
+    if (currentPassword.isEmpty) {
+      return const AuthActionResult.fail(
+        'Enter your current password to verify your account.',
+      );
+    }
+    if (newPassword.length < 6) {
+      return const AuthActionResult.fail(
+        'New password must be at least 6 characters.',
+      );
+    }
+    if (currentPassword == newPassword) {
+      return const AuthActionResult.fail(
+        'New password must be different from your current password.',
+      );
+    }
+    try {
+      final currentEmail = user.email ?? '';
+      if (currentEmail.isEmpty) {
+        return const AuthActionResult.fail(
+          'Current account email is unavailable.',
+        );
+      }
+      final cred = EmailAuthProvider.credential(
+        email: currentEmail,
+        password: currentPassword,
+      );
+      await user.reauthenticateWithCredential(cred);
+      await user.updatePassword(newPassword);
+      final updated = _fromUser(auth.currentUser) ??
+          AuthUserInfo(
+            uid: user.uid,
+            email: currentEmail,
+            displayName: user.displayName,
+            phoneNumber: user.phoneNumber,
+          );
+      return AuthActionResult.ok(
+        updated,
+        message: 'Password updated successfully.',
+      );
+    } on FirebaseAuthException catch (e) {
+      return AuthActionResult.fail(_mapFirebaseError(e));
+    } catch (_) {
+      return const AuthActionResult.fail(
+        'Could not update password. Please try again.',
+      );
+    }
+  }
+
+  @override
+  Future<AuthUserInfo?> reloadCurrentUser() async {
+    final auth = _auth;
+    final user = auth?.currentUser;
+    if (user == null) return null;
+    try {
+      await user.reload();
+      return _fromUser(auth?.currentUser);
+    } catch (_) {
+      return _fromUser(user);
+    }
+  }
+
+  @override
   Future<void> signOut() async {
     try {
       await _auth?.signOut();
@@ -233,6 +428,7 @@ class FirebaseAuthAdapter implements AuthBackendAdapter {
       'email-already-in-use' => 'An account already exists with this email.',
       'weak-password' => 'Password is too weak (use at least 6-8 characters).',
       'invalid-email' => 'Please enter a valid email address.',
+      'requires-recent-login' => 'Please verify your current password and try again.',
       'user-disabled' => 'This account has been disabled.',
       'too-many-requests' => 'Too many attempts. Please wait and try again.',
       'network-request-failed' => 'Network error. Check your internet connection.',
@@ -279,6 +475,26 @@ class AuthService {
       'Facebook Login requires a Meta App ID & Secret configured in Firebase Console.',
     );
   }
+
+  Future<AuthActionResult> updateEmailWithVerification({
+    required String newEmail,
+    String? currentPassword,
+  }) =>
+      _adapter.updateEmailWithVerification(
+        newEmail: newEmail,
+        currentPassword: currentPassword,
+      );
+
+  Future<AuthActionResult> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) =>
+      _adapter.changePassword(
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+      );
+
+  Future<AuthUserInfo?> reloadCurrentUser() => _adapter.reloadCurrentUser();
 
   Future<void> signOut() => _adapter.signOut();
 }

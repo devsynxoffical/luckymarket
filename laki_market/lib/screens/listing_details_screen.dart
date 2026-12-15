@@ -149,7 +149,9 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                   ),
                   const SizedBox(width: 8),
                   _CircleAction(
-                    icon: isSaved ? Icons.bookmark : Icons.bookmark_border,
+                    icon: isSaved
+                        ? Icons.bookmark_rounded
+                        : Icons.bookmark_border_rounded,
                     iconColor: isSaved ? AppColors.primaryGreen : onSurface,
                     onTap: () => state.toggleSaved(item.id),
                   ),
@@ -379,6 +381,10 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                               icon: Icons.schedule_outlined,
                               label: item.postedLabel,
                             ),
+                            _MetaTag(
+                              icon: Icons.visibility_outlined,
+                              label: '${state.viewsFor(item.id) > 0 ? state.viewsFor(item.id) : 1} views',
+                            ),
                           ],
                         ),
                         const SizedBox(height: 16),
@@ -480,6 +486,59 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                                   'View Posts',
                                   style: TextStyle(fontSize: 12.5),
                                 ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).brightness == Brightness.dark
+                                ? Theme.of(context).cardColor
+                                : AppColors.softGreyGreen.withValues(alpha: 0.65),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: AppColors.primaryGreen.withValues(alpha: 0.25),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.verified_user_outlined,
+                                    size: 18,
+                                    color: AppColors.primaryGreen,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Your safety matters to us!',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: onSurface,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              const _SafetyTipRow(
+                                text: 'Only meet in public / crowded places.',
+                              ),
+                              const _SafetyTipRow(
+                                text:
+                                    'Never go alone to meet a buyer or seller; always take someone with you.',
+                              ),
+                              const _SafetyTipRow(
+                                text:
+                                    'Check and inspect the product properly before purchasing it.',
+                              ),
+                              const _SafetyTipRow(
+                                text:
+                                    'Never pay or transfer anything in advance before inspecting the product.',
                               ),
                             ],
                           ),
@@ -622,6 +681,44 @@ class _MetaTag extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _SafetyTipRow extends StatelessWidget {
+  const _SafetyTipRow({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final onSurfaceVariant = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 5),
+            child: Icon(
+              Icons.circle,
+              size: 5,
+              color: AppColors.primaryGreen,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.35,
+                color: onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

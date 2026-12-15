@@ -47,6 +47,7 @@ class _ShopsScreenState extends State<ShopsScreen> {
     final dividerColor = Theme.of(context).dividerColor;
 
     return SafeArea(
+      bottom: false,
       child: Column(
         children: [
           LakkiTabHeader(title: l10n.t('nav_shop')),
@@ -77,32 +78,109 @@ class _ShopsScreenState extends State<ShopsScreen> {
             ),
           ),
           SizedBox(
-            height: 36,
+            height: 74,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               itemCount: ShopCategories.all.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
               itemBuilder: (context, index) {
                 final cat = ShopCategories.all[index];
                 final selected = _selectedCategory == cat;
-                return ChoiceChip(
-                  label: Text(cat),
-                  selected: selected,
-                  showCheckmark: false,
-                  selectedColor: AppColors.primaryGreen,
-                  backgroundColor: Theme.of(context).cardColor,
-                  side: BorderSide(
-                    color: selected ? AppColors.primaryGreen : dividerColor,
+                if (cat == 'All') {
+                  return InkWell(
+                    onTap: () => setState(() => _selectedCategory = 'All'),
+                    borderRadius: BorderRadius.circular(10),
+                    child: SizedBox(
+                      width: 64,
+                      child: Column(
+                        children: [
+                          Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? AppColors.primaryGreen
+                                  : AppColors.softGreyGreen,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: selected
+                                    ? AppColors.primaryGreen
+                                    : dividerColor,
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.grid_view_rounded,
+                              size: 24,
+                              color: selected
+                                  ? AppColors.white
+                                  : AppColors.primaryGreen,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'All',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight:
+                                  selected ? FontWeight.w700 : FontWeight.w600,
+                              color:
+                                  selected ? AppColors.primaryGreen : onSurface,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                return InkWell(
+                  onTap: () => setState(() => _selectedCategory = cat),
+                  borderRadius: BorderRadius.circular(10),
+                  child: SizedBox(
+                    width: 68,
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: selected
+                                  ? AppColors.primaryGreen
+                                  : dividerColor,
+                              width: selected ? 1.6 : 1,
+                            ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          padding: const EdgeInsets.all(4),
+                          child: LakkiListingImage(
+                            path: ShopCategories.imageFor(cat),
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          cat,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w500,
+                            color:
+                                selected ? AppColors.primaryGreen : onSurface,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  labelStyle: TextStyle(
-                    fontSize: 12,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    color: selected ? AppColors.white : onSurface,
-                  ),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  visualDensity: VisualDensity.compact,
-                  onSelected: (_) => setState(() => _selectedCategory = cat),
                 );
               },
             ),
@@ -132,7 +210,7 @@ class _ShopsScreenState extends State<ShopsScreen> {
                   )
                 : !isSearching
                     ? GridView.builder(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
                         gridDelegate:
                             const SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 2,
@@ -157,7 +235,7 @@ class _ShopsScreenState extends State<ShopsScreen> {
                         },
                       )
                     : ListView(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
                         children: [
                           if (shops.isNotEmpty) ...[
                             Text(
@@ -262,45 +340,93 @@ class _ShopCard extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(14),
       child: Container(
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: dividerColor),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: AppColors.primaryGreen,
+            width: 1.25,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: Container(
-                width: double.infinity,
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? AppColors.black
-                    : AppColors.charcoal.withValues(alpha: 0.04),
-                child: shop.logoImage.isNotEmpty
-                    ? LakkiListingImage(
-                        path: shop.logoImage,
-                        fit: BoxFit.cover,
-                      )
-                    : Center(
-                        child: Icon(
-                          Icons.storefront_outlined,
-                          size: 36,
-                          color: onSurfaceVariant,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Container(
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? AppColors.black
+                        : AppColors.softGreyGreen.withValues(alpha: 0.45),
+                    child: shop.logoImage.isNotEmpty
+                        ? LakkiListingImage(
+                            path: shop.logoImage,
+                            fit: BoxFit.cover,
+                          )
+                        : Center(
+                            child: Icon(
+                              Icons.storefront_outlined,
+                              size: 36,
+                              color: onSurfaceVariant,
+                            ),
+                          ),
+                  ),
+                  if (shop.showVerifiedBadge)
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.white.withValues(alpha: 0.92),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.verified,
+                              size: 13,
+                              color: Color(0xFF1D9BF0),
+                            ),
+                            SizedBox(width: 3),
+                            Text(
+                              'Verified',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF1D9BF0),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
+                    ),
+                ],
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
+              padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      Expanded(
+                      Flexible(
                         child: Text(
                           shop.name,
                           maxLines: 1,
@@ -316,32 +442,50 @@ class _ShopCard extends StatelessWidget {
                         const SizedBox(width: 4),
                         const Icon(
                           Icons.verified,
-                          size: 15,
-                          color: AppColors.mutedAmber,
+                          size: 14,
+                          color: Color(0xFF1D9BF0),
                         ),
                       ],
                     ],
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    shop.category,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primaryGreen,
-                    ),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          shop.category,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primaryGreen,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 2),
-                  Text(
-                    shop.city,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: onSurfaceVariant,
-                    ),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.location_on_outlined,
+                        size: 12,
+                        color: onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 3),
+                      Expanded(
+                        child: Text(
+                          shop.city,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -378,7 +522,10 @@ class _ShopSearchProductCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: dividerColor),
+          border: Border.all(
+            color: AppColors.primaryGreen,
+            width: 1.25,
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(

@@ -10,9 +10,12 @@ import { sendSuccess } from '../../utils/api_response';
 import { ShopService } from './shop.service';
 import {
   adminReviewShopSchema,
+  applyShopSchema,
   createShopProductSchema,
   createShopSchema,
+  renewShopSubscriptionSchema,
   searchShopsQuerySchema,
+  submitShopVerificationSchema,
   updateShopProductSchema,
   updateShopSchema,
 } from './shop.validation';
@@ -54,6 +57,109 @@ export function createShopRouter(
       try {
         const shop = await shopService.getMyShop(req.authUser!.id);
         return sendSuccess(res, { shop }, 'Shop fetched successfully');
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.get(
+    '/me/subscription',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const data = await shopService.getMySubscription(req.authUser!.id);
+        return sendSuccess(res, data, 'Shop subscription fetched successfully');
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.get(
+    '/me/subscription-history',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const data = await shopService.getMySubscriptionHistory(req.authUser!.id);
+        return sendSuccess(
+          res,
+          data,
+          'Shop subscription history fetched successfully',
+        );
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/me/renew',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const input = renewShopSubscriptionSchema.parse(req.body);
+        const data = await shopService.renewSubscription(req.authUser!.id, input);
+        return sendSuccess(
+          res,
+          data,
+          'Renewal receipt submitted and pending admin approval',
+          201,
+        );
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.get(
+    '/me/verification',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const data = await shopService.getMyShopVerification(req.authUser!.id);
+        return sendSuccess(res, data, 'Shop verification status fetched');
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/me/verification',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const input = submitShopVerificationSchema.parse(req.body);
+        const data = await shopService.submitShopVerification(
+          req.authUser!.id,
+          input,
+        );
+        return sendSuccess(
+          res,
+          data,
+          'Identity verification submitted and pending review',
+          201,
+        );
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/apply',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const input = applyShopSchema.parse(req.body);
+        const shop = await shopService.applyForShop(req.authUser!.id, input);
+        return sendSuccess(
+          res,
+          { shop },
+          'Shop application submitted and pending approval',
+          201,
+        );
       } catch (err) {
         return next(err);
       }

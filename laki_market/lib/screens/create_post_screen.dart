@@ -13,12 +13,14 @@ import '../l10n/app_localizations.dart';
 import '../models/marketplace_models.dart';
 import '../services/backend_service.dart';
 import '../services/location_service.dart';
+import '../services/watermark_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../widgets/main_widgets.dart';
 import '../widgets/video_player_box.dart';
 import 'category_selection_screen.dart';
 import 'profile_sub_screens.dart';
+import 'shop_subscription_screens.dart';
 
 /// Create Post screen for product & vehicle listings (English & Urdu).
 class CreatePostScreen extends StatefulWidget {
@@ -57,20 +59,39 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   final _areaController = TextEditingController(text: 'Lakki City');
   final _phoneController = TextEditingController(text: '0300-5551234');
   final _whatsappController = TextEditingController();
-  String _category = 'Motorcycles';
+  String _category = 'Bikes';
   String _subcategory =
-      MarketplaceCategories.subcategoriesFor('Motorcycles').first;
+      MarketplaceCategories.subcategoriesFor('Bikes').first;
   String _province = 'KPK';
   String _district = 'Lakki Marwat';
   bool _negotiable = true;
   bool _sameWhatsApp = true;
   bool _useCurrentLocation = false;
   bool _detectingLocation = false;
+  bool _showAreaSuggestions = false;
+  bool _showAddMore = false;
   double? _latitude;
   double? _longitude;
   final List<String> _photos = [];
   String? _videoPath;
   int? _videoDurationSeconds;
+
+  // Category-specific "Add More" controllers
+  final _brandCtrl = TextEditingController();
+  final _modelCtrl = TextEditingController();
+  final _yearCtrl = TextEditingController();
+  final _mileageCtrl = TextEditingController();
+  final _conditionCtrl = TextEditingController(text: 'Used');
+  final _fuelTypeCtrl = TextEditingController();
+  final _storageCtrl = TextEditingController();
+  final _ramCtrl = TextEditingController();
+  final _ptaStatusCtrl = TextEditingController();
+  final _propertyTypeCtrl = TextEditingController();
+  final _propertyAreaCtrl = TextEditingController();
+  final _bedroomsCtrl = TextEditingController();
+  final _bathroomsCtrl = TextEditingController();
+  final _furnishingCtrl = TextEditingController();
+  final _warrantyCtrl = TextEditingController();
 
   bool get _isEditing => widget.editingListing != null;
 
@@ -93,9 +114,10 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       _sameWhatsApp = item.sameAsContactWhatsapp;
       _latitude = item.latitude;
       _longitude = item.longitude;
+      final normalized = MarketplaceCategories.normalizeCategory(item.category);
       _category = MarketplaceCategories.visualCategories
-              .any((c) => c.name == item.category)
-          ? item.category
+              .any((c) => c.name == normalized)
+          ? normalized
           : 'Other';
       final subs = MarketplaceCategories.subcategoriesFor(_category);
       _subcategory =
@@ -126,6 +148,21 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     _areaController.dispose();
     _phoneController.dispose();
     _whatsappController.dispose();
+    _brandCtrl.dispose();
+    _modelCtrl.dispose();
+    _yearCtrl.dispose();
+    _mileageCtrl.dispose();
+    _conditionCtrl.dispose();
+    _fuelTypeCtrl.dispose();
+    _storageCtrl.dispose();
+    _ramCtrl.dispose();
+    _ptaStatusCtrl.dispose();
+    _propertyTypeCtrl.dispose();
+    _propertyAreaCtrl.dispose();
+    _bedroomsCtrl.dispose();
+    _bathroomsCtrl.dispose();
+    _furnishingCtrl.dispose();
+    _warrantyCtrl.dispose();
     super.dispose();
   }
 
@@ -367,7 +404,9 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         _showError(l10n.t('invalid_image_format'));
         return;
       }
-      setState(() => _photos.add(path));
+      final watermarked = await WatermarkService.applyProductWatermark(path);
+      if (!mounted) return;
+      setState(() => _photos.add(watermarked));
     } on PlatformException {
       _showError(l10n.t('camera_permission_error'));
     } catch (_) {
@@ -389,12 +428,19 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
               .map((x) => x.path)
               .toList();
       if (!mounted || paths.isEmpty) return; // Cancelled: preserve form data
-      final valid =
-          paths.where(BackendService.isSupportedImagePath).take(remaining);
+      final valid = paths
+          .where(BackendService.isSupportedImagePath)
+          .take(remaining)
+          .toList();
       if (valid.length < paths.length) {
         _showError(l10n.t('invalid_image_format'));
       }
-      setState(() => _photos.addAll(valid));
+      final watermarkedList = <String>[];
+      for (final p in valid) {
+        watermarkedList.add(await WatermarkService.applyProductWatermark(p));
+      }
+      if (!mounted) return;
+      setState(() => _photos.addAll(watermarkedList));
     } on PlatformException {
       _showError(l10n.t('gallery_permission_error'));
     } catch (_) {
@@ -411,12 +457,256 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     });
   }
 
+  Map<String, String> _collectAttributes() {
+    final map = <String, String>{};
+    void put(String key, String value) {
+      final v = value.trim();
+      if (v.isNotEmpty) map[key] = v;
+    }
+
+    final cat = MarketplaceCategories.normalizeCategory(_category);
+    if (cat == 'Vehicles' || cat == 'Bikes') {
+      put('Brand', _brandCtrl.text);
+      put('Model', _modelCtrl.text);
+      put('Year', _yearCtrl.text);
+      put('Mileage', _mileageCtrl.text);
+      put('Condition', _conditionCtrl.text);
+      put('Fuel Type', _fuelTypeCtrl.text);
+    } else if (cat == 'Mobiles') {
+      put('Brand', _brandCtrl.text);
+      put('Model', _modelCtrl.text);
+      put('Storage', _storageCtrl.text);
+      put('RAM', _ramCtrl.text);
+      put('Condition', _conditionCtrl.text);
+      put('PTA Status', _ptaStatusCtrl.text);
+    } else if (cat == 'Property for Sale' || cat == 'Property for Rent') {
+      put('Property Type', _propertyTypeCtrl.text);
+      put('Area', _propertyAreaCtrl.text);
+      put('Bedrooms', _bedroomsCtrl.text);
+      put('Bathrooms', _bathroomsCtrl.text);
+      put('Furnishing Status', _furnishingCtrl.text);
+    } else if (cat == 'Electronics & Home Appliances') {
+      put('Brand', _brandCtrl.text);
+      put('Model', _modelCtrl.text);
+      put('Condition', _conditionCtrl.text);
+      put('Warranty', _warrantyCtrl.text);
+    } else {
+      put('Brand', _brandCtrl.text);
+      put('Condition', _conditionCtrl.text);
+    }
+    return map;
+  }
+
+  Widget _buildAttrField(String label, TextEditingController ctrl, String hint) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: TextField(
+        controller: ctrl,
+        style: const TextStyle(fontSize: 13),
+        decoration: InputDecoration(
+          isDense: true,
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          labelText: label,
+          hintText: hint,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAttrDropdown(
+      String label, TextEditingController ctrl, List<String> options) {
+    final current = ctrl.text.trim();
+    final items = <String>[
+      ...options,
+      if (current.isNotEmpty && !options.contains(current)) current,
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: DropdownButtonFormField<String>(
+        initialValue: current.isNotEmpty ? current : null,
+        isExpanded: true,
+        isDense: true,
+        decoration: InputDecoration(
+          isDense: true,
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          labelText: label,
+        ),
+        style: const TextStyle(fontSize: 13, color: Colors.black87),
+        items: items
+            .map((opt) => DropdownMenuItem<String>(
+                  value: opt,
+                  child: Text(
+                    opt,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ))
+            .toList(),
+        onChanged: (val) {
+          setState(() {
+            ctrl.text = val ?? '';
+          });
+        },
+      ),
+    );
+  }
+
+  List<Widget> _buildCategorySpecificFields() {
+    final cat = MarketplaceCategories.normalizeCategory(_category);
+    const years = [
+      '2026', '2025', '2024', '2023', '2022', '2021', '2020',
+      '2019', '2018', '2017', '2016', '2015', '2014', '2013',
+      '2012', '2011', '2010', '2005 - 2009', '2000 - 2004', 'Before 2000',
+    ];
+    const vehicleConditions = [
+      'New / Zero Meter',
+      'Used - Excellent',
+      'Used - Good',
+      'Used - Fair',
+      'Needs Work',
+    ];
+    const techConditions = [
+      'Brand New',
+      'Like New (10/10)',
+      'Used - Good',
+      'Used - Fair',
+      'For Parts',
+    ];
+    const propertyConditions = [
+      'Brand New',
+      'Renovated',
+      'Well Maintained',
+      'Under Construction',
+    ];
+    const animalConditions = [
+      'Healthy & Vaccinated',
+      'Young',
+      'Adult',
+      'Milking / Pregnant',
+    ];
+    const generalConditions = ['New', 'Like New', 'Used', 'Refurbished'];
+
+    if (cat == 'Vehicles') {
+      return [
+        _buildAttrDropdown('Brand', _brandCtrl, const [
+          'Toyota', 'Honda', 'Suzuki', 'Kia', 'Hyundai', 'Changan',
+          'MG', 'Daihatsu', 'Nissan', 'Mitsubishi', 'BMW', 'Mercedes', 'Other',
+        ]),
+        _buildAttrDropdown('Model', _modelCtrl, const [
+          'Corolla', 'Yaris', 'Civic', 'City', 'Alto', 'Cultus', 'Wagon R',
+          'Swift', 'Mehran', 'Sportage', 'Tucson', 'Alsvin', 'Mira', 'Other',
+        ]),
+        _buildAttrDropdown('Year', _yearCtrl, years),
+        _buildAttrField('Mileage', _mileageCtrl, 'e.g., 25,000 km'),
+        _buildAttrDropdown('Condition', _conditionCtrl, vehicleConditions),
+        _buildAttrDropdown('Fuel Type', _fuelTypeCtrl, const [
+          'Petrol', 'Diesel', 'Hybrid', 'Electric', 'CNG', 'Other',
+        ]),
+      ];
+    }
+    if (cat == 'Bikes') {
+      return [
+        _buildAttrDropdown('Brand', _brandCtrl, const [
+          'Honda', 'Yamaha', 'Suzuki', 'United', 'Road Prince',
+          'Super Power', 'Unique', 'Hi-Speed', 'Benelli', 'Other',
+        ]),
+        _buildAttrDropdown('Model', _modelCtrl, const [
+          'CD 70', 'Pridor', 'CG 125', 'CB 150F', 'YBR 125', 'YBR 125G',
+          'GS 150', 'GD 110S', 'US 70', 'Other',
+        ]),
+        _buildAttrDropdown('Year', _yearCtrl, years),
+        _buildAttrField('Mileage', _mileageCtrl, 'e.g., 12,000 km'),
+        _buildAttrDropdown('Condition', _conditionCtrl, vehicleConditions),
+        _buildAttrDropdown('Fuel Type', _fuelTypeCtrl, const [
+          'Petrol', 'Electric', 'Other',
+        ]),
+      ];
+    }
+    if (cat == 'Mobiles') {
+      return [
+        _buildAttrDropdown('Brand', _brandCtrl, const [
+          'Apple', 'Samsung', 'Xiaomi', 'Oppo', 'Vivo', 'Realme',
+          'Infinix', 'Tecno', 'OnePlus', 'Google Pixel', 'Nokia', 'Other',
+        ]),
+        _buildAttrDropdown('Model', _modelCtrl, const [
+          'iPhone 15', 'iPhone 14', 'iPhone 13', 'iPhone 12', 'iPhone 11',
+          'Galaxy S24', 'Galaxy S23', 'Galaxy A54', 'Galaxy A34',
+          'Redmi Note 13', 'Redmi Note 12', 'Other',
+        ]),
+        _buildAttrDropdown('Storage', _storageCtrl, const [
+          '32 GB', '64 GB', '128 GB', '256 GB', '512 GB', '1 TB', 'Other',
+        ]),
+        _buildAttrDropdown('RAM', _ramCtrl, const [
+          '2 GB', '3 GB', '4 GB', '6 GB', '8 GB', '12 GB', '16 GB', 'Other',
+        ]),
+        _buildAttrDropdown('Condition', _conditionCtrl, techConditions),
+        _buildAttrDropdown('PTA Status', _ptaStatusCtrl, const [
+          'PTA Approved', 'Non-PTA', 'JV / Factory Unlock', 'Other',
+        ]),
+      ];
+    }
+    if (cat == 'Property') {
+      return [
+        _buildAttrDropdown('Property Type', _propertyTypeCtrl, const [
+          'House', 'Flat / Apartment', 'Residential Plot', 'Commercial Plot',
+          'Shop', 'Office', 'Portion', 'Farmhouse', 'Other',
+        ]),
+        _buildAttrDropdown('Area', _propertyAreaCtrl, const [
+          '3 Marla', '5 Marla', '7 Marla', '10 Marla', '1 Kanal',
+          '2 Kanal', '500 Sq. Ft.', '1000 Sq. Ft.', 'Other',
+        ]),
+        _buildAttrDropdown('Bedrooms', _bedroomsCtrl, const [
+          'Studio', '1', '2', '3', '4', '5', '6+',
+        ]),
+        _buildAttrDropdown('Bathrooms', _bathroomsCtrl, const [
+          '1', '2', '3', '4', '5', '6+',
+        ]),
+        _buildAttrDropdown('Condition', _conditionCtrl, propertyConditions),
+        _buildAttrDropdown('Furnishing Status', _furnishingCtrl, const [
+          'Furnished', 'Semi-Furnished', 'Unfurnished',
+        ]),
+      ];
+    }
+    if (cat == 'Electronics & Home Appliances') {
+      return [
+        _buildAttrDropdown('Brand', _brandCtrl, const [
+          'Dell', 'HP', 'Lenovo', 'Apple', 'Samsung', 'LG', 'Haier',
+          'Dawlance', 'Orient', 'Gree', 'Sony', 'TCL', 'Other',
+        ]),
+        _buildAttrDropdown('Model', _modelCtrl, const [
+          'Standard', 'Pro / Slim', 'Inverter', 'Smart / 4K', 'Gaming', 'Other',
+        ]),
+        _buildAttrDropdown('Condition', _conditionCtrl, techConditions),
+        _buildAttrDropdown('Warranty', _warrantyCtrl, const [
+          'No Warranty', '1 Month', '3 Months', '6 Months', '1 Year',
+          '2 Years+', 'Brand Warranty',
+        ]),
+      ];
+    }
+    if (cat == 'Animals') {
+      return [
+        _buildAttrDropdown('Brand (optional)', _brandCtrl, const [
+          'Local Breed', 'Sahiwal', 'Friesian', 'Crossbred', 'Persian', 'Other',
+        ]),
+        _buildAttrDropdown('Condition', _conditionCtrl, animalConditions),
+      ];
+    }
+    return [
+      _buildAttrDropdown('Brand (optional)', _brandCtrl, const [
+        'Local', 'Imported', 'Branded', 'Custom / Handmade', 'Other',
+      ]),
+      _buildAttrDropdown('Condition', _conditionCtrl, generalConditions),
+    ];
+  }
+
   Future<void> _publishBuySell() async {
     final l10n = AppLocalizations.of(context);
     final isUr = AppScope.of(context).isUrdu;
     final effectiveTitle = _titleController.text.trim();
     final urTitle = isUr ? effectiveTitle : _titleUrController.text.trim();
     if (effectiveTitle.isEmpty) {
+      setState(() => _showAddMore = true);
       _showError(l10n.t('enter_product_title_error'));
       return;
     }
@@ -460,6 +750,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         ? descText
         : 'Clean condition, ready for inspection.';
 
+    final attributes = _collectAttributes();
     final result = _isEditing
         ? AppScope.of(context).updatePost(
             id: widget.editingListing!.id,
@@ -504,6 +795,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             images: List<String>.from(_photos),
             videoUrl: _videoPath,
             videoDurationSeconds: _videoDurationSeconds,
+            attributes: attributes,
           );
 
     if (!mounted) return;
@@ -537,6 +829,17 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     _photos.clear();
     _videoPath = null;
     _videoDurationSeconds = null;
+    if (result.errorKey != null &&
+        result.errorKey!.startsWith('payment_required:')) {
+      final createdId = result.errorKey!.split(':').last;
+      widget.onPublished?.call();
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => AdPaymentScreen(listingId: createdId),
+        ),
+      );
+      return;
+    }
     if (!BackendConfig.isApiEnabled) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -547,13 +850,35 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         ),
       );
     }
+    widget.onPublished?.call();
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const MyPostsScreen()),
     );
   }
 
-  Future<void> _openAreaPickerSheet(List<String> areas) async {
+  List<PakistanArea> _matchingLocations(String query) {
+    final q = query.trim().toLowerCase();
+    final districtAreas = PakistanLocations.allAreas
+        .where((a) => a.district == _district && a.province == _province)
+        .toList();
+    if (q.isEmpty) {
+      return districtAreas;
+    }
+    final inDistrict = districtAreas
+        .where((a) => a.name.toLowerCase().contains(q))
+        .toList();
+    final others = PakistanLocations.allAreas.where((a) {
+      if (a.district == _district && a.province == _province) return false;
+      return a.name.toLowerCase().contains(q) ||
+          a.district.toLowerCase().contains(q) ||
+          a.province.toLowerCase().contains(q);
+    }).toList();
+    return [...inDistrict, ...others];
+  }
+
+  Future<void> _openDistrictPickerSheet() async {
     var query = '';
+    final allDistricts = PakistanLocations.allDistricts;
     final selected = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -563,11 +888,11 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) {
-          final filtered = areas
+          final filtered = allDistricts
               .where(
-                (a) =>
+                (d) =>
                     query.trim().isEmpty ||
-                    a.toLowerCase().contains(query.trim().toLowerCase()),
+                    d.toLowerCase().contains(query.trim().toLowerCase()),
               )
               .toList();
           return SafeArea(
@@ -584,7 +909,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Select Area in $_district',
+                      'Select District / ضلع منتخب کریں',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
@@ -595,7 +920,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                     TextField(
                       onChanged: (v) => setModalState(() => query = v),
                       decoration: const InputDecoration(
-                        hintText: 'Search area...',
+                        hintText: 'Search district...',
                         prefixIcon: Icon(
                           Icons.search,
                           color: AppColors.primaryGreen,
@@ -607,7 +932,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                     Expanded(
                       child: filtered.isEmpty
                           ? const Center(
-                              child: Text('No matching area found.'),
+                              child: Text('No matching district found.'),
                             )
                           : ListView.separated(
                               itemCount: filtered.length,
@@ -618,13 +943,15 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                     .withValues(alpha: 0.45),
                               ),
                               itemBuilder: (ctx, i) {
-                                final area = filtered[i];
-                                final isCurrent =
-                                    _areaController.text.trim() == area;
+                                final district = filtered[i];
+                                final province =
+                                    PakistanLocations.provinceForDistrict(
+                                        district);
+                                final isCurrent = _district == district;
                                 return ListTile(
                                   dense: true,
                                   title: Text(
-                                    area,
+                                    district,
                                     style: TextStyle(
                                       fontWeight: isCurrent
                                           ? FontWeight.w700
@@ -635,6 +962,152 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                               .colorScheme
                                               .onSurface,
                                     ),
+                                  ),
+                                  subtitle: Text(
+                                    province,
+                                    style: const TextStyle(fontSize: 11.5),
+                                  ),
+                                  trailing: isCurrent
+                                      ? const Icon(
+                                          Icons.check,
+                                          color: AppColors.primaryGreen,
+                                          size: 18,
+                                        )
+                                      : null,
+                                  onTap: () => Navigator.of(ctx).pop(district),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    if (!mounted || selected == null) return;
+    final nextProvince = PakistanLocations.provinceForDistrict(selected);
+    final nextAreas = PakistanLocations.areasFor(
+      nextProvince,
+      selected,
+    ).where((a) => a != 'All Areas').toList();
+    setState(() {
+      _province = nextProvince;
+      _district = selected;
+      _areaController.text = nextAreas.isNotEmpty ? nextAreas.first : 'Other';
+    });
+  }
+
+  Future<void> _openAreaPickerSheet(List<String> areas) async {
+    var query = '';
+    final allAreas = PakistanLocations.allAreas;
+    final selected = await showModalBottomSheet<PakistanArea?>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).cardColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final q = query.trim().toLowerCase();
+          final inDistrict = allAreas
+              .where((a) =>
+                  a.district == _district &&
+                  (q.isEmpty || a.name.toLowerCase().contains(q)))
+              .toList();
+          final otherAreas = allAreas
+              .where((a) =>
+                  a.district != _district &&
+                  (q.isEmpty ||
+                      a.name.toLowerCase().contains(q) ||
+                      a.district.toLowerCase().contains(q) ||
+                      a.province.toLowerCase().contains(q)))
+              .toList();
+          final combined = <PakistanArea?>[
+            ...inDistrict,
+            if (q.isEmpty || 'other'.contains(q))
+              PakistanArea(
+                name: 'Other',
+                district: _district,
+                province: _province,
+                latitude: _latitude ?? 32.6079,
+                longitude: _longitude ?? 70.9114,
+              ),
+            if (q.isNotEmpty) ...otherAreas,
+          ];
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                14,
+                16,
+                16 + MediaQuery.of(ctx).viewInsets.bottom,
+              ),
+              child: SizedBox(
+                height: 460,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Select Area / علاقہ منتخب کریں',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: Theme.of(ctx).colorScheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      onChanged: (v) => setModalState(() => query = v),
+                      decoration: const InputDecoration(
+                        hintText: 'Search any area or city on map...',
+                        prefixIcon: Icon(
+                          Icons.search,
+                          color: AppColors.primaryGreen,
+                        ),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: combined.isEmpty
+                          ? const Center(
+                              child: Text('No matching area found.'),
+                            )
+                          : ListView.separated(
+                              itemCount: combined.length,
+                              separatorBuilder: (_, _) => Divider(
+                                height: 1,
+                                color: Theme.of(ctx)
+                                    .dividerColor
+                                    .withValues(alpha: 0.45),
+                              ),
+                              itemBuilder: (ctx, i) {
+                                final area = combined[i]!;
+                                final isCurrent =
+                                    _areaController.text.trim() == area.name &&
+                                        _district == area.district;
+                                return ListTile(
+                                  dense: true,
+                                  title: Text(
+                                    area.name,
+                                    style: TextStyle(
+                                      fontWeight: isCurrent
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: isCurrent
+                                          ? AppColors.primaryGreen
+                                          : Theme.of(ctx)
+                                              .colorScheme
+                                              .onSurface,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    '${area.district}, ${area.province}',
+                                    style: const TextStyle(fontSize: 11.5),
                                   ),
                                   trailing: isCurrent
                                       ? const Icon(
@@ -657,7 +1130,13 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       ),
     );
     if (!mounted || selected == null) return;
-    setState(() => _areaController.text = selected);
+    setState(() {
+      _province = selected.province;
+      _district = selected.district;
+      _areaController.text = selected.name;
+      _latitude = selected.latitude;
+      _longitude = selected.longitude;
+    });
   }
 
   @override
@@ -886,136 +1365,121 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Text(
-                    'Product title / پروڈکٹ کا نام',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Directionality(
-                    textDirection:
-                        isUr ? TextDirection.rtl : TextDirection.ltr,
-                    child: TextField(
-                      controller: _titleController,
-                      textAlign: isUr ? TextAlign.right : TextAlign.left,
-                      style: const TextStyle(fontSize: 13.5),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        hintText:
-                            'e.g., Honda CG 125 2023 / مثال: ہونڈا سی جی 125',
-                        hintStyle: TextStyle(
-                          fontSize: 12.5,
-                          color: onSurfaceVariant.withValues(alpha: 0.72),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Category & Subcategory / کیٹیگری اور ذیلی کیٹیگری',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  InkWell(
-                    onTap: _isEditing
-                        ? null
-                        : () async {
-                            final picked =
-                                await CategorySelectionScreen.show(
-                              context,
-                              initialSubcategory: _subcategory,
-                            );
-                            if (!mounted || picked == null) return;
-                            setState(() {
-                              _category = picked.category;
-                              _subcategory = picked.subcategory;
-                            });
-                          },
-                    borderRadius: BorderRadius.circular(10),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).cardColor,
-                        borderRadius: BorderRadius.circular(10),
-                        border:
-                            Border.all(color: Theme.of(context).dividerColor),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 34,
-                            height: 34,
-                            padding: const EdgeInsets.all(3),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(7),
-                              border: Border.all(
-                                color: Theme.of(context)
-                                    .dividerColor
-                                    .withValues(alpha: 0.6),
-                              ),
-                            ),
-                            child: LakkiListingImage(
-                              path: catMeta.imagePath,
-                              fit: BoxFit.contain,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _category,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: onSurface,
-                                  ),
-                                ),
-                                Text(
-                                  _subcategory,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (!_isEditing)
-                            const Icon(
-                              Icons.chevron_right,
-                              size: 20,
-                              color: AppColors.primaryGreen,
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
+                        flex: 6,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Price (PKR) / قیمت',
+                              'Category / کیٹیگری',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            InkWell(
+                              onTap: _isEditing
+                                  ? null
+                                  : () async {
+                                      final picked =
+                                          await CategorySelectionScreen.show(
+                                        context,
+                                        initialSubcategory: _subcategory,
+                                      );
+                                      if (!mounted || picked == null) return;
+                                      setState(() {
+                                        _category = picked.category;
+                                        _subcategory = picked.subcategory;
+                                      });
+                                    },
+                              borderRadius: BorderRadius.circular(10),
+                              child: Container(
+                                height: 42,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 8),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).cardColor,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: Theme.of(context).dividerColor,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 28,
+                                      height: 28,
+                                      padding: const EdgeInsets.all(2),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(6),
+                                        border: Border.all(
+                                          color: Theme.of(context)
+                                              .dividerColor
+                                              .withValues(alpha: 0.6),
+                                        ),
+                                      ),
+                                      child: LakkiListingImage(
+                                        path: catMeta.imagePath,
+                                        fit: BoxFit.contain,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            _category,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: onSurface,
+                                            ),
+                                          ),
+                                          Text(
+                                            _subcategory,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 10.5,
+                                              color: onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (!_isEditing)
+                                      const Icon(
+                                        Icons.chevron_right,
+                                        size: 18,
+                                        color: AppColors.primaryGreen,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        flex: 5,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Price / قیمت',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
@@ -1039,13 +1503,18 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                           ],
                         ),
                       ),
-                      const SizedBox(width: 8),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Contact number',
+                              'Phone / فون',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
@@ -1069,12 +1538,45 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                           ],
                         ),
                       ),
+                      if (!_sameWhatsApp) ...[
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'WhatsApp number',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: onSurface,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              TextField(
+                                controller: _whatsappController,
+                                keyboardType: TextInputType.phone,
+                                style: const TextStyle(fontSize: 13.5),
+                                decoration: const InputDecoration(
+                                  isDense: true,
+                                  contentPadding: EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 10,
+                                  ),
+                                  hintText: '03XX-XXXXXXX',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 4),
                   InkWell(
                     onTap: () =>
                         setState(() => _sameWhatsApp = !_sameWhatsApp),
+                    borderRadius: BorderRadius.circular(8),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Row(
@@ -1093,9 +1595,9 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'WhatsApp number is the same as contact number',
+                              'WhatsApp same as phone / واٹس ایپ یہی ہے',
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 11.5,
                                 color: onSurface,
                               ),
                             ),
@@ -1104,134 +1606,155 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                       ),
                     ),
                   ),
-                  if (!_sameWhatsApp) ...[
-                    const SizedBox(height: 4),
-                    TextField(
-                      controller: _whatsappController,
-                      keyboardType: TextInputType.phone,
-                      style: const TextStyle(fontSize: 13),
-                      decoration: const InputDecoration(
-                        isDense: true,
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 9,
-                        ),
-                        labelText: 'WhatsApp number',
-                        hintText: '03XX-XXXXXXX',
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 6),
-                  Text(
-                    'Description / تفصیل',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Directionality(
-                    textDirection:
-                        isUr ? TextDirection.rtl : TextDirection.ltr,
-                    child: TextField(
-                      controller: _descriptionController,
-                      textAlign: isUr ? TextAlign.right : TextAlign.left,
-                      minLines: 2,
-                      maxLines: 3,
-                      style: const TextStyle(fontSize: 13),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
-                        ),
-                        hintText: isUr
-                            ? '${catMeta.urHint}\n${catMeta.enHint}'
-                            : '${catMeta.enHint}\n${catMeta.urHint}',
-                        hintMaxLines: 4,
-                        hintStyle: TextStyle(
-                          fontSize: 11.5,
-                          color: onSurfaceVariant.withValues(alpha: 0.72),
-                        ),
-                      ),
-                    ),
-                  ),
                   const SizedBox(height: 8),
                   Row(
                     children: [
                       Expanded(
-                        child: _CompactDropdown(
-                          label: 'Province',
-                          value: _province,
-                          items: PakistanLocations.selectableProvinces,
-                          onChanged: (v) {
-                            final nextDistricts =
-                                PakistanLocations.districtsFor(v);
-                            final nextDistrict = nextDistricts.isNotEmpty
-                                ? nextDistricts.first
-                                : _district;
-                            final nextAreas = PakistanLocations.areasFor(
-                              v,
-                              nextDistrict,
-                            ).where((a) => a != 'All Areas').toList();
-                            setState(() {
-                              _province = v;
-                              _district = nextDistrict;
-                              _areaController.text =
-                                  nextAreas.isNotEmpty ? nextAreas.first : '';
-                            });
-                          },
+                        child: InkWell(
+                          onTap: _openDistrictPickerSheet,
+                          borderRadius: BorderRadius.circular(10),
+                          child: InputDecorator(
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 9,
+                              ),
+                              labelText: 'District / ضلع',
+                              suffixIcon: Icon(
+                                Icons.search,
+                                color: AppColors.primaryGreen,
+                                size: 18,
+                              ),
+                            ),
+                            child: Text(
+                              _district,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: _CompactDropdown(
-                          label: 'District',
-                          value: PakistanLocations.districtsFor(_province)
-                                  .contains(_district)
-                              ? _district
-                              : PakistanLocations.districtsFor(_province).first,
-                          items: PakistanLocations.districtsFor(_province),
-                          onChanged: (v) {
-                            final nextAreas = PakistanLocations.areasFor(
-                              _province,
-                              v,
-                            ).where((a) => a != 'All Areas').toList();
-                            setState(() {
-                              _district = v;
-                              _areaController.text =
-                                  nextAreas.isNotEmpty ? nextAreas.first : '';
-                            });
+                        child: InkWell(
+                          onTap: () {
+                            setState(() => _showAreaSuggestions = false);
+                            _openAreaPickerSheet(areaSuggestions);
                           },
+                          borderRadius: BorderRadius.circular(10),
+                          child: InputDecorator(
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 9,
+                              ),
+                              labelText: 'Area / علاقہ',
+                              suffixIcon: Icon(
+                                Icons.search,
+                                color: AppColors.primaryGreen,
+                                size: 18,
+                              ),
+                            ),
+                            child: Text(
+                              _areaController.text.trim().isEmpty
+                                  ? 'Select area'
+                                  : _areaController.text.trim(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _areaController,
-                    style: const TextStyle(fontSize: 13),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 9,
-                      ),
-                      labelText: 'Area / Location',
-                      hintText: 'Type or choose area in $_district...',
-                      suffixIcon: IconButton(
-                        tooltip: 'Choose area in $_district',
-                        icon: const Icon(
-                          Icons.arrow_drop_down_circle_outlined,
-                          color: AppColors.primaryGreen,
-                          size: 20,
-                        ),
-                        onPressed: () =>
-                            _openAreaPickerSheet(areaSuggestions),
+                  const SizedBox(height: 4),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Province / صوبہ: $_province',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primaryGreen,
                       ),
                     ),
                   ),
+                  if (_showAreaSuggestions) ...[
+                    Builder(
+                      builder: (context) {
+                        final matches =
+                            _matchingLocations(_areaController.text);
+                        if (matches.isEmpty) return const SizedBox.shrink();
+                        return Container(
+                          margin: const EdgeInsets.only(top: 4),
+                          constraints: const BoxConstraints(maxHeight: 165),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).cardColor,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: Theme.of(context).dividerColor,
+                            ),
+                          ),
+                          child: ListView.separated(
+                            shrinkWrap: true,
+                            itemCount: matches.length,
+                            separatorBuilder: (_, _) => Divider(
+                              height: 1,
+                              color: Theme.of(context)
+                                  .dividerColor
+                                  .withValues(alpha: 0.4),
+                            ),
+                            itemBuilder: (context, idx) {
+                              final loc = matches[idx];
+                              return InkWell(
+                                onTap: () {
+                                  setState(() {
+                                    _province = loc.province;
+                                    _district = loc.district;
+                                    _areaController.text = loc.name;
+                                    _latitude = loc.latitude;
+                                    _longitude = loc.longitude;
+                                    _showAreaSuggestions = false;
+                                  });
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 8,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.location_on_outlined,
+                                        size: 15,
+                                        color: AppColors.primaryGreen,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          '${loc.name}, ${loc.district} (${loc.province})',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: onSurface,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                   const SizedBox(height: 4),
                   InkWell(
                     onTap: _detectingLocation
@@ -1285,6 +1808,149 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                       ),
                     ),
                   ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Description / تفصیل',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Stack(
+                    children: [
+                      Directionality(
+                        textDirection:
+                            isUr ? TextDirection.rtl : TextDirection.ltr,
+                        child: TextField(
+                          controller: _descriptionController,
+                          textAlign: isUr ? TextAlign.right : TextAlign.left,
+                          minLines: 4,
+                          maxLines: 6,
+                          onChanged: (_) => setState(() {}),
+                          style: const TextStyle(fontSize: 13),
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 10,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (_descriptionController.text.isEmpty)
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      catMeta.enHint,
+                                      textDirection: TextDirection.ltr,
+                                      textAlign: TextAlign.left,
+                                      maxLines: 5,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: onSurfaceVariant.withValues(
+                                          alpha: 0.7,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      catMeta.urHint,
+                                      textDirection: TextDirection.rtl,
+                                      textAlign: TextAlign.right,
+                                      maxLines: 5,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: onSurfaceVariant.withValues(
+                                          alpha: 0.7,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        setState(() => _showAddMore = !_showAddMore),
+                    icon: Icon(
+                      _showAddMore
+                          ? Icons.expand_less
+                          : Icons.add_circle_outline,
+                      size: 18,
+                    ),
+                    label: Text(_showAddMore ? 'Hide Details' : 'Add More'),
+                  ),
+                  if (_showAddMore) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).cardColor,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: Theme.of(context).dividerColor,
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Title / عنوان *',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Directionality(
+                            textDirection:
+                                isUr ? TextDirection.rtl : TextDirection.ltr,
+                            child: TextField(
+                              controller: _titleController,
+                              textAlign:
+                                  isUr ? TextAlign.right : TextAlign.left,
+                              style: const TextStyle(fontSize: 13.5),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
+                                hintText: 'e.g., Honda CG 125 2023',
+                                hintStyle: TextStyle(
+                                  fontSize: 12.5,
+                                  color:
+                                      onSurfaceVariant.withValues(alpha: 0.72),
+                                ),
+                              ),
+                            ),
+                          ),
+                          ..._buildCategorySpecificFields(),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   ElevatedButton(
                     onPressed: _publishBuySell,

@@ -86,7 +86,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
       const HomeScreen(),
       const ShopsScreen(),
       CreatePostScreen(
-        onPublished: () => _onTabSelected(4),
+        onPublished: () => _onTabSelected(0),
       ),
       const ChatsScreen(),
       const ProfileScreen(),
@@ -104,6 +104,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
         _handleBackAttempt();
       },
       child: Scaffold(
+        extendBody: true,
         body: IndexedStack(
           index: _currentIndex,
           children: screens,
@@ -174,248 +175,131 @@ class FloatingNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final barColor = AppColors.primaryGreen;
-    final borderColor = isDark
-        ? AppColors.darkBorder
-        : AppColors.primaryGreen.withValues(alpha: 0.9);
-    final unselectedColor = AppColors.white.withValues(alpha: 0.72);
-    final floatingIconColor = isDark ? AppColors.white : AppColors.primaryGreen;
-    const totalHeight = 88.0;
-    const barTop = 24.0;
-    const iconBoxSize = 42.0;
+    final barColor = isDark ? Theme.of(context).cardColor : AppColors.white;
+    final borderColor = Theme.of(context).dividerColor;
+    final unselectedColor = isDark
+        ? Theme.of(context).colorScheme.onSurfaceVariant
+        : AppColors.charcoal.withValues(alpha: 0.65);
+    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
 
     return Directionality(
       textDirection: TextDirection.ltr,
-      child: SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
-        child: SizedBox(
-          height: totalHeight,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final width = constraints.maxWidth;
-              final itemWidth = width / items.length;
+      child: Container(
+        height: 66 + bottomInset,
+        padding: EdgeInsets.only(bottom: bottomInset),
+        decoration: BoxDecoration(
+          color: barColor,
+          border: Border(top: BorderSide(color: borderColor)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.06),
+              blurRadius: 10,
+              offset: const Offset(0, -2),
+            ),
+          ],
+        ),
+        child: Row(
+          children: List.generate(items.length, (index) {
+            final item = items[index];
+            final selected = index == currentIndex;
 
-              return TweenAnimationBuilder<double>(
-                tween: Tween<double>(end: currentIndex.toDouble()),
-                duration: const Duration(milliseconds: 280),
-                curve: Curves.easeOutCubic,
-                builder: (context, animatedIndex, _) {
-                  final centerX = (animatedIndex + 0.5) * itemWidth;
-                  final activeItem = items[currentIndex];
-
-                  return Stack(
-                    clipBehavior: Clip.none,
+            if (item.isAccent) {
+              return Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    onTap(index);
+                  },
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Positioned.fill(
-                        child: CustomPaint(
-                          painter: _CurvedNotchBarPainter(
-                            centerX: centerX,
-                            itemWidth: itemWidth,
-                            barTop: barTop,
-                            barColor: barColor,
-                            borderColor: borderColor,
-                            shadowColor: Colors.black.withValues(
-                              alpha: isDark ? 0.38 : 0.12,
-                            ),
+                      Transform.translate(
+                        offset: const Offset(0, -6),
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryGreen,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppColors.primaryGreen
+                                    .withValues(alpha: 0.28),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: const Icon(
+                            Icons.add,
+                            size: 26,
+                            color: AppColors.white,
                           ),
                         ),
                       ),
-                      Positioned(
-                        left: (centerX - iconBoxSize / 2)
-                            .clamp(4.0, width - iconBoxSize - 4.0),
-                        top: 2,
-                        child: SizedBox(
-                          width: iconBoxSize,
-                          height: iconBoxSize,
-                          child: Center(
-                            child: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 220),
-                              transitionBuilder: (child, anim) =>
-                                  ScaleTransition(scale: anim, child: child),
-                              child: Icon(
-                                activeItem.activeIcon,
-                                key: ValueKey<int>(currentIndex),
-                                size: 32,
-                                color: floatingIconColor,
-                              ),
-                            ),
+                      Transform.translate(
+                        offset: const Offset(0, -4),
+                        child: Text(
+                          item.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w600,
+                            color: selected
+                                ? AppColors.primaryGreen
+                                : unselectedColor,
                           ),
-                        ),
-                      ),
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        top: barTop,
-                        bottom: 0,
-                        child: Row(
-                          children: List.generate(items.length, (index) {
-                            final item = items[index];
-                            final selected = index == currentIndex;
-
-                            return Expanded(
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () {
-                                  HapticFeedback.selectionClick();
-                                  onTap(index);
-                                },
-                                child: Padding(
-                                  padding: const EdgeInsets.only(
-                                    top: 10,
-                                    bottom: 8,
-                                    left: 4,
-                                    right: 4,
-                                  ),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.end,
-                                    children: [
-                                      AnimatedOpacity(
-                                        opacity: selected ? 0.0 : 1.0,
-                                        duration:
-                                            const Duration(milliseconds: 160),
-                                        child: Icon(
-                                          item.icon,
-                                          size: 22,
-                                          color: item.isAccent
-                                              ? AppColors.white
-                                                  .withValues(alpha: 0.92)
-                                              : unselectedColor,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        child: AnimatedDefaultTextStyle(
-                                          duration: const Duration(
-                                            milliseconds: 200,
-                                          ),
-                                          style: TextStyle(
-                                            fontSize: 10.5,
-                                            fontWeight: selected
-                                                ? FontWeight.w700
-                                                : FontWeight.w500,
-                                            color: selected
-                                                ? AppColors.white
-                                                : unselectedColor,
-                                          ),
-                                          child: Text(
-                                            item.label,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            );
-                          }),
                         ),
                       ),
                     ],
-                  );
-                },
+                  ),
+                ),
               );
-            },
-          ),
+            }
+
+            return Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onTap(index);
+                },
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      selected ? item.activeIcon : item.icon,
+                      size: 23,
+                      color:
+                          selected ? AppColors.primaryGreen : unselectedColor,
+                    ),
+                    const SizedBox(height: 3),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        item.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight:
+                              selected ? FontWeight.w700 : FontWeight.w500,
+                          color: selected
+                              ? AppColors.primaryGreen
+                              : unselectedColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
         ),
       ),
-    ),
     );
-  }
-}
-
-class _CurvedNotchBarPainter extends CustomPainter {
-  _CurvedNotchBarPainter({
-    required this.centerX,
-    required this.itemWidth,
-    required this.barTop,
-    required this.barColor,
-    required this.borderColor,
-    required this.shadowColor,
-  });
-
-  final double centerX;
-  final double itemWidth;
-  final double barTop;
-  final Color barColor;
-  final Color borderColor;
-  final Color shadowColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    const bottomRadius = 24.0;
-    final notchHalfWidth = (itemWidth * 0.44).clamp(24.0, 32.0);
-    const notchDepth = 30.0;
-
-    final notchCenter = centerX.clamp(notchHalfWidth + 4, w - notchHalfWidth - 4);
-    final leftShoulder = (notchCenter - notchHalfWidth).clamp(4.0, w - 8.0);
-    final rightShoulder = (notchCenter + notchHalfWidth).clamp(8.0, w - 4.0);
-    final leftCorner = leftShoulder < 16.0 ? leftShoulder : 16.0;
-    final rightCorner = (w - rightShoulder) < 16.0 ? (w - rightShoulder) : 16.0;
-
-    final path = Path()
-      ..moveTo(0, barTop + leftCorner)
-      ..quadraticBezierTo(0, barTop, leftCorner, barTop);
-
-    if (leftShoulder > leftCorner) {
-      path.lineTo(leftShoulder, barTop);
-    }
-
-    path
-      ..cubicTo(
-        leftShoulder + (notchCenter - leftShoulder) * 0.45,
-        barTop,
-        notchCenter - (notchCenter - leftShoulder) * 0.45,
-        barTop + notchDepth,
-        notchCenter,
-        barTop + notchDepth,
-      )
-      ..cubicTo(
-        notchCenter + (rightShoulder - notchCenter) * 0.45,
-        barTop + notchDepth,
-        rightShoulder - (rightShoulder - notchCenter) * 0.45,
-        barTop,
-        rightShoulder,
-        barTop,
-      );
-
-    if (rightShoulder < w - rightCorner) {
-      path.lineTo(w - rightCorner, barTop);
-    }
-
-    path
-      ..quadraticBezierTo(w, barTop, w, barTop + rightCorner)
-      ..lineTo(w, h - bottomRadius)
-      ..quadraticBezierTo(w, h, w - bottomRadius, h)
-      ..lineTo(bottomRadius, h)
-      ..quadraticBezierTo(0, h, 0, h - bottomRadius)
-      ..close();
-
-    canvas.drawShadow(path, shadowColor, 10, false);
-
-    final fillPaint = Paint()
-      ..color = barColor
-      ..style = PaintingStyle.fill;
-    canvas.drawPath(path, fillPaint);
-
-    final strokePaint = Paint()
-      ..color = borderColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
-    canvas.drawPath(path, strokePaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _CurvedNotchBarPainter oldDelegate) {
-    return oldDelegate.centerX != centerX ||
-        oldDelegate.itemWidth != itemWidth ||
-        oldDelegate.barColor != barColor ||
-        oldDelegate.borderColor != borderColor;
   }
 }

@@ -1082,6 +1082,343 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
   }
 
+  Future<void> _showUpdateEmailDialog(AppState state) async {
+    final currentPwdCtrl = TextEditingController();
+    final newEmailCtrl = TextEditingController();
+    var obscurePwd = true;
+    var submitting = false;
+    String? errorText;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: !submitting,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Update Email'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Current: ${state.userEmail}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.charcoal.withValues(alpha: 0.7),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Verify your account first. A verification link will be sent to your new email before it changes.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.charcoal.withValues(alpha: 0.7),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: currentPwdCtrl,
+                  obscureText: obscurePwd,
+                  decoration: InputDecoration(
+                    labelText: 'Current Password',
+                    hintText: 'Enter current password to verify',
+                    isDense: true,
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        obscurePwd
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        size: 18,
+                      ),
+                      onPressed: () =>
+                          setDialogState(() => obscurePwd = !obscurePwd),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: newEmailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(
+                    labelText: 'New Email',
+                    hintText: 'newemail@example.com',
+                    isDense: true,
+                  ),
+                ),
+                if (errorText != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    errorText!,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.accentRed,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: submitting ? null : () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: submitting
+                  ? null
+                  : () async {
+                      final newEmail = newEmailCtrl.text.trim();
+                      final currentPwd = currentPwdCtrl.text;
+                      if (newEmail.isEmpty ||
+                          !newEmail.contains('@') ||
+                          !newEmail.contains('.')) {
+                        setDialogState(
+                          () => errorText = 'Please enter a valid new email.',
+                        );
+                        return;
+                      }
+                      setDialogState(() {
+                        submitting = true;
+                        errorText = null;
+                      });
+                      final res = await state.requestEmailUpdate(
+                        newEmail: newEmail,
+                        currentPassword: currentPwd,
+                      );
+                      if (!ctx.mounted) return;
+                      if (res.success) {
+                        setDialogState(() => submitting = false);
+                        Navigator.of(ctx).pop();
+                        if (mounted) {
+                          _emailController.text = state.userEmail;
+                          ScaffoldMessenger.of(context)
+                            ..clearSnackBars()
+                            ..showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  res.message ??
+                                      'Verification link sent to $newEmail.',
+                                ),
+                                backgroundColor: AppColors.primaryGreen,
+                              ),
+                            );
+                        }
+                      } else {
+                        setDialogState(() {
+                          submitting = false;
+                          errorText = res.errorMessage ??
+                              'Account verification failed.';
+                        });
+                      }
+                    },
+              child: submitting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Verify & Send Link'),
+            ),
+          ],
+        ),
+      ),
+    );
+    Future<void>.delayed(const Duration(milliseconds: 350), () {
+      currentPwdCtrl.dispose();
+      newEmailCtrl.dispose();
+    });
+  }
+
+  Future<void> _showChangePasswordDialog(AppState state) async {
+    final currentPwdCtrl = TextEditingController();
+    final newPwdCtrl = TextEditingController();
+    final confirmPwdCtrl = TextEditingController();
+    var obscureCurrent = true;
+    var obscureNew = true;
+    var obscureConfirm = true;
+    var submitting = false;
+    String? errorText;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: !submitting,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Change Password'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Verify your current password before setting a new password.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.charcoal.withValues(alpha: 0.7),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: currentPwdCtrl,
+                  obscureText: obscureCurrent,
+                  decoration: InputDecoration(
+                    labelText: 'Current Password',
+                    isDense: true,
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        obscureCurrent
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        size: 18,
+                      ),
+                      onPressed: () =>
+                          setDialogState(() => obscureCurrent = !obscureCurrent),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: newPwdCtrl,
+                  obscureText: obscureNew,
+                  decoration: InputDecoration(
+                    labelText: 'New Password',
+                    hintText: 'Minimum 6 characters',
+                    isDense: true,
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        obscureNew
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        size: 18,
+                      ),
+                      onPressed: () =>
+                          setDialogState(() => obscureNew = !obscureNew),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: confirmPwdCtrl,
+                  obscureText: obscureConfirm,
+                  decoration: InputDecoration(
+                    labelText: 'Confirm New Password',
+                    isDense: true,
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        obscureConfirm
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        size: 18,
+                      ),
+                      onPressed: () =>
+                          setDialogState(() => obscureConfirm = !obscureConfirm),
+                    ),
+                  ),
+                ),
+                if (errorText != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    errorText!,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.accentRed,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: submitting ? null : () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: submitting
+                  ? null
+                  : () async {
+                      final currentPwd = currentPwdCtrl.text;
+                      final newPwd = newPwdCtrl.text;
+                      final confirmPwd = confirmPwdCtrl.text;
+                      if (currentPwd.isEmpty) {
+                        setDialogState(
+                          () => errorText = 'Enter your current password.',
+                        );
+                        return;
+                      }
+                      if (newPwd.length < 6) {
+                        setDialogState(
+                          () => errorText =
+                              'New password must be at least 6 characters.',
+                        );
+                        return;
+                      }
+                      if (newPwd != confirmPwd) {
+                        setDialogState(
+                          () => errorText = 'New passwords do not match.',
+                        );
+                        return;
+                      }
+                      setDialogState(() {
+                        submitting = true;
+                        errorText = null;
+                      });
+                      final res = await state.changePassword(
+                        currentPassword: currentPwd,
+                        newPassword: newPwd,
+                      );
+                      if (!ctx.mounted) return;
+                      if (res.success) {
+                        setDialogState(() => submitting = false);
+                        Navigator.of(ctx).pop();
+                        if (mounted) {
+                          ScaffoldMessenger.of(context)
+                            ..clearSnackBars()
+                            ..showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  res.message ??
+                                      'Password updated successfully.',
+                                ),
+                                backgroundColor: AppColors.primaryGreen,
+                              ),
+                            );
+                        }
+                      } else {
+                        setDialogState(() {
+                          submitting = false;
+                          errorText = res.errorMessage ??
+                              'Could not update password.';
+                        });
+                      }
+                    },
+              child: submitting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Verify & Update'),
+            ),
+          ],
+        ),
+      ),
+    );
+    Future<void>.delayed(const Duration(milliseconds: 350), () {
+      currentPwdCtrl.dispose();
+      newPwdCtrl.dispose();
+      confirmPwdCtrl.dispose();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
@@ -1167,11 +1504,56 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                             keyboardType: TextInputType.phone,
                           ),
                           const SizedBox(height: 14),
-                          LakkiLabeledField(
-                            label: 'Email',
-                            hintText: 'you@gmail.com',
-                            controller: _emailController,
-                            keyboardType: TextInputType.emailAddress,
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text(
+                                    'Email',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.black,
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () =>
+                                        _showUpdateEmailDialog(state),
+                                    style: TextButton.styleFrom(
+                                      padding: EdgeInsets.zero,
+                                      minimumSize: const Size(0, 24),
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    child: const Text(
+                                      'Update Email',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.primaryGreen,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              TextField(
+                                controller: _emailController,
+                                readOnly: true,
+                                keyboardType: TextInputType.emailAddress,
+                                decoration: const InputDecoration(
+                                  hintText: 'you@gmail.com',
+                                  suffixIcon: Icon(
+                                    Icons.verified_user_outlined,
+                                    size: 18,
+                                    color: AppColors.primaryGreen,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 14),
                           Row(
@@ -1231,13 +1613,103 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                               state.updateProfile(
                                 name: _nameController.text,
                                 phone: _phoneController.text,
-                                email: _emailController.text,
+                                email: state.userEmail,
                                 district: _district,
                                 area: _areaController.text,
                               );
                               Navigator.of(context).pop();
                             },
                             child: const Text('Save Changes'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    LakkiFormCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text(
+                            'Account Security',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.black,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Account verification is required before changing email or password.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.charcoal.withValues(alpha: 0.7),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Material(
+                            color: Colors.transparent,
+                            child: ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryGreen
+                                      .withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Icon(
+                                  Icons.mark_email_read_outlined,
+                                  color: AppColors.primaryGreen,
+                                  size: 20,
+                                ),
+                              ),
+                              title: const Text(
+                                'Update Email',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text(
+                                state.userEmail,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => _showUpdateEmailDialog(state),
+                            ),
+                          ),
+                          const Divider(height: 1),
+                          Material(
+                            color: Colors.transparent,
+                            child: ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryGreen
+                                      .withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Icon(
+                                  Icons.lock_reset_outlined,
+                                  color: AppColors.primaryGreen,
+                                  size: 20,
+                                ),
+                              ),
+                              title: const Text(
+                                'Change Password',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: const Text(
+                                'Verify current password to update',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => _showChangePasswordDialog(state),
+                            ),
                           ),
                         ],
                       ),

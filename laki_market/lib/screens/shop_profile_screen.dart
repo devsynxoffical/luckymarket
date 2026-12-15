@@ -16,6 +16,144 @@ class ShopProfileScreen extends StatelessWidget {
 
   final String shopId;
 
+  Future<void> _showWriteReviewSheet(
+    BuildContext context,
+    ShopModel shop,
+    List<ListingItem> products,
+  ) async {
+    final state = AppScope.of(context);
+    if (!state.isLoggedIn) {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
+      );
+      return;
+    }
+    if (shop.ownerId == state.userId) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('You cannot review your own shop.')),
+      );
+      return;
+    }
+
+    int selectedRating = 5;
+    String? selectedProduct =
+        products.isNotEmpty ? products.first.title : null;
+    final commentCtrl = TextEditingController();
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                16,
+                16,
+                MediaQuery.of(ctx).viewInsets.bottom + 20,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Rate ${shop.name}',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(5, (index) {
+                      final star = index + 1;
+                      return IconButton(
+                        onPressed: () =>
+                            setSheetState(() => selectedRating = star),
+                        icon: Icon(
+                          star <= selectedRating
+                              ? Icons.star_rounded
+                              : Icons.star_border_rounded,
+                          color: AppColors.mutedAmber,
+                          size: 32,
+                        ),
+                      );
+                    }),
+                  ),
+                  if (products.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    DropdownButtonFormField<String?>(
+                      initialValue: selectedProduct,
+                      decoration: const InputDecoration(
+                        labelText: 'Product (optional)',
+                      ),
+                      items: [
+                        const DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text('General Shop Experience'),
+                        ),
+                        ...products.map(
+                          (p) => DropdownMenuItem<String?>(
+                            value: p.title,
+                            child: Text(
+                              p.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ],
+                      onChanged: (v) =>
+                          setSheetState(() => selectedProduct = v),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: commentCtrl,
+                    maxLines: 3,
+                    decoration: const InputDecoration(
+                      labelText: 'Your Review *',
+                      hintText: 'Share your experience with this shop or product...',
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  ElevatedButton(
+                    onPressed: () {
+                      final res = state.addShopReview(
+                        shopId: shop.id,
+                        rating: selectedRating,
+                        comment: commentCtrl.text,
+                        productTitle: selectedProduct,
+                      );
+                      if (!res.success) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Please enter at least 3 characters for your review.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                      Navigator.of(sheetCtx).pop();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Review submitted!')),
+                      );
+                    },
+                    child: const Text('Submit Review'),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+    commentCtrl.dispose();
+  }
+
   Future<void> _handleChat(BuildContext context, ShopModel shop) async {
     final state = AppScope.of(context);
     if (!state.isLoggedIn) {
@@ -160,7 +298,7 @@ class ShopProfileScreen extends StatelessWidget {
                                 const Icon(
                                   Icons.verified,
                                   size: 18,
-                                  color: AppColors.mutedAmber,
+                                  color: Color(0xFF1D9BF0),
                                 ),
                               ],
                             ],
@@ -174,6 +312,27 @@ class ShopProfileScreen extends StatelessWidget {
                               fontSize: 12.5,
                               color: onSurfaceVariant,
                             ),
+                          ),
+                          const SizedBox(height: 3),
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.star_rounded,
+                                size: 15,
+                                color: AppColors.mutedAmber,
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                state.shopReviewCount(shop.id) > 0
+                                    ? '${state.shopAverageRating(shop.id).toStringAsFixed(1)} (${state.shopReviewCount(shop.id)} reviews)'
+                                    : 'No reviews yet',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: onSurfaceVariant,
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -260,6 +419,164 @@ class ShopProfileScreen extends StatelessWidget {
                 );
               },
             ),
+          const SizedBox(height: 18),
+          Divider(height: 1, color: dividerColor),
+          _ShopReviewsSection(
+            shop: shop,
+            reviews: state.shopReviews(shop.id),
+            averageRating: state.shopAverageRating(shop.id),
+            onWriteReview: () => _showWriteReviewSheet(context, shop, products),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ShopReviewsSection extends StatelessWidget {
+  const _ShopReviewsSection({
+    required this.shop,
+    required this.reviews,
+    required this.averageRating,
+    required this.onWriteReview,
+  });
+
+  final ShopModel shop;
+  final List<ShopReview> reviews;
+  final double averageRating;
+  final VoidCallback onWriteReview;
+
+  @override
+  Widget build(BuildContext context) {
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    final onSurfaceVariant = Theme.of(context).colorScheme.onSurfaceVariant;
+    final dividerColor = Theme.of(context).dividerColor;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Shop Ratings & Reviews',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      reviews.isEmpty
+                          ? 'Be the first to rate this shop'
+                          : '${averageRating.toStringAsFixed(1)} ★ average from ${reviews.length} review(s)',
+                      style: TextStyle(fontSize: 12.5, color: onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: onWriteReview,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 40),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                ),
+                icon: const Icon(Icons.rate_review_outlined, size: 17),
+                label: const Text('Write Review'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (reviews.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Theme.of(context).cardColor,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: dividerColor),
+              ),
+              child: Text(
+                'No reviews yet. Tap Write Review to rate ${shop.name}.',
+                style: TextStyle(fontSize: 13, color: onSurfaceVariant),
+              ),
+            )
+          else
+            ...reviews.map(
+              (rev) => Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).cardColor,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: dividerColor),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            rev.reviewerName,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13.5,
+                              color: onSurface,
+                            ),
+                          ),
+                        ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: List.generate(
+                            5,
+                            (i) => Icon(
+                              i < rev.rating
+                                  ? Icons.star_rounded
+                                  : Icons.star_border_rounded,
+                              size: 15,
+                              color: AppColors.mutedAmber,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (rev.productTitle != null &&
+                        rev.productTitle!.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Product: ${rev.productTitle}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primaryGreen,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 4),
+                    Text(
+                      rev.comment,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.35,
+                        color: onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -288,7 +605,10 @@ class _ShopProductCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: dividerColor),
+          border: Border.all(
+            color: AppColors.primaryGreen,
+            width: 1.25,
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(

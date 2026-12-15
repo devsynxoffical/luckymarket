@@ -11,12 +11,16 @@ abstract final class DummyCatalog {
   static const String mobileImage = 'assets/images/products/mobile_a54.jpg';
   static const String propertyImage = 'assets/images/products/property_house.jpg';
   static const String shoesImage = 'assets/images/products/shoes_sneakers.jpg';
-  static const String tractorImage = 'assets/images/products/tractor_mf240.svg';
-  static const String clothingImage = 'assets/images/products/clothing_kurta.svg';
-  static const String groceryImage = 'assets/images/products/grocery_basmati.svg';
-  static const String furnitureImage = 'assets/images/products/furniture_sofa.svg';
+  static const String tractorImage =
+      'assets/images/categories/cat_agriculture.jpg';
+  static const String clothingImage =
+      'assets/images/categories/cat_clothing.jpg';
+  static const String groceryImage =
+      'assets/images/categories/cat_grocery.jpg';
+  static const String furnitureImage =
+      'assets/images/banners/banner_furniture.jpg';
   static const String electronicsImage =
-      'assets/images/products/electronics_laptop.svg';
+      'assets/images/banners/banner_electronics.jpg';
 
   static List<ListingItem> buildInitialListings() {
     return const [

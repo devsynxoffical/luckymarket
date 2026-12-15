@@ -1,0 +1,72 @@
+import '../models/banner_models.dart';
+
+/// Frontend promotional banner data source.
+/// Structured for future Admin Panel CRUD & scheduling without UI changes.
+abstract final class PromotionalBannersData {
+  static const List<PromotionalBanner> defaultBanners = [
+    PromotionalBanner(
+      id: 'banner_welcome',
+      title: 'Welcome to Laki Market',
+      subtitle: 'Buy, Sell & Discover Near You',
+      badgeText: 'Laki Market',
+      imageUrl: 'assets/images/banners/banner_welcome.jpg',
+      actionType: BannerActionType.none,
+      targetUrl: '/home',
+      backgroundColorHex: '#176B45|#AD0101',
+      sortOrder: 0,
+      isActive: true,
+    ),
+    PromotionalBanner(
+      id: 'banner_vehicles',
+      title: 'Find Your Next Ride',
+      subtitle: 'Explore Cars & Bikes Near You',
+      badgeText: 'Vehicles & Bikes',
+      imageUrl: 'assets/images/banners/banner_vehicles.jpg',
+      actionType: BannerActionType.category,
+      actionTarget: 'Vehicles',
+      targetUrl: '/category/Vehicles',
+      backgroundColorHex: '#AD0101|#111315',
+      sortOrder: 1,
+      isActive: true,
+    ),
+    PromotionalBanner(
+      id: 'banner_mobiles',
+      title: 'Upgrade Your Smartphone',
+      subtitle: 'Buy & Sell Mobiles on Laki Market',
+      badgeText: 'Mobile Phones',
+      imageUrl: 'assets/images/banners/banner_mobiles.jpg',
+      actionType: BannerActionType.category,
+      actionTarget: 'Mobiles',
+      targetUrl: '/category/Mobiles',
+      backgroundColorHex: '#111613|#176B45',
+      sortOrder: 2,
+      isActive: true,
+    ),
+    PromotionalBanner(
+      id: 'banner_electronics',
+      title: 'Discover Electronics',
+      subtitle: 'Find Gadgets, Laptops & More',
+      badgeText: 'Electronics',
+      imageUrl: 'assets/images/banners/banner_electronics.jpg',
+      actionType: BannerActionType.category,
+      actionTarget: 'Electronics',
+      targetUrl: '/category/Electronics',
+      backgroundColorHex: '#9A0303|#111315',
+      sortOrder: 3,
+      isActive: true,
+    ),
+    PromotionalBanner(
+      id: 'banner_furniture',
+      title: 'Make Your Home Better',
+      subtitle: 'Discover Furniture & Home Deals',
+      badgeText: 'Home & Furniture',
+      imageUrl: 'assets/images/banners/banner_furniture.jpg',
+      actionType: BannerActionType.category,
+      actionTarget: 'Furniture',
+      targetUrl: '/category/Furniture',
+      backgroundColorHex: '#176B45|#9A0303',
+      sortOrder: 4,
+      isActive: true,
+    ),
+  ];
+}

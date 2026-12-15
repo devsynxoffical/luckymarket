@@ -78,6 +78,10 @@ class BackendService {
   static const _kCustomListingsKey = 'lakki_custom_listings_v1';
   static const _kUserPhotoPathKey = 'lakki_user_photo_path_v1';
   static const _kShopsKey = 'lakki_shops_v1';
+  static const _kUserQuotaPrefix = 'lakki_user_free_ads_used_v1_';
+  static const _kUserSavedPrefix = 'lakki_user_saved_ids_v1_';
+  static const _kPaymentsKey = 'lakki_payment_transactions_v1';
+  static const _kShopReviewsKey = 'lakki_shop_reviews_v1';
   static const _kBannersKey = 'lakki_promo_banners_v1';
 
   static const int maxImagesPerPost = 15;
@@ -305,6 +309,79 @@ class BackendService {
     await prefs.setString(
       _kShopsKey,
       jsonEncode(shops.map((s) => s.toJson()).toList()),
+    );
+  }
+
+  Future<int?> loadUserFreeAdsUsed(String userId) async {
+    if (userId.isEmpty) return null;
+    final prefs = await _getPrefs();
+    return prefs.getInt('$_kUserQuotaPrefix$userId');
+  }
+
+  Future<void> saveUserFreeAdsUsed(String userId, int count) async {
+    if (userId.isEmpty) return;
+    final prefs = await _getPrefs();
+    await prefs.setInt('$_kUserQuotaPrefix$userId', count);
+  }
+
+  Future<List<String>?> loadUserSavedIds(String userId) async {
+    if (userId.isEmpty) return null;
+    final prefs = await _getPrefs();
+    return prefs.getStringList('$_kUserSavedPrefix$userId');
+  }
+
+  Future<void> saveUserSavedIds(String userId, List<String> ids) async {
+    if (userId.isEmpty) return;
+    final prefs = await _getPrefs();
+    await prefs.setStringList(
+      '$_kUserSavedPrefix$userId',
+      ids.toSet().toList(),
+    );
+  }
+
+  Future<List<PaymentTransactionRecord>> loadPayments() async {
+    final prefs = await _getPrefs();
+    final raw = prefs.getString(_kPaymentsKey);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      return decoded
+          .whereType<Map<String, dynamic>>()
+          .map(PaymentTransactionRecord.fromJson)
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> savePayments(List<PaymentTransactionRecord> payments) async {
+    final prefs = await _getPrefs();
+    await prefs.setString(
+      _kPaymentsKey,
+      jsonEncode(payments.map((p) => p.toJson()).toList()),
+    );
+  }
+
+  Future<List<ShopReview>> loadShopReviews() async {
+    final prefs = await _getPrefs();
+    final raw = prefs.getString(_kShopReviewsKey);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      return decoded
+          .whereType<Map<String, dynamic>>()
+          .map(ShopReview.fromJson)
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveShopReviews(List<ShopReview> reviews) async {
+    final prefs = await _getPrefs();
+    await prefs.setString(
+      _kShopReviewsKey,
+      jsonEncode(reviews.map((r) => r.toJson()).toList()),
     );
   }
 

@@ -10,6 +10,8 @@ import 'chat_details_screen.dart';
 import 'create_edit_shop_screen.dart';
 import 'listing_details_screen.dart';
 import 'shop_profile_screen.dart';
+import 'shop_subscription_screens.dart';
+import 'shop_verification_screen.dart';
 
 /// Simple seller management screen for My Shop.
 class ManageShopScreen extends StatelessWidget {
@@ -236,7 +238,7 @@ class ManageShopScreen extends StatelessWidget {
                       Icon(
                         Icons.verified,
                         size: 15,
-                        color: AppColors.mutedAmber,
+                        color: Color(0xFF1D9BF0),
                       ),
                       SizedBox(width: 4),
                       Text(
@@ -244,27 +246,137 @@ class ManageShopScreen extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.mutedAmber,
+                          color: Color(0xFF1D9BF0),
                         ),
                       ),
                     ],
                   ),
                 ],
                 const SizedBox(height: 12),
-                SizedBox(
+                Container(
                   width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) =>
-                              CreateEditShopScreen(existingShop: shop),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.edit_outlined, size: 17),
-                    label: Text(l10n.t('edit_shop')),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
                   ),
+                  decoration: BoxDecoration(
+                    color: shop.isSubscriptionActive
+                        ? AppColors.primaryGreen.withValues(alpha: 0.06)
+                        : AppColors.mutedAmber.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        shop.isSubscriptionActive
+                            ? Icons.workspace_premium_outlined
+                            : Icons.schedule_outlined,
+                        size: 16,
+                        color: shop.isSubscriptionActive
+                            ? AppColors.primaryGreen
+                            : AppColors.mutedAmber,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          shop.isSubscriptionActive
+                              ? 'Active Plan • ${shop.daysRemaining} day(s) left • Unlimited Ads'
+                              : shop.isTemporarilyDeactivated
+                                  ? 'Subscription Expired — Renew (PKR 300) to restore visibility'
+                                  : 'PKR 300 / 30 days subscription pending admin approval',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: onSurface,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  CreateEditShopScreen(existingShop: shop),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.edit_outlined, size: 17),
+                        label: Text(l10n.t('edit_shop')),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const ShopVerificationScreen(),
+                            ),
+                          );
+                        },
+                        icon: Icon(
+                          shop.showVerifiedBadge
+                              ? Icons.verified
+                              : Icons.verified_user_outlined,
+                          size: 17,
+                          color: shop.showVerifiedBadge
+                              ? const Color(0xFF1D9BF0)
+                              : AppColors.primaryGreen,
+                        ),
+                        label: Text(
+                          switch (shop.verificationStatus) {
+                            ShopVerificationStatus.notSubmitted =>
+                              'Get Verified',
+                            ShopVerificationStatus.pending => 'Pending',
+                            ShopVerificationStatus.verified =>
+                              'Identity Verified',
+                            ShopVerificationStatus.rejected => 'Resubmit',
+                          },
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  const ShopSubscriptionDetailsScreen(),
+                            ),
+                          );
+                        },
+                        child: const Text('Subscription Details'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  const ShopSubscriptionHistoryScreen(),
+                            ),
+                          );
+                        },
+                        child: const Text('History'),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -288,6 +400,16 @@ class ManageShopScreen extends StatelessWidget {
               ),
               TextButton(
                 onPressed: () {
+                  if (!shop.isSubscriptionActive) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Active PKR 300 shop subscription required to add shop products.',
+                        ),
+                      ),
+                    );
+                    return;
+                  }
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => AddEditShopProductScreen(shop: shop),
@@ -416,6 +538,92 @@ class ManageShopScreen extends StatelessWidget {
                 }),
               ),
             ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: shop.isSubscriptionActive
+                  ? AppColors.primaryGreen.withValues(alpha: 0.06)
+                  : AppColors.accentRed.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: shop.isSubscriptionActive
+                    ? AppColors.primaryGreen.withValues(alpha: 0.25)
+                    : AppColors.accentRed.withValues(alpha: 0.25),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      shop.isSubscriptionActive
+                          ? Icons.workspace_premium_outlined
+                          : Icons.warning_amber_rounded,
+                      size: 18,
+                      color: shop.isSubscriptionActive
+                          ? AppColors.primaryGreen
+                          : AppColors.accentRed,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        shop.isSubscriptionActive
+                            ? 'Subscription Active • ${shop.daysRemaining} day(s) left'
+                            : shop.isTemporarilyDeactivated
+                                ? 'Shop Temporarily Hidden (Expired)'
+                                : 'Subscription Pending Approval',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  shop.isSubscriptionActive
+                      ? 'Unlimited product listings enabled (PKR 300 / 30 days).'
+                      : 'PKR 300 / 30 days subscription is required for public visibility and unlimited product ads.',
+                  style: TextStyle(fontSize: 12.5, color: onSurfaceVariant),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  const ShopSubscriptionDetailsScreen(),
+                            ),
+                          );
+                        },
+                        child: const Text('Subscription Details'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  const ShopSubscriptionHistoryScreen(),
+                            ),
+                          );
+                        },
+                        child: const Text('History'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 18),
           Text(
             'Customer Enquiries (${enquiries.length})',

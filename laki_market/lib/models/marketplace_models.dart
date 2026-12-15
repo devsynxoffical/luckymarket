@@ -52,6 +52,8 @@ class ListingItem {
     this.titleUr,
     this.descriptionUr,
     this.videoDurationSeconds,
+    this.viewsCount = 0,
+    this.attributes = const {},
   });
 
   final String id;
@@ -83,12 +85,14 @@ class ListingItem {
   final String? brand;
   final String? whatsappPhone;
   final bool sameAsContactWhatsapp;
+  final int viewsCount;
   final double? latitude;
   final double? longitude;
   final String listingLanguage;
   final String? titleUr;
   final String? descriptionUr;
   final int? videoDurationSeconds;
+  final Map<String, String> attributes;
 
   bool get isShopOnly => visibility == ListingVisibility.shopOnly;
 
@@ -112,6 +116,28 @@ class ListingItem {
       name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '_');
 
   String get primaryImage => images.isNotEmpty ? images.first : '';
+
+  String get formattedPostDate {
+    if (createdAtMs > 0) {
+      final dt = DateTime.fromMillisecondsSinceEpoch(createdAtMs);
+      const months = [
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Dec',
+      ];
+      return '${dt.day} ${months[dt.month - 1]}';
+    }
+    return timeAgo;
+  }
 
   String get locationText => '$area, $district';
 
@@ -169,6 +195,8 @@ class ListingItem {
         if (descriptionUr != null) 'descriptionUr': descriptionUr,
         if (videoDurationSeconds != null)
           'videoDurationSeconds': videoDurationSeconds,
+        'viewsCount': viewsCount,
+        if (attributes.isNotEmpty) 'attributes': attributes,
       };
 
   factory ListingItem.fromJson(Map<String, dynamic> json) {
@@ -225,6 +253,11 @@ class ListingItem {
       descriptionUr: json['descriptionUr'] as String?,
       videoDurationSeconds:
           (json['videoDurationSeconds'] as num?)?.toInt(),
+      viewsCount: (json['viewsCount'] as num?)?.toInt() ?? 0,
+      attributes: (json['attributes'] as Map<String, dynamic>?)?.map(
+            (k, v) => MapEntry(k, v.toString()),
+          ) ??
+          const {},
     );
   }
 
@@ -256,6 +289,7 @@ class ListingItem {
     String? titleUr,
     String? descriptionUr,
     int? videoDurationSeconds,
+    int? viewsCount,
   }) {
     return ListingItem(
       id: id,
@@ -295,6 +329,7 @@ class ListingItem {
       descriptionUr: descriptionUr ?? this.descriptionUr,
       videoDurationSeconds:
           videoDurationSeconds ?? this.videoDurationSeconds,
+      viewsCount: viewsCount ?? this.viewsCount,
     );
   }
 }
