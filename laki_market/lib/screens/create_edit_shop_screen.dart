@@ -29,7 +29,6 @@ class _CreateEditShopScreenState extends State<CreateEditShopScreen> {
   late final TextEditingController _cityCtrl;
   late final TextEditingController _addressCtrl;
   late final TextEditingController _phoneCtrl;
-  final _paymentRefCtrl = TextEditingController();
 
   late String _category;
   String _logoPath = '';
@@ -60,7 +59,6 @@ class _CreateEditShopScreenState extends State<CreateEditShopScreen> {
     _cityCtrl.dispose();
     _addressCtrl.dispose();
     _phoneCtrl.dispose();
-    _paymentRefCtrl.dispose();
     super.dispose();
   }
 
@@ -100,14 +98,6 @@ class _CreateEditShopScreenState extends State<CreateEditShopScreen> {
 
   void _submit() {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    if (!_isEdit && _receiptPath.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please upload your PKR 300 payment receipt.'),
-        ),
-      );
-      return;
-    }
     setState(() => _submitting = true);
 
     final state = AppScope.of(context);
@@ -132,8 +122,6 @@ class _CreateEditShopScreenState extends State<CreateEditShopScreen> {
             contactNumber: _phoneCtrl.text,
             logoImage: _logoPath,
             coverImage: _coverPath,
-            paymentReferenceCode: _paymentRefCtrl.text,
-            paymentReceiptPath: _receiptPath,
           );
 
     if (!mounted) return;
@@ -290,64 +278,32 @@ class _CreateEditShopScreenState extends State<CreateEditShopScreen> {
             ),
             if (!_isEdit) ...[
               const SizedBox(height: 12),
-              PaymentInstructionsCard(
-                title: 'Shop Subscription (30 Days • Unlimited Ads)',
-                amountPkr: AppState.shopSubscriptionFeePkr,
-                adminWhatsapp:
-                    AppScope.of(context).ownerConfig.whatsappNumber ?? '',
-                onOpenWhatsApp: () async {
-                  final num = (AppScope.of(context)
-                              .ownerConfig
-                              .whatsappNumber ??
-                          '')
-                      .replaceAll(RegExp(r'[^0-9]'), '');
-                  final msg = Uri.encodeComponent(
-                    'Assalam-o-Alaikum, I am applying for a Laki Market Shop (${_nameCtrl.text.trim()}) and paying PKR 300.',
-                  );
-                  await launchUrl(
-                    Uri.parse('https://wa.me/$num?text=$msg'),
-                    mode: LaunchMode.externalApplication,
-                  );
-                },
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _paymentRefCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Payment Reference / TID *',
-                  hintText: 'e.g. TXN-300912',
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryGreen.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppColors.primaryGreen.withValues(alpha: 0.3),
+                  ),
                 ),
-                validator: (v) {
-                  if (_isEdit) return null;
-                  if (v == null || v.trim().length < 3) {
-                    return 'Enter your payment transaction reference.';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: _pickReceipt,
-                icon: const Icon(Icons.upload_file),
-                label: Text(
-                  _receiptPath.isEmpty
-                      ? 'Upload PKR 300 Payment Receipt *'
-                      : 'Receipt Selected (Change)',
+                child: const Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.storefront_outlined,
+                      color: AppColors.primaryGreen,
+                      size: 20,
+                    ),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'First-time Shop Creation is FREE! You get 5 free shop listings. After 5 free listings, a PKR 300/month subscription applies (pending dues suspend the shop while keeping all your data safe).',
+                        style: TextStyle(fontSize: 12.5, height: 1.4),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              if (_receiptPath.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(
-                  _receiptPath,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: onSurfaceVariant),
-                ),
-              ],
-              const SizedBox(height: 6),
-              Text(
-                'Your shop stays Pending until Admin verifies your PKR 300 receipt.',
-                style: TextStyle(fontSize: 12, color: onSurfaceVariant),
               ),
             ],
             const SizedBox(height: 18),

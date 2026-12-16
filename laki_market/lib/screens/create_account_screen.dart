@@ -145,31 +145,22 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                             children: [
                               Image.asset(
                                 'assets/images/logo.png',
-                                height: 64,
+                                height: 116,
                                 fit: BoxFit.contain,
                               ),
-                              const SizedBox(height: 3),
+                              const SizedBox(height: 5),
                               Text(
                                 'Join Pakistan\'s Trusted Marketplace',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
-                                  fontSize: 11.5,
+                                  fontSize: 12,
                                   color: onSurfaceVariant,
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        SizedBox(
-                          height: 86,
-                          width: double.infinity,
-                          child: Image.asset(
-                            'assets/images/login_collage.png',
-                            fit: BoxFit.contain,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 10),
                           TextFormField(
                             controller: _nameController,
                             textInputAction: TextInputAction.next,

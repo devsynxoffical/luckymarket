@@ -43,7 +43,7 @@ class TutorialsScreen extends StatelessWidget {
       steps: [
         'Your first 5 approved ads are free. From the 6th ad onwards, PKR 50 applies (or unlimited with an active Shop).',
         'Send the fee via EasyPaisa (03452652908) or Raast ID (03082652908) — Account Name: Guldar Shah.',
-        'Take a screenshot of the transaction receipt and note the Transaction Reference ID.',
+        'Take a screenshot of the payment receipt and upload it in the app.',
         'Upload the receipt in the Payment screen and wait for Admin approval.',
       ],
     ),

@@ -61,6 +61,7 @@ abstract class AuthBackendAdapter {
     required String newPassword,
   });
   Future<AuthUserInfo?> reloadCurrentUser();
+  Future<AuthActionResult> deleteAccount({String? currentPassword});
   Future<void> signOut();
 }
 
@@ -409,6 +410,37 @@ class FirebaseAuthAdapter implements AuthBackendAdapter {
   }
 
   @override
+  Future<AuthActionResult> deleteAccount({String? currentPassword}) async {
+    final auth = _auth;
+    final user = auth?.currentUser;
+    if (auth == null || user == null) {
+      return const AuthActionResult.ok(AuthUserInfo(uid: '', email: ''));
+    }
+    try {
+      if (currentPassword != null &&
+          currentPassword.isNotEmpty &&
+          (user.email ?? '').isNotEmpty) {
+        final cred = EmailAuthProvider.credential(
+          email: user.email!,
+          password: currentPassword,
+        );
+        await user.reauthenticateWithCredential(cred);
+      }
+      await user.delete();
+      try {
+        if (_googleInitialized) {
+          await GoogleSignIn.instance.signOut();
+        }
+      } catch (_) {}
+      return const AuthActionResult.ok(AuthUserInfo(uid: '', email: ''));
+    } on FirebaseAuthException catch (e) {
+      return AuthActionResult.fail(_mapFirebaseError(e));
+    } catch (e) {
+      return AuthActionResult.fail('Could not delete account: $e');
+    }
+  }
+
+  @override
   Future<void> signOut() async {
     try {
       await _auth?.signOut();
@@ -495,6 +527,9 @@ class AuthService {
       );
 
   Future<AuthUserInfo?> reloadCurrentUser() => _adapter.reloadCurrentUser();
+
+  Future<AuthActionResult> deleteAccount({String? currentPassword}) =>
+      _adapter.deleteAccount(currentPassword: currentPassword);
 
   Future<void> signOut() => _adapter.signOut();
 }

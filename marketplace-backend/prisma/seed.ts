@@ -248,13 +248,39 @@ async function main() {
   });
 
   await prisma.package.upsert({
-    where: { name: 'Featured Boost' },
-    update: {},
+    where: { name: '7 Days Featured' },
+    update: { price: '70.00', durationDays: 7, isFeatured: true, isActive: true },
     create: {
-      name: 'Featured Boost',
-      description: 'Featured listing badge for 14 days',
-      price: '250.00',
-      durationDays: 14,
+      name: '7 Days Featured',
+      description: 'Featured listing badge for 7 days',
+      price: '70.00',
+      durationDays: 7,
+      maxListings: 1,
+      isFeatured: true,
+    },
+  });
+
+  await prisma.package.upsert({
+    where: { name: '15 Days Featured' },
+    update: { price: '150.00', durationDays: 15, isFeatured: true, isActive: true },
+    create: {
+      name: '15 Days Featured',
+      description: 'Featured listing badge for 15 days',
+      price: '150.00',
+      durationDays: 15,
+      maxListings: 1,
+      isFeatured: true,
+    },
+  });
+
+  await prisma.package.upsert({
+    where: { name: '30 Days Featured' },
+    update: { price: '300.00', durationDays: 30, isFeatured: true, isActive: true },
+    create: {
+      name: '30 Days Featured',
+      description: 'Featured listing badge for 30 days',
+      price: '300.00',
+      durationDays: 30,
       maxListings: 1,
       isFeatured: true,
     },

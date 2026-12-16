@@ -16,8 +16,8 @@ export const createShopSchema = z.object({
 });
 
 export const applyShopSchema = createShopSchema.extend({
-  referenceCode: z.string().trim().min(3).max(120),
-  proofUrl: z.string().trim().url().max(500),
+  referenceCode: z.string().trim().min(3).max(120).optional(),
+  proofUrl: z.string().trim().url().max(500).optional(),
   receiptHash: z.string().trim().min(8).max(128).optional(),
 });
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -13,6 +14,7 @@ import '../l10n/app_localizations.dart';
 import '../models/marketplace_models.dart';
 import '../services/backend_service.dart';
 import '../services/location_service.dart';
+import '../services/pakistan_location_search_service.dart';
 import '../services/watermark_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
@@ -65,7 +67,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   String _province = 'KPK';
   String _district = 'Lakki Marwat';
   bool _negotiable = true;
-  bool _sameWhatsApp = true;
+  bool _sameWhatsApp = false;
   bool _useCurrentLocation = false;
   bool _detectingLocation = false;
   bool _showAreaSuggestions = false;
@@ -215,12 +217,15 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       final nextProvince =
           provinces.contains(area.province) ? area.province : _province;
       final districts = PakistanLocations.districtsFor(nextProvince);
-      final nextDistrict = districts.contains(area.district)
-          ? area.district
-          : (districts.isNotEmpty ? districts.first : area.district);
+      final matchedDistrict = districts.firstWhere(
+        (d) => d.toLowerCase() == area.district.toLowerCase(),
+        orElse: () => area.district.isNotEmpty
+            ? area.district
+            : (districts.isNotEmpty ? districts.first : _district),
+      );
       setState(() {
         _province = nextProvince;
-        _district = nextDistrict;
+        _district = matchedDistrict;
         _areaController.text = area.name;
         _latitude = area.latitude;
         _longitude = area.longitude;
@@ -788,14 +793,28 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     ];
   }
 
+  String _titleFromDescription(String description) {
+    final cleaned = description.trim();
+    if (cleaned.isEmpty) return '';
+    final firstLine = cleaned.split(RegExp(r'\r?\n')).first.trim();
+    final words =
+        firstLine.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    if (words.isEmpty) return '';
+    final snippet = words.take(6).join(' ');
+    if (snippet.length <= 45) return snippet;
+    return '${snippet.substring(0, 42).trimRight()}...';
+  }
+
   Future<void> _publishBuySell() async {
     final l10n = AppLocalizations.of(context);
     final isUr = AppScope.of(context).isUrdu;
-    final effectiveTitle = _titleController.text.trim();
+    final rawTitle = _titleController.text.trim();
+    final rawDesc = _descriptionController.text.trim();
+    final effectiveTitle =
+        rawTitle.isNotEmpty ? rawTitle : _titleFromDescription(rawDesc);
     final urTitle = isUr ? effectiveTitle : _titleUrController.text.trim();
     if (effectiveTitle.isEmpty) {
-      setState(() => _showAddMore = true);
-      _showError(l10n.t('enter_product_title_error'));
+      _showError('Please enter a description or product title.');
       return;
     }
     final price = int.tryParse(_priceController.text.trim()) ?? 0;
@@ -1095,6 +1114,11 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
 
   Future<void> _openAreaPickerSheet(List<String> areas) async {
     var query = '';
+    var searching = false;
+    String? searchError;
+    var dynamicResults = <LocationSuggestion>[];
+    final sessionToken = PakistanLocationSearchService.newSessionToken();
+    Timer? debounce;
     final allAreas = PakistanLocations.allAreas;
     final selected = await showModalBottomSheet<PakistanArea?>(
       context: context,
@@ -1106,31 +1130,15 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) {
           final q = query.trim().toLowerCase();
-          final inDistrict = allAreas
-              .where((a) =>
-                  a.district == _district &&
-                  (q.isEmpty || a.name.toLowerCase().contains(q)))
-              .toList();
-          final otherAreas = allAreas
-              .where((a) =>
-                  a.district != _district &&
-                  (q.isEmpty ||
+          final localMatches = q.isEmpty
+              ? allAreas.where((a) => a.district == _district).toList()
+              : allAreas
+                  .where((a) =>
                       a.name.toLowerCase().contains(q) ||
                       a.district.toLowerCase().contains(q) ||
-                      a.province.toLowerCase().contains(q)))
-              .toList();
-          final combined = <PakistanArea?>[
-            ...inDistrict,
-            if (q.isEmpty || 'other'.contains(q))
-              PakistanArea(
-                name: 'Other',
-                district: _district,
-                province: _province,
-                latitude: _latitude ?? 32.6079,
-                longitude: _longitude ?? 70.9114,
-              ),
-            if (q.isNotEmpty) ...otherAreas,
-          ];
+                      a.province.toLowerCase().contains(q))
+                  .toList();
+
           return SafeArea(
             child: Padding(
               padding: EdgeInsets.fromLTRB(
@@ -1154,9 +1162,50 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                     ),
                     const SizedBox(height: 10),
                     TextField(
-                      onChanged: (v) => setModalState(() => query = v),
+                      onChanged: (v) {
+                        setModalState(() {
+                          query = v;
+                          searchError = null;
+                        });
+                        debounce?.cancel();
+                        final trimmed = v.trim();
+                        if (trimmed.length < 2) {
+                          setModalState(() {
+                            searching = false;
+                            dynamicResults = const [];
+                          });
+                          return;
+                        }
+                        setModalState(() => searching = true);
+                        debounce = Timer(
+                          const Duration(milliseconds: 350),
+                          () async {
+                            try {
+                              final results =
+                                  await PakistanLocationSearchService.search(
+                                trimmed,
+                                districtHint: _district,
+                                sessionToken: sessionToken,
+                              );
+                              if (!ctx.mounted) return;
+                              setModalState(() {
+                                dynamicResults = results;
+                                searching = false;
+                              });
+                            } catch (_) {
+                              if (!ctx.mounted) return;
+                              setModalState(() {
+                                searching = false;
+                                searchError =
+                                    'Could not fetch online suggestions.';
+                              });
+                            }
+                          },
+                        );
+                      },
                       decoration: const InputDecoration(
-                        hintText: 'Search any area or city on map...',
+                        hintText:
+                            'Search any city, sector, colony or village...',
                         prefixIcon: Icon(
                           Icons.search,
                           color: AppColors.primaryGreen,
@@ -1164,55 +1213,124 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                         isDense: true,
                       ),
                     ),
+                    if (searching) ...[
+                      const SizedBox(height: 6),
+                      const LinearProgressIndicator(
+                        minHeight: 2,
+                        color: AppColors.primaryGreen,
+                      ),
+                    ],
+                    if (searchError != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        searchError!,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.accentRed,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     Expanded(
-                      child: combined.isEmpty
-                          ? const Center(
-                              child: Text('No matching area found.'),
-                            )
-                          : ListView.separated(
-                              itemCount: combined.length,
-                              separatorBuilder: (_, _) => Divider(
-                                height: 1,
-                                color: Theme.of(ctx)
-                                    .dividerColor
-                                    .withValues(alpha: 0.45),
-                              ),
-                              itemBuilder: (ctx, i) {
-                                final area = combined[i]!;
-                                final isCurrent =
-                                    _areaController.text.trim() == area.name &&
-                                        _district == area.district;
-                                return ListTile(
-                                  dense: true,
-                                  title: Text(
-                                    area.name,
-                                    style: TextStyle(
-                                      fontWeight: isCurrent
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                      color: isCurrent
-                                          ? AppColors.primaryGreen
-                                          : Theme.of(ctx)
-                                              .colorScheme
-                                              .onSurface,
+                      child: ListView(
+                        children: [
+                          if (dynamicResults.isNotEmpty) ...[
+                            ...dynamicResults.map(
+                              (s) => ListTile(
+                                dense: true,
+                                leading: const Icon(
+                                  Icons.location_on_outlined,
+                                  color: AppColors.primaryGreen,
+                                  size: 18,
+                                ),
+                                title: Text(
+                                  s.name,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  s.parentLocation,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 11.5),
+                                ),
+                                onTap: () async {
+                                  final detailed =
+                                      await PakistanLocationSearchService
+                                          .fetchGooglePlaceDetails(
+                                    s,
+                                    sessionToken: sessionToken,
+                                  );
+                                  if (!ctx.mounted) return;
+                                  final chosen = detailed ?? s;
+                                  Navigator.of(ctx).pop(
+                                    PakistanArea(
+                                      name: chosen.name,
+                                      district: chosen.district,
+                                      province: chosen.province,
+                                      latitude: chosen.latitude ?? 32.6079,
+                                      longitude: chosen.longitude ?? 70.9114,
                                     ),
-                                  ),
-                                  subtitle: Text(
-                                    '${area.district}, ${area.province}',
-                                    style: const TextStyle(fontSize: 11.5),
-                                  ),
-                                  trailing: isCurrent
-                                      ? const Icon(
-                                          Icons.check,
-                                          color: AppColors.primaryGreen,
-                                          size: 18,
-                                        )
-                                      : null,
-                                  onTap: () => Navigator.of(ctx).pop(area),
-                                );
-                              },
+                                  );
+                                },
+                              ),
                             ),
+                            const Divider(height: 1),
+                          ],
+                          ...localMatches.map((area) {
+                            final isCurrent =
+                                _areaController.text.trim() == area.name &&
+                                    _district == area.district;
+                            return ListTile(
+                              dense: true,
+                              title: Text(
+                                area.name,
+                                style: TextStyle(
+                                  fontWeight: isCurrent
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: isCurrent
+                                      ? AppColors.primaryGreen
+                                      : Theme.of(ctx).colorScheme.onSurface,
+                                ),
+                              ),
+                              subtitle: Text(
+                                '${area.district}, ${area.province}',
+                                style: const TextStyle(fontSize: 11.5),
+                              ),
+                              trailing: isCurrent
+                                  ? const Icon(
+                                      Icons.check,
+                                      color: AppColors.primaryGreen,
+                                      size: 18,
+                                    )
+                                  : null,
+                              onTap: () => Navigator.of(ctx).pop(area),
+                            );
+                          }),
+                          if (q.isNotEmpty)
+                            ListTile(
+                              dense: true,
+                              leading: const Icon(
+                                Icons.add_location_alt_outlined,
+                                color: AppColors.primaryGreen,
+                                size: 18,
+                              ),
+                              title: Text('Use custom location: "${query.trim()}"'),
+                              subtitle: Text('$_district, $_province'),
+                              onTap: () => Navigator.of(ctx).pop(
+                                PakistanArea(
+                                  name: query.trim(),
+                                  district: _district,
+                                  province: _province,
+                                  latitude: _latitude ?? 32.6079,
+                                  longitude: _longitude ?? 70.9114,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -1222,6 +1340,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         },
       ),
     );
+    debounce?.cancel();
     if (!mounted || selected == null) return;
     setState(() {
       _province = selected.province;
@@ -1247,7 +1366,14 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         children: [
           if (!_isEditing) const LakkiTabHeader(title: 'Create Post'),
           Expanded(
-            child: SingleChildScrollView(
+            child: Theme(
+              data: Theme.of(context).copyWith(
+                inputDecorationTheme:
+                    Theme.of(context).inputDecorationTheme.copyWith(
+                          fillColor: Theme.of(context).cardColor,
+                        ),
+              ),
+              child: SingleChildScrollView(
               physics: const ClampingScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
               child: Column(
@@ -1357,11 +1483,39 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                         borderRadius: BorderRadius.circular(8),
                                         child: LakkiListingImage(
                                           path: _photos[i],
-                                          width: 60,
-                                          height: 52,
+                                          width: 72,
+                                          height: 62,
                                           fit: BoxFit.cover,
                                         ),
                                       ),
+                                      if (i == 0)
+                                        Positioned(
+                                          left: 4,
+                                          right: 4,
+                                          bottom: 4,
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.primaryGreen,
+                                              borderRadius:
+                                                  BorderRadius.circular(5),
+                                            ),
+                                            child: const Text(
+                                              'Cover',
+                                              textAlign: TextAlign.center,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w700,
+                                                color: AppColors.white,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
                                       Positioned(
                                         top: -5,
                                         right: -5,
@@ -1699,82 +1853,150 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: InkWell(
-                          onTap: _openDistrictPickerSheet,
-                          borderRadius: BorderRadius.circular(10),
-                          child: InputDecorator(
-                            decoration: const InputDecoration(
-                              isDense: true,
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 9,
-                              ),
-                              labelText: 'District / ضلع',
-                              suffixIcon: Icon(
-                                Icons.search,
-                                color: AppColors.primaryGreen,
-                                size: 18,
-                              ),
-                            ),
-                            child: Text(
-                              _district,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 13),
+                  const SizedBox(height: 6),
+                  InkWell(
+                    onTap: _detectingLocation
+                        ? null
+                        : () => _toggleUseCurrentLocation(!_useCurrentLocation),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: Checkbox(
+                              value: _useCurrentLocation,
+                              visualDensity: VisualDensity.compact,
+                              activeColor: AppColors.primaryGreen,
+                              onChanged: _detectingLocation
+                                  ? null
+                                  : _toggleUseCurrentLocation,
                             ),
                           ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Use my current location',
+                            style: TextStyle(fontSize: 12, color: onSurface),
+                          ),
+                          if (_detectingLocation) ...[
+                            const SizedBox(width: 8),
+                            const SizedBox(
+                              width: 12,
+                              height: 12,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          ],
+                          if (_useCurrentLocation && !_detectingLocation) ...[
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '(${_areaController.text}, $_district)',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.primaryGreen,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'District / ضلع',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            InkWell(
+                              onTap: _openDistrictPickerSheet,
+                              borderRadius: BorderRadius.circular(10),
+                              child: InputDecorator(
+                                decoration: const InputDecoration(
+                                  isDense: true,
+                                  contentPadding: EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 9,
+                                  ),
+                                  suffixIcon: Icon(
+                                    Icons.search,
+                                    color: AppColors.primaryGreen,
+                                    size: 18,
+                                  ),
+                                ),
+                                child: Text(
+                                  '$_district, $_province',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 13),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: InkWell(
-                          onTap: () {
-                            setState(() => _showAreaSuggestions = false);
-                            _openAreaPickerSheet(areaSuggestions);
-                          },
-                          borderRadius: BorderRadius.circular(10),
-                          child: InputDecorator(
-                            decoration: const InputDecoration(
-                              isDense: true,
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 9,
-                              ),
-                              labelText: 'Area / علاقہ',
-                              suffixIcon: Icon(
-                                Icons.search,
-                                color: AppColors.primaryGreen,
-                                size: 18,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Area / علاقہ',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: onSurface,
                               ),
                             ),
-                            child: Text(
-                              _areaController.text.trim().isEmpty
-                                  ? 'Select area'
-                                  : _areaController.text.trim(),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 13),
+                            const SizedBox(height: 4),
+                            InkWell(
+                              onTap: () {
+                                setState(() => _showAreaSuggestions = false);
+                                _openAreaPickerSheet(areaSuggestions);
+                              },
+                              borderRadius: BorderRadius.circular(10),
+                              child: InputDecorator(
+                                decoration: const InputDecoration(
+                                  isDense: true,
+                                  contentPadding: EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 9,
+                                  ),
+                                  suffixIcon: Icon(
+                                    Icons.search,
+                                    color: AppColors.primaryGreen,
+                                    size: 18,
+                                  ),
+                                ),
+                                child: Text(
+                                  _areaController.text.trim().isEmpty
+                                      ? 'Select area'
+                                      : _areaController.text.trim(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 13),
+                                ),
+                              ),
                             ),
-                          ),
+                          ],
                         ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 4),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Province / صوبہ: $_province',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.primaryGreen,
-                      ),
-                    ),
                   ),
                   if (_showAreaSuggestions) ...[
                     Builder(
@@ -1848,59 +2070,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                       },
                     ),
                   ],
-                  const SizedBox(height: 4),
-                  InkWell(
-                    onTap: _detectingLocation
-                        ? null
-                        : () => _toggleUseCurrentLocation(!_useCurrentLocation),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: Checkbox(
-                              value: _useCurrentLocation,
-                              visualDensity: VisualDensity.compact,
-                              activeColor: AppColors.primaryGreen,
-                              onChanged: _detectingLocation
-                                  ? null
-                                  : _toggleUseCurrentLocation,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Use my current location',
-                            style: TextStyle(fontSize: 12, color: onSurface),
-                          ),
-                          if (_detectingLocation) ...[
-                            const SizedBox(width: 8),
-                            const SizedBox(
-                              width: 12,
-                              height: 12,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          ],
-                          if (_useCurrentLocation && !_detectingLocation) ...[
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                '(${_areaController.text}, $_district)',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.primaryGreen,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
                   const SizedBox(height: 6),
                   Text(
                     'Description / تفصیل',
@@ -1991,7 +2160,9 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                           : Icons.add_circle_outline,
                       size: 18,
                     ),
-                    label: Text(_showAddMore ? 'Hide Details' : 'Add More'),
+                    label: Text(
+                      _showAddMore ? 'Hide Details' : 'Add More (Optional)',
+                    ),
                   ),
                   if (_showAddMore) ...[
                     const SizedBox(height: 8),
@@ -2008,7 +2179,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Title / عنوان *',
+                            'Title / عنوان (Optional)',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
@@ -2056,9 +2227,10 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
               ),
             ),
           ),
-        ],
-      ),
-    );
+        ),
+      ],
+    ),
+  );
     if (!_isEditing) return content;
     return Scaffold(
       appBar: AppBar(title: const Text('Edit Post')),

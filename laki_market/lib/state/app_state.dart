@@ -209,6 +209,11 @@ class AppState extends ChangeNotifier {
       .where((e) => !_blockedUsers.containsKey(e.effectiveOwnerId))
       .toList();
 
+  void clearRecentlyViewed() {
+    _recentlyViewedIds.clear();
+    notifyListeners();
+  }
+
   List<ChatThread> get chats => List.unmodifiable(
         _chats.where((c) => !_blockedUsers.containsKey(c.effectivePeerId)),
       );
@@ -507,6 +512,36 @@ class AppState extends ChangeNotifier {
     await _authService.signOut();
     await _backend.clearSession();
     notifyListeners();
+  }
+
+  Future<BackendActionResult> deleteAccount({String? currentPassword}) async {
+    if (BackendConfig.isApiEnabled) {
+      final resp = await const ApiClient().delete('/api/v1/users/me');
+      if (!resp.ok && resp.statusCode != 404) {
+        return BackendActionResult(
+          success: false,
+          errorKey: resp.message ?? 'Could not delete account.',
+        );
+      }
+    }
+    final authRes = await _authService.deleteAccount(
+      currentPassword: currentPassword,
+    );
+    if (!authRes.success) {
+      return BackendActionResult(
+        success: false,
+        errorKey: authRes.errorMessage ?? 'Could not delete account.',
+      );
+    }
+    final uid = _userId;
+    _listings.removeWhere((e) => e.effectiveOwnerId == uid);
+    _shops.removeWhere((s) => s.ownerId == uid);
+    _savedIds.clear();
+    _recentlyViewedIds.clear();
+    _persistCustomListings();
+    await _backend.saveShops(_shops);
+    await logout();
+    return const BackendActionResult(success: true);
   }
 
   void setDistrict(String district) {
@@ -1802,8 +1837,11 @@ class AppState extends ChangeNotifier {
       contactNumber: contactNumber.trim(),
       logoImage: logoImage.trim(),
       coverImage: coverImage.trim(),
-      approvalStatus: ShopApprovalStatus.pending,
-      subscriptionStatus: ShopSubscriptionStatus.pending,
+      approvalStatus:
+          hasReceipt ? ShopApprovalStatus.pending : ShopApprovalStatus.approved,
+      subscriptionStatus: hasReceipt
+          ? ShopSubscriptionStatus.pending
+          : ShopSubscriptionStatus.active,
       isVerified: isUserIdentityVerified,
       verificationStatus: isUserIdentityVerified
           ? ShopVerificationStatus.verified
@@ -2512,6 +2550,35 @@ class AppState extends ChangeNotifier {
         errorKey: 'shop_subscription_inactive',
       );
     }
+    final isFreeStarterTier = shop.subscriptionExpiresAtMs == null &&
+        shop.subscriptionStatus == ShopSubscriptionStatus.active;
+    if (isFreeStarterTier) {
+      final existingCount =
+          _listings.where((e) => e.shopId == shopId && e.isShopOnly).length;
+      if (existingCount >= freeAdsLimit) {
+        _shops[shopIndex] = shop.copyWith(
+          subscriptionStatus: ShopSubscriptionStatus.expired,
+        );
+        _notifications = [
+          AppNotification(
+            id: 'notif_shop_quota_${DateTime.now().millisecondsSinceEpoch}',
+            title: 'Shop Subscription Required',
+            body:
+                'Free 5-listing limit reached for "${shop.name}". Pay PKR 300/month to reactivate your shop. All your data is safe.',
+            time: 'Just now',
+            kind: NotificationKind.payment,
+            isUnread: true,
+          ),
+          ..._notifications,
+        ];
+        unawaited(_backend.saveShops(_shops));
+        notifyListeners();
+        return const BackendActionResult(
+          success: false,
+          errorKey: 'shop_subscription_inactive',
+        );
+      }
+    }
     if (title.trim().isEmpty ||
         pricePkr <= 0 ||
         category.trim().isEmpty ||
@@ -3097,19 +3164,19 @@ class AppState extends ChangeNotifier {
     PromotionPackage(
       id: 'promo_7d',
       name: '7 Days Featured',
-      pricePkr: 150,
+      pricePkr: 70,
       durationDays: 7,
     ),
     PromotionPackage(
       id: 'promo_15d',
       name: '15 Days Featured',
-      pricePkr: 300,
+      pricePkr: 150,
       durationDays: 15,
     ),
     PromotionPackage(
       id: 'promo_30d',
       name: '30 Days Featured',
-      pricePkr: 500,
+      pricePkr: 300,
       durationDays: 30,
     ),
   ];

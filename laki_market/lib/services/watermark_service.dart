@@ -10,7 +10,7 @@ import 'package:flutter/services.dart';
 /// Permanently embeds a single subtle diagonal Laki Market logo watermark
 /// onto product listing images before upload (logo only, no text).
 abstract final class WatermarkService {
-  static const double watermarkOpacity = 0.09; // 9% (between 8% and 10%)
+  static const double watermarkOpacity = 0.45; // Clearly visible yet balanced
   static const double watermarkAngleRadians = -35 * math.pi / 180; // bottom-left to top-right
   static const String logoAssetPath = 'assets/images/logo.png';
   static final Set<String> _processedPaths = <String>{};
@@ -69,7 +69,7 @@ abstract final class WatermarkService {
       // Logo only — no text, brand name, or extra symbol.
       if (logo != null) {
         final minDim = math.min(width, height).toDouble();
-        final logoSize = (minDim * 0.28).clamp(48.0, 260.0);
+        final logoSize = (minDim * 0.42).clamp(80.0, 380.0);
         final aspect = logo.width / math.max(1, logo.height);
         final drawW = aspect >= 1 ? logoSize : logoSize * aspect;
         final drawH = aspect >= 1 ? logoSize / aspect : logoSize;

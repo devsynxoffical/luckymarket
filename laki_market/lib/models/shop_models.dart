@@ -466,7 +466,7 @@ class ShopModel {
   bool get isSubscriptionActive {
     if (!isApproved || isTemporarilyDeactivated) return false;
     if (subscriptionStatus != ShopSubscriptionStatus.active) return false;
-    if (subscriptionExpiresAtMs == null) return false;
+    if (subscriptionExpiresAtMs == null) return true;
     return subscriptionExpiresAtMs! > DateTime.now().millisecondsSinceEpoch;
   }
 

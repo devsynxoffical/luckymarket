@@ -328,11 +328,11 @@ void main() {
 
       // Open Add More, enter product title, then cancel camera -> title must be preserved
       await tester.scrollUntilVisible(
-        find.text('Add More'),
+        find.text('Add More (Optional)'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.tap(find.text('Add More'));
+      await tester.tap(find.text('Add More (Optional)'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.widgetWithText(TextField, 'e.g., Honda CG 125 2023'),
@@ -789,7 +789,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Punjab'), findsWidgets);
-      expect(find.text('Lahore'), findsWidgets);
+      expect(find.text('Lahore, Punjab'), findsWidgets);
     });
 
     testWidgets(
@@ -832,8 +832,8 @@ void main() {
       state.setLanguage(isUrdu: false);
       await tester.pumpAndSettle();
 
-      // Unchecking same WhatsApp reveals separate WhatsApp field
-      expect(find.text('WhatsApp number'), findsNothing);
+      // Same as WhatsApp is unchecked by default, revealing separate WhatsApp field; checking hides it
+      expect(find.text('WhatsApp number'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('WhatsApp same as phone / واٹس ایپ یہی ہے'),
         200,
@@ -843,7 +843,7 @@ void main() {
         find.text('WhatsApp same as phone / واٹس ایپ یہی ہے'),
       );
       await tester.pumpAndSettle();
-      expect(find.text('WhatsApp number'), findsOneWidget);
+      expect(find.text('WhatsApp number'), findsNothing);
 
       // State enforces 5-minute (300s) video limit
       final overLimit = state.createPost(
@@ -1111,13 +1111,13 @@ void main() {
       );
       expect(created.success, isTrue);
       final myShop = seller.myShop!;
-      expect(myShop.approvalStatus, ShopApprovalStatus.pending);
+      expect(myShop.approvalStatus, ShopApprovalStatus.approved);
       expect(myShop.isVerified, isFalse);
 
-      // Pending shop is not visible publicly
+      // Free starter shop is visible publicly while active
       expect(
         seller.publicShops.any((s) => s.id == myShop.id),
-        isFalse,
+        isTrue,
       );
 
       // One shop per user
@@ -1204,7 +1204,7 @@ void main() {
     });
 
     testWidgets(
-        'SplashScreen skips onboarding and routes logged-out user to SignInScreen',
+        'SplashScreen routes logged-out user directly to MainShellScreen as guest',
         (tester) async {
       final loggedOutState = AppState();
       await tester.pumpWidget(
@@ -1212,8 +1212,8 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
-      expect(find.byType(SignInScreen), findsOneWidget);
-      expect(find.text('Welcome Back!'), findsOneWidget);
+      expect(find.byType(MainShellScreen), findsOneWidget);
+      expect(find.byType(SignInScreen), findsNothing);
     });
 
     testWidgets(
@@ -1789,13 +1789,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Title / عنوان'), findsNothing);
       await tester.scrollUntilVisible(
-        find.text('Add More'),
+        find.text('Add More (Optional)'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.tap(find.text('Add More'));
+      await tester.tap(find.text('Add More (Optional)'));
       await tester.pumpAndSettle();
-      expect(find.text('Title / عنوان *'), findsOneWidget);
+      expect(find.text('Title / عنوان (Optional)'), findsOneWidget);
       expect(find.text('Fuel Type'), findsOneWidget);
       expect(find.byType(DropdownButtonFormField<String>), findsWidgets);
 
@@ -1842,8 +1842,8 @@ void main() {
       );
       expect(state.myShop!.isVerified, isTrue);
 
-      // 7. Watermark opacity is between 8% and 10%
-      expect(WatermarkService.watermarkOpacity, inInclusiveRange(0.08, 0.10));
+      // 7. Watermark opacity is clearly visible (45%)
+      expect(WatermarkService.watermarkOpacity, 0.45);
 
       // 8. Categories include unified Property and all OLX categories
       const expectedOlx = [
@@ -2167,6 +2167,12 @@ class _FakeAuthAdapter implements AuthBackendAdapter {
 
   @override
   Future<AuthUserInfo?> reloadCurrentUser() async => _user;
+
+  @override
+  Future<AuthActionResult> deleteAccount({String? currentPassword}) async {
+    _user = null;
+    return const AuthActionResult.ok(AuthUserInfo(uid: '', email: ''));
+  }
 
   @override
   Future<void> signOut() async {

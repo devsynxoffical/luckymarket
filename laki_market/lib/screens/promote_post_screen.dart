@@ -16,16 +16,9 @@ class PromotePostScreen extends StatefulWidget {
 }
 
 class _PromotePostScreenState extends State<PromotePostScreen> {
-  final _refController = TextEditingController();
   String _selectedPkgId = 'promo_7d';
   String? _receiptPath;
   bool _submitting = false;
-
-  @override
-  void dispose() {
-    _refController.dispose();
-    super.dispose();
-  }
 
   Future<void> _pickReceipt() async {
     try {
@@ -40,16 +33,6 @@ class _PromotePostScreenState extends State<PromotePostScreen> {
   }
 
   Future<void> _submit(AppState state) async {
-    final ref = _refController.text.trim();
-    if (ref.length < 4) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Enter your payment transaction reference ID.'),
-          backgroundColor: AppColors.accentRed,
-        ),
-      );
-      return;
-    }
     if (_receiptPath == null || _receiptPath!.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -63,7 +46,7 @@ class _PromotePostScreenState extends State<PromotePostScreen> {
     final res = await state.submitListingPromotion(
       listingId: widget.listing.id,
       packageId: _selectedPkgId,
-      referenceCode: ref,
+      referenceCode: 'PROMO-${DateTime.now().millisecondsSinceEpoch}',
       proofPath: _receiptPath!,
     );
     if (!mounted) return;
@@ -154,14 +137,6 @@ class _PromotePostScreenState extends State<PromotePostScreen> {
             amountPkr: selectedPkg.pricePkr,
             adminWhatsapp: state.ownerConfig.whatsappNumber ?? '',
             referenceId: 'PROMO-${widget.listing.id.toUpperCase()}',
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _refController,
-            decoration: const InputDecoration(
-              labelText: 'Transaction Reference ID *',
-              hintText: 'e.g. EP-98451234',
-            ),
           ),
           const SizedBox(height: 10),
           OutlinedButton.icon(

@@ -616,38 +616,44 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                           ],
                         ),
                         const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 14,
-                          runSpacing: 6,
+                        Row(
                           children: [
-                            _MetaTag(
-                              icon: Icons.category_outlined,
-                              label: (item.subcategory != null &&
-                                      item.subcategory!.isNotEmpty)
-                                  ? '${item.category} • ${item.subcategory}'
-                                  : item.category,
-                            ),
-                            InkWell(
-                              onTap: () => state.contactService.openMapLocation(
-                                latitude: item.latitude,
-                                longitude: item.longitude,
-                                addressQuery:
-                                    '${item.area}, ${item.district}, ${item.province}, Pakistan',
-                              ),
+                            Flexible(
                               child: _MetaTag(
-                                icon: Icons.location_on_outlined,
-                                label: item.locationText,
+                                icon: Icons.category_outlined,
+                                label: (item.subcategory != null &&
+                                        item.subcategory!.isNotEmpty)
+                                    ? item.subcategory!
+                                    : item.category,
                               ),
                             ),
+                            const SizedBox(width: 10),
                             _MetaTag(
                               icon: Icons.schedule_outlined,
-                              label: item.postedLabel,
+                              label: item.timeAgo,
                             ),
+                            const SizedBox(width: 10),
                             _MetaTag(
                               icon: Icons.visibility_outlined,
-                              label: '${state.viewsFor(item.id) > 0 ? state.viewsFor(item.id) : 1} views',
+                              label:
+                                  '${state.viewsFor(item.id) > 0 ? state.viewsFor(item.id) : 1} views',
                             ),
                           ],
+                        ),
+                        const SizedBox(height: 6),
+                        InkWell(
+                          onTap: () => state.contactService.openMapLocation(
+                            latitude: item.latitude,
+                            longitude: item.longitude,
+                            addressQuery:
+                                '${item.area}, ${item.district}, ${item.province}, Pakistan',
+                          ),
+                          child: _MetaTag(
+                            icon: Icons.location_on_outlined,
+                            label: item.locationText,
+                            color: AppColors.primaryGreen,
+                            underline: true,
+                          ),
                         ),
                         if (item.attributes.isNotEmpty) ...[
                           const SizedBox(height: 12),
@@ -860,6 +866,10 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                               const _SafetyTipRow(
                                 text:
                                     'Never pay or transfer anything in advance before inspecting the product.',
+                              ),
+                              const _SafetyTipRow(
+                                text:
+                                    'Lakki Market does not charge any commission on deals, and the platform is not responsible for any loss, fraud, dispute, or issue arising from transactions between buyers and sellers.',
                               ),
                             ],
                           ),
@@ -1188,25 +1198,40 @@ class _CircleAction extends StatelessWidget {
 }
 
 class _MetaTag extends StatelessWidget {
-  const _MetaTag({required this.icon, required this.label});
+  const _MetaTag({
+    required this.icon,
+    required this.label,
+    this.color,
+    this.underline = false,
+  });
 
   final IconData icon;
   final String label;
+  final Color? color;
+  final bool underline;
 
   @override
   Widget build(BuildContext context) {
-    final onSurfaceVariant = Theme.of(context).colorScheme.onSurfaceVariant;
+    final effectiveColor =
+        color ?? Theme.of(context).colorScheme.onSurfaceVariant;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 15, color: onSurfaceVariant),
+        Icon(icon, size: 15, color: effectiveColor),
         const SizedBox(width: 5),
         Flexible(
           child: Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12.5, color: onSurfaceVariant),
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: color != null ? FontWeight.w600 : FontWeight.w400,
+              color: effectiveColor,
+              decoration:
+                  underline ? TextDecoration.underline : TextDecoration.none,
+              decorationColor: effectiveColor,
+            ),
           ),
         ),
       ],

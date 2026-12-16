@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:geolocator/geolocator.dart';
 
 import '../data/pakistan_locations.dart';
+import 'pakistan_location_search_service.dart';
 
 enum LocationFetchStatus {
   success,
@@ -51,8 +52,8 @@ class GeolocatorPlatformAdapter implements LocationPlatformAdapter {
   @override
   Future<Position> getCurrentPosition() => Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.medium,
-          timeLimit: Duration(seconds: 10),
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 12),
         ),
       );
 
@@ -105,10 +106,15 @@ class LocationService {
       }
 
       final pos = await _adapter.getCurrentPosition();
-      final nearest = PakistanLocations.nearestArea(pos.latitude, pos.longitude);
+      final geocoded = await PakistanLocationSearchService.reverseGeocode(
+        pos.latitude,
+        pos.longitude,
+      );
+      final resolved = geocoded ??
+          PakistanLocations.nearestArea(pos.latitude, pos.longitude);
       return LocationFetchResult(
         status: LocationFetchStatus.success,
-        area: nearest,
+        area: resolved,
       );
     } on TimeoutException {
       return const LocationFetchResult(

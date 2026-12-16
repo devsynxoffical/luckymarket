@@ -70,6 +70,6 @@ export function isShopSubscriptionActive(
   if (shop.approvalStatus !== 'APPROVED') return false;
   if (shop.subscriptionStatus !== 'ACTIVE') return false;
   if (shop.isTemporarilyDeactivated) return false;
-  if (!shop.subscriptionExpiresAt) return false;
+  if (!shop.subscriptionExpiresAt) return true;
   return shop.subscriptionExpiresAt.getTime() > now.getTime();
 }

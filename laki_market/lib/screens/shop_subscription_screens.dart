@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -156,22 +157,34 @@ class PaymentInstructionsCard extends StatelessWidget {
                     fontSize: 12.5,
                   ),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  'EasyPaisa Account: ${OwnerConfig.defaultConfig.easyPaisaNumber ?? '03452652908'}',
-                  style: const TextStyle(fontSize: 12.5),
+                const SizedBox(height: 4),
+                _CopyablePaymentRow(
+                  label: 'EasyPaisa Account',
+                  value:
+                      OwnerConfig.defaultConfig.easyPaisaNumber ?? '03452652908',
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  'Raast ID: ${OwnerConfig.defaultConfig.raastId ?? '03082652908'}',
-                  style: const TextStyle(fontSize: 12.5),
+                const SizedBox(height: 4),
+                _CopyablePaymentRow(
+                  label: 'Raast ID',
+                  value: OwnerConfig.defaultConfig.raastId ?? '03082652908',
                 ),
+                if (adminWhatsapp.trim().isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  _CopyablePaymentRow(
+                    label: 'WhatsApp',
+                    value: adminWhatsapp.trim(),
+                    onValueTap: onOpenWhatsApp ??
+                        () => AppScope.of(context)
+                            .contactService
+                            .openWhatsApp(adminWhatsapp.trim()),
+                  ),
+                ],
               ],
             ),
           ),
           Text(
             '1. Send PKR $amountPkr to the EasyPaisa / Raast account above.\n'
-            '2. Enter your transaction reference code and upload your payment receipt below.\n'
+            '2. Upload your payment receipt below.\n'
             '3. Your request stays Pending until verified by Admin ($adminWhatsapp).',
             style: TextStyle(
               fontSize: 12.5,
@@ -179,10 +192,13 @@ class PaymentInstructionsCard extends StatelessWidget {
               height: 1.4,
             ),
           ),
-          if (onOpenWhatsApp != null) ...[
+          if (onOpenWhatsApp != null || adminWhatsapp.trim().isNotEmpty) ...[
             const SizedBox(height: 10),
             OutlinedButton.icon(
-              onPressed: onOpenWhatsApp,
+              onPressed: onOpenWhatsApp ??
+                  () => AppScope.of(context)
+                      .contactService
+                      .openWhatsApp(adminWhatsapp.trim()),
               icon: const Icon(Icons.chat_outlined, size: 18),
               label: Text('WhatsApp Admin ($adminWhatsapp)'),
             ),
@@ -370,16 +386,9 @@ class RenewShopSubscriptionScreen extends StatefulWidget {
 class _RenewShopSubscriptionScreenState
     extends State<RenewShopSubscriptionScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _refCtrl = TextEditingController();
   final _picker = ImagePicker();
   String? _receiptPath;
   bool _submitting = false;
-
-  @override
-  void dispose() {
-    _refCtrl.dispose();
-    super.dispose();
-  }
 
   Future<void> _pickReceipt() async {
     final file = await _picker.pickImage(
@@ -417,7 +426,7 @@ class _RenewShopSubscriptionScreenState
     setState(() => _submitting = true);
     final res = state.renewShopSubscription(
       shopId: shop.id,
-      referenceCode: _refCtrl.text,
+      referenceCode: 'RENEW-${DateTime.now().millisecondsSinceEpoch}',
       receiptPath: _receiptPath!,
     );
     setState(() => _submitting = false);
@@ -462,17 +471,6 @@ class _RenewShopSubscriptionScreenState
                 state.ownerConfig.whatsappNumber ?? '',
                 shop?.name ?? 'My Shop',
               ),
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _refCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Transaction Reference / TID *',
-                hintText: 'e.g. TXN-884210',
-              ),
-              validator: (v) => (v == null || v.trim().length < 3)
-                  ? 'Enter a valid transaction reference.'
-                  : null,
             ),
             const SizedBox(height: 14),
             OutlinedButton.icon(
@@ -598,16 +596,9 @@ class AdPaymentScreen extends StatefulWidget {
 
 class _AdPaymentScreenState extends State<AdPaymentScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _refCtrl = TextEditingController();
   final _picker = ImagePicker();
   String? _receiptPath;
   bool _submitting = false;
-
-  @override
-  void dispose() {
-    _refCtrl.dispose();
-    super.dispose();
-  }
 
   Future<void> _pickReceipt() async {
     final file = await _picker.pickImage(
@@ -633,7 +624,7 @@ class _AdPaymentScreenState extends State<AdPaymentScreen> {
     setState(() => _submitting = true);
     final res = state.submitAdPaymentReceipt(
       listingId: widget.listingId,
-      referenceCode: _refCtrl.text,
+      referenceCode: 'AD-${DateTime.now().millisecondsSinceEpoch}',
       receiptPath: _receiptPath!,
     );
     setState(() => _submitting = false);
@@ -693,17 +684,6 @@ class _AdPaymentScreenState extends State<AdPaymentScreen> {
             Text(
               'Advertisement: ${listing.title}',
               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _refCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Transaction Reference / TID *',
-                hintText: 'e.g. TXN-501293',
-              ),
-              validator: (v) => (v == null || v.trim().length < 3)
-                  ? 'Enter a valid transaction reference.'
-                  : null,
             ),
             const SizedBox(height: 14),
             OutlinedButton.icon(
@@ -854,6 +834,95 @@ class _DetailRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _CopyablePaymentRow extends StatelessWidget {
+  const _CopyablePaymentRow({
+    required this.label,
+    required this.value,
+    this.onValueTap,
+  });
+
+  final String label;
+  final String value;
+  final VoidCallback? onValueTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: onValueTap != null
+              ? InkWell(
+                  onTap: onValueTap,
+                  borderRadius: BorderRadius.circular(4),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: RichText(
+                      text: TextSpan(
+                        style: DefaultTextStyle.of(context)
+                            .style
+                            .copyWith(fontSize: 12.5),
+                        children: [
+                          TextSpan(text: '$label: '),
+                          TextSpan(
+                            text: value,
+                            style: const TextStyle(
+                              color: AppColors.primaryGreen,
+                              fontWeight: FontWeight.w700,
+                              decoration: TextDecoration.underline,
+                              decorationColor: AppColors.primaryGreen,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                )
+              : SelectableText(
+                  '$label: $value',
+                  style: const TextStyle(fontSize: 12.5),
+                ),
+        ),
+        InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: () async {
+            await Clipboard.setData(ClipboardData(text: value));
+            if (!context.mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('$label copied: $value'),
+                backgroundColor: AppColors.primaryGreen,
+                duration: const Duration(seconds: 2),
+              ),
+            );
+          },
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.copy_rounded,
+                  size: 14,
+                  color: AppColors.primaryGreen,
+                ),
+                SizedBox(width: 3),
+                Text(
+                  'Copy',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primaryGreen,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

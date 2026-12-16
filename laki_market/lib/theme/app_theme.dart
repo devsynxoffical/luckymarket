@@ -135,7 +135,7 @@ abstract final class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.softGreyGreen,
+        fillColor: AppColors.white,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 14,
@@ -146,11 +146,15 @@ abstract final class AppTheme {
         ),
         border: OutlineInputBorder(
           borderRadius: borderRadius,
-          borderSide: const BorderSide(color: AppColors.softGreyGreen),
+          borderSide: BorderSide(
+            color: AppColors.charcoal.withValues(alpha: 0.16),
+          ),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: borderRadius,
-          borderSide: const BorderSide(color: AppColors.softGreyGreen),
+          borderSide: BorderSide(
+            color: AppColors.charcoal.withValues(alpha: 0.16),
+          ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: borderRadius,

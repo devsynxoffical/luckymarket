@@ -6,6 +6,7 @@ import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../widgets/brand_widgets.dart';
 import 'help_support_screen.dart';
+import 'main_shell_screen.dart';
 import 'privacy_policy_screen.dart';
 import 'profile_sub_screens.dart';
 import 'sign_in_screen.dart';
@@ -190,9 +191,99 @@ class SettingsScreen extends StatelessWidget {
                 minimumSize: const Size.fromHeight(48),
               ),
             ),
+            const SizedBox(height: 10),
+            TextButton.icon(
+              onPressed: () => _confirmDeleteAccount(context, state),
+              icon: const Icon(
+                Icons.delete_forever_outlined,
+                color: AppColors.accentRed,
+              ),
+              label: const Text(
+                'Delete Account',
+                style: TextStyle(
+                  color: AppColors.accentRed,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              style: TextButton.styleFrom(
+                minimumSize: const Size.fromHeight(44),
+              ),
+            ),
           ],
         ],
       ),
+    );
+  }
+
+  Future<void> _confirmDeleteAccount(
+    BuildContext context,
+    AppState state,
+  ) async {
+    final pwdCtrl = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Delete Account'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Are you sure you want to permanently delete your account? All your active ads and profile data will be removed. This cannot be undone.',
+              style: TextStyle(fontSize: 13.5),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: pwdCtrl,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Current Password (if email login)',
+                isDense: true,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.accentRed,
+              foregroundColor: AppColors.white,
+            ),
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            child: const Text('Delete Account'),
+          ),
+        ],
+      ),
+    );
+    final pwd = pwdCtrl.text.trim();
+    pwdCtrl.dispose();
+    if (confirmed != true || !context.mounted) return;
+    final res = await state.deleteAccount(
+      currentPassword: pwd.isEmpty ? null : pwd,
+    );
+    if (!context.mounted) return;
+    if (!res.success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res.errorKey ?? 'Could not delete account.'),
+          backgroundColor: AppColors.accentRed,
+        ),
+      );
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Account deleted.'),
+        backgroundColor: AppColors.primaryGreen,
+      ),
+    );
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const MainShellScreen()),
+      (_) => false,
     );
   }
 

@@ -27,13 +27,17 @@ class ChatsScreen extends StatelessWidget {
                         'Tap Chat on any listing to start messaging sellers directly.',
                   )
                 : ListView.separated(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 90),
                     itemCount: chats.length,
-                    separatorBuilder: (_, _) => Divider(
-                      height: 1,
-                      indent: 72,
-                      endIndent: 16,
-                      color: Theme.of(context).dividerColor,
+                    separatorBuilder: (_, _) => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: Divider(
+                        height: 1,
+                        thickness: 0.7,
+                        color: Theme.of(context)
+                            .dividerColor
+                            .withValues(alpha: 0.75),
+                      ),
                     ),
                     itemBuilder: (context, index) {
                       final thread = chats[index];
@@ -42,20 +46,30 @@ class ChatsScreen extends StatelessWidget {
                           Theme.of(context).colorScheme.onSurfaceVariant;
                       final hasUnread = thread.unreadCount > 0;
 
-                      return InkWell(
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  ChatDetailsScreen(threadId: thread.id),
+                      return Material(
+                        color: Theme.of(context).cardColor,
+                        borderRadius: BorderRadius.circular(12),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    ChatDetailsScreen(threadId: thread.id),
+                              ),
+                            );
+                          },
+                          child: Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: Theme.of(context).dividerColor,
+                              ),
                             ),
-                          );
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
-                          ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
                           child: Row(
                             children: [
                               CircleAvatar(
@@ -183,7 +197,8 @@ class ChatsScreen extends StatelessWidget {
                             ],
                           ),
                         ),
-                      );
+                      ),
+                    );
                     },
                   ),
           ),

@@ -5,8 +5,8 @@ abstract final class AppColors {
   /// Primary Forest Green (#176B45).
   static const Color primaryGreen = Color(0xFF176B45);
 
-  /// Main Warm White background (#F8F9F6).
-  static const Color warmWhite = Color(0xFFF8F9F6);
+  /// Main Warm Off-White background (#ECEFE9) so white cards stand out clearly.
+  static const Color warmWhite = Color(0xFFECEFE9);
 
   /// Primary Text Charcoal (#242B27).
   static const Color charcoal = Color(0xFF242B27);

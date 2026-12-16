@@ -137,27 +137,19 @@ class _SignInScreenState extends State<SignInScreen> {
                         children: [
                           Image.asset(
                             'assets/images/logo.png',
-                            height: 76,
+                            height: 116,
                             fit: BoxFit.contain,
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 6),
                           Text(
                             'Buy and sell with confidence',
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: 12.5,
                               color: onSurfaceVariant,
                             ),
                           ),
                         ],
-                      ),
-                    ),
-                    SizedBox(
-                      height: 92,
-                      width: double.infinity,
-                      child: Image.asset(
-                        'assets/images/login_collage.png',
-                        fit: BoxFit.contain,
                       ),
                     ),
                     Column(

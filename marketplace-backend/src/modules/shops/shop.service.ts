@@ -144,6 +144,7 @@ export class ShopService {
       await assertNoDuplicateReceipt(this.prisma, input.referenceCode, receiptHash);
     }
 
+    const hasReceipt = Boolean(input.referenceCode && input.proofUrl);
     const result = await this.prisma.$transaction(async (tx) => {
       const shop = await tx.shop.create({
         data: {
@@ -156,8 +157,12 @@ export class ShopService {
           contactPhone: input.contactPhone,
           logoUrl: input.logoUrl ?? null,
           coverUrl: input.coverUrl ?? null,
-          approvalStatus: ShopApprovalStatus.PENDING,
-          subscriptionStatus: ShopSubscriptionStatus.PENDING,
+          approvalStatus: hasReceipt
+            ? ShopApprovalStatus.PENDING
+            : ShopApprovalStatus.APPROVED,
+          subscriptionStatus: hasReceipt
+            ? ShopSubscriptionStatus.PENDING
+            : ShopSubscriptionStatus.ACTIVE,
           isVerified: isOwnerAlreadyVerified,
           verificationStatus: isOwnerAlreadyVerified
             ? ShopVerificationStatus.VERIFIED
@@ -409,6 +414,33 @@ export class ShopService {
         403,
         'An active approved shop subscription (PKR 300 / 30 days) is required to publish shop products',
       );
+    }
+
+    if (!shop.subscriptionExpiresAt) {
+      const existingCount = await this.prisma.listing.count({
+        where: {
+          shopId: shop.id,
+          visibility: ListingVisibility.SHOP_ONLY,
+          deletedAt: null,
+        },
+      });
+      if (existingCount >= 5) {
+        await this.prisma.shop.update({
+          where: { id: shop.id },
+          data: { subscriptionStatus: ShopSubscriptionStatus.EXPIRED },
+        });
+        await this.notifications.createAndDispatch({
+          userId: ownerId,
+          type: NotificationType.PAYMENT_REQUIRED,
+          title: 'Shop Subscription Required',
+          body: `Free 5-listing limit reached for "${shop.name}". Pay PKR 300/month to reactivate your shop. All your shop and product data is safe.`,
+          data: { shopId: shop.id },
+        });
+        throw new AppError(
+          403,
+          'Free 5-listing limit reached. Pay PKR 300/month subscription to reactivate your shop.',
+        );
+      }
     }
 
     const category = await this.prisma.category.findFirst({

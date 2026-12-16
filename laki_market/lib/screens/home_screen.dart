@@ -44,11 +44,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String _sortBy = 'newest';
   bool _showSold = false;
   bool _awaitingLocationSettings = false;
+  bool _initialLocationRequested = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _requestInitialLocationIfNeeded(),
+    );
+  }
+
+  Future<void> _requestInitialLocationIfNeeded() async {
+    if (!mounted || _initialLocationRequested) return;
+    _initialLocationRequested = true;
+    final state = AppScope.of(context);
+    if (state.currentLocation.isAllPakistan) {
+      await state.detectLocationViaGps();
+    }
   }
 
   @override
@@ -304,15 +317,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     var selectedDistrict = state.currentLocation.isAllPakistan
         ? PakistanLocations.districtsFor(selectedProvince).first
         : state.currentLocation.district;
-    if (!PakistanLocations.districtsFor(selectedProvince)
-        .contains(selectedDistrict)) {
+    if (selectedDistrict.isEmpty) {
       selectedDistrict = PakistanLocations.districtsFor(selectedProvince).first;
     }
     var selectedArea = state.currentLocation.isAllPakistan
         ? PakistanLocations.areasFor(selectedProvince, selectedDistrict).first
         : state.currentLocation.area;
-    if (!PakistanLocations.areasFor(selectedProvince, selectedDistrict)
-        .contains(selectedArea)) {
+    if (selectedArea.isEmpty) {
       selectedArea =
           PakistanLocations.areasFor(selectedProvince, selectedDistrict).first;
     }
@@ -326,11 +337,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
       builder: (sheetCtx) => StatefulBuilder(
         builder: (sheetCtx, setSheetState) {
-          final districts = PakistanLocations.districtsFor(selectedProvince);
-          final areas = PakistanLocations.areasFor(
-            selectedProvince,
-            selectedDistrict,
-          );
+          final districts = {
+            ...PakistanLocations.districtsFor(selectedProvince),
+            if (selectedDistrict.isNotEmpty) selectedDistrict,
+          }.toList();
+          final areas = {
+            ...PakistanLocations.areasFor(
+              selectedProvince,
+              selectedDistrict,
+            ),
+            if (selectedArea.isNotEmpty) selectedArea,
+          }.toList();
           return SafeArea(
             child: SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(
@@ -784,7 +801,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         children: [
           LakkiTabHeader(
             title: l10n.t('app_name'),
-            titleColor: AppColors.primaryGreen,
+            titleColor: onSurface,
             logoSize: 36,
             trailingWidget: InkWell(
               onTap: _pickLocation,
@@ -917,7 +934,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               },
               child: CustomScrollView(
               slivers: [
-                if (state.activeBanners.isNotEmpty)
+                if (_searchQuery.trim().isEmpty &&
+                    state.activeBanners.isNotEmpty)
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.only(top: 6, bottom: 2),
@@ -928,7 +946,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
-                SliverToBoxAdapter(
+                if (_searchQuery.trim().isEmpty)
+                  SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
                     child: SizedBox(
@@ -937,7 +956,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         scrollDirection: Axis.horizontal,
                         itemCount:
                             MarketplaceCategories.visualCategories.length + 1,
-                        separatorBuilder: (_, _) => const SizedBox(width: 6),
+                        separatorBuilder: (_, _) => const SizedBox(width: 2),
                         itemBuilder: (context, index) {
                           if (index == 0) {
                             final selected = _selectedCategory == 'All';
@@ -946,7 +965,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   setState(() => _selectedCategory = 'All'),
                               borderRadius: BorderRadius.circular(10),
                               child: SizedBox(
-                                width: 64,
+                                width: 56,
                                 child: Column(
                                   children: [
                                     Container(
@@ -1001,7 +1020,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 setState(() => _selectedCategory = cat.name),
                             borderRadius: BorderRadius.circular(10),
                             child: SizedBox(
-                              width: 72,
+                              width: 62,
                               child: Column(
                                 children: [
                                   Container(
@@ -1050,7 +1069,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
-                if (state.recentlyViewedListings.isNotEmpty) ...[
+                if (_searchQuery.trim().isEmpty &&
+                    state.recentlyViewedListings.isNotEmpty) ...[
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
@@ -1073,19 +1093,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             ),
                           ),
                           InkWell(
-                            onTap: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => const RecentlyViewedScreen(),
-                                ),
-                              );
-                            },
-                            child: Text(
-                              '${l10n.t('see_all')} >',
-                              style: const TextStyle(
+                            onTap: state.clearRecentlyViewed,
+                            child: const Text(
+                              'Clear',
+                              style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.primaryGreen,
+                                color: AppColors.accentRed,
                               ),
                             ),
                           ),
@@ -1095,7 +1109,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                   SliverToBoxAdapter(
                     child: SizedBox(
-                      height: 174,
+                      height: 204,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
@@ -1104,7 +1118,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         itemBuilder: (context, index) {
                           final recent = state.recentlyViewedListings[index];
                           return SizedBox(
-                            width: 142,
+                            width: 148,
                             child: _MinimalProductCard(
                               item: recent,
                               views: state.viewsFor(recent.id),
@@ -1126,6 +1140,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             ),
                           );
                         },
+                      ),
+                    ),
+                  ),
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                      child: Divider(
+                        height: 1,
+                        thickness: 0.8,
+                        color: (Theme.of(context).brightness == Brightness.dark
+                                ? AppColors.white
+                                : AppColors.black)
+                            .withValues(alpha: 0.12),
                       ),
                     ),
                   ),
@@ -1445,82 +1472,99 @@ class _MinimalProductCard extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(9, 7, 9, 8),
+              padding: const EdgeInsets.only(top: 7, bottom: 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Text(
-                        item.formattedPostDate,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: onSurfaceVariant,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 9),
+                    child: Row(
+                      children: [
+                        Text(
+                          item.formattedPostDate,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: onSurfaceVariant,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: InkWell(
-                          onTap: onLocationTap,
-                          child: Text(
-                            item.district,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.right,
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              color: onSurfaceVariant,
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: InkWell(
+                            onTap: onLocationTap,
+                            child: Text(
+                              item.district,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.right,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                color: onSurfaceVariant,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    displayTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: onSurface,
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 3),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          item.formattedPrice,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.primaryGreen,
+                  Divider(
+                    height: 6,
+                    thickness: 0.6,
+                    color: Theme.of(context).dividerColor.withValues(alpha: 0.45),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 9),
+                    child: Text(
+                      displayTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: onSurface,
+                      ),
+                    ),
+                  ),
+                  Divider(
+                    height: 6,
+                    thickness: 0.6,
+                    color: Theme.of(context).dividerColor.withValues(alpha: 0.45),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 9),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            item.formattedPrice,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.primaryGreen,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.visibility_outlined,
-                        size: 12.5,
-                        color: onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        '${views > 0 ? views : 1}',
-                        maxLines: 1,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.visibility_outlined,
+                          size: 12.5,
                           color: onSurfaceVariant,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 3),
+                        Text(
+                          '${views > 0 ? views : 1}',
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -1562,7 +1606,10 @@ class _VideoCoverThumbnailState extends State<_VideoCoverThumbnail> {
       _controller = ctrl;
       await ctrl.initialize();
       if (!mounted) return;
-      await ctrl.seekTo(Duration.zero);
+      await ctrl.setVolume(0);
+      await ctrl.seekTo(const Duration(milliseconds: 250));
+      await ctrl.play();
+      await Future<void>.delayed(const Duration(milliseconds: 120));
       await ctrl.pause();
       if (mounted) {
         setState(() => _ready = true);
