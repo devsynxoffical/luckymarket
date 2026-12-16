@@ -214,9 +214,9 @@ class _ShopsScreenState extends State<ShopsScreen> {
                         gridDelegate:
                             const SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 2,
-                          mainAxisSpacing: 12,
-                          crossAxisSpacing: 12,
-                          childAspectRatio: 0.78,
+                          mainAxisSpacing: 10,
+                          crossAxisSpacing: 10,
+                          childAspectRatio: 0.94,
                         ),
                         itemCount: shops.length,
                         itemBuilder: (context, index) {
@@ -253,9 +253,9 @@ class _ShopsScreenState extends State<ShopsScreen> {
                               gridDelegate:
                                   const SliverGridDelegateWithFixedCrossAxisCount(
                                 crossAxisCount: 2,
-                                mainAxisSpacing: 12,
-                                crossAxisSpacing: 12,
-                                childAspectRatio: 0.78,
+                                mainAxisSpacing: 10,
+                                crossAxisSpacing: 10,
+                                childAspectRatio: 0.94,
                               ),
                               itemCount: shops.length,
                               itemBuilder: (context, index) {
@@ -345,10 +345,6 @@ class _ShopCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: AppColors.primaryGreen,
-            width: 1.25,
-          ),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.04),
@@ -356,6 +352,13 @@ class _ShopCard extends StatelessWidget {
               offset: const Offset(0, 2),
             ),
           ],
+        ),
+        foregroundDecoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: AppColors.primaryGreen,
+            width: 1.25,
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -521,6 +524,9 @@ class _ShopSearchProductCard extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        foregroundDecoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: AppColors.primaryGreen,

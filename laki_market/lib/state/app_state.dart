@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 
+import '../config/backend_config.dart';
 import '../config/owner_config.dart';
 import '../data/dummy_catalog.dart';
 import '../data/marketplace_categories.dart';
@@ -9,6 +10,7 @@ import '../data/promotional_banners_data.dart';
 import '../models/banner_models.dart';
 import '../models/marketplace_models.dart';
 import '../models/shop_models.dart';
+import '../services/api_client.dart';
 import '../services/auth_service.dart';
 import '../services/backend_service.dart';
 import '../services/contact_service.dart';
@@ -39,6 +41,7 @@ class AppState extends ChangeNotifier {
   final ShareService _shareService;
   final AuthService _authService;
   final OwnerConfig _ownerConfig;
+  final ApiClient _api = const ApiClient();
 
   bool _initialized = false;
   bool _isLoggedIn = false;
@@ -120,8 +123,11 @@ class AppState extends ChangeNotifier {
   int get freePostsUsed => _freePostsUsed;
   bool get hasActiveShopSubscription => myShop?.isSubscriptionActive ?? false;
   bool get hasUnlimitedAds => hasActiveShopSubscription;
+  int _freeAdsBonus = 0;
+  int get freeAdsBonus => _freeAdsBonus;
   bool get requiresPaymentForNextAd =>
-      !hasActiveShopSubscription && _freePostsUsed >= freeAdsLimit;
+      !hasActiveShopSubscription &&
+      _freePostsUsed >= (freeAdsLimit + _freeAdsBonus);
   List<PaymentTransactionRecord> get myPaymentHistory => List.unmodifiable(
         _payments
             .where((p) => p.userId == _userId)
@@ -786,6 +792,8 @@ class AppState extends ChangeNotifier {
     String? videoUrl,
     int? videoDurationSeconds,
     int? announcementColor,
+    bool chatOnly = false,
+    bool hidePhone = false,
     Map<String, String> attributes = const {},
   }) {
     if (!_isLoggedIn) {
@@ -803,9 +811,9 @@ class AppState extends ChangeNotifier {
     }
     final isAnnouncement = category == 'Announcement';
     if (title.trim().isEmpty ||
-        (!isAnnouncement && pricePkr <= 0) ||
+        (!isAnnouncement && category != 'Jobs' && pricePkr <= 0) ||
         description.trim().isEmpty ||
-        phone.trim().isEmpty) {
+        (!chatOnly && phone.trim().isEmpty)) {
       return const BackendActionResult(
         success: false,
         errorKey: 'invalid_post_fields',
@@ -874,6 +882,8 @@ class AppState extends ChangeNotifier {
       createdAtMs: nowMs,
       isNegotiable: isNegotiable,
       status: status,
+      chatOnly: chatOnly,
+      hidePhone: hidePhone,
       attributes: attributes,
     );
     _listings = [item, ..._listings];
@@ -2865,6 +2875,414 @@ class AppState extends ChangeNotifier {
         createdAtMs: 1700000020000,
       ),
     ];
+  }
+
+  // -------------------------------------------------------------------------
+  // Shop Follow / Unfollow, Owner Replies, Shop Reporting
+  // -------------------------------------------------------------------------
+
+  final Map<String, Set<String>> _shopFollowers = <String, Set<String>>{};
+  final List<Map<String, dynamic>> _shopReports = <Map<String, dynamic>>[];
+
+  bool isFollowingShop(String shopId) =>
+      _isLoggedIn && (_shopFollowers[shopId]?.contains(_userId) ?? false);
+
+  int shopFollowersCount(String shopId) =>
+      _shopFollowers[shopId]?.length ?? 0;
+
+  Future<BackendActionResult> toggleFollowShop(String shopId) async {
+    if (!_isLoggedIn) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'login_required',
+      );
+    }
+    final set = _shopFollowers.putIfAbsent(shopId, () => <String>{});
+    final wasFollowing = set.contains(_userId);
+    if (wasFollowing) {
+      set.remove(_userId);
+    } else {
+      set.add(_userId);
+    }
+    notifyListeners();
+
+    if (BackendConfig.isApiEnabled) {
+      if (wasFollowing) {
+        await _api.delete('/api/v1/shops/$shopId/follow');
+      } else {
+        await _api.post('/api/v1/shops/$shopId/follow');
+      }
+    }
+    return const BackendActionResult(success: true);
+  }
+
+  Future<BackendActionResult> replyToShopReview({
+    required String shopId,
+    required String reviewId,
+    required String reply,
+  }) async {
+    if (!_isLoggedIn) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'login_required',
+      );
+    }
+    final trimmed = reply.trim();
+    if (trimmed.length < 2) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'Reply must be at least 2 characters.',
+      );
+    }
+    final shop = shopById(shopId);
+    if (shop == null || shop.ownerId != _userId) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'Only the shop owner can reply to reviews.',
+      );
+    }
+    final idx = _shopReviews.indexWhere((r) => r.id == reviewId);
+    if (idx < 0) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'Review not found.',
+      );
+    }
+    _shopReviews[idx] = _shopReviews[idx].copyWith(
+      ownerReply: trimmed,
+      ownerRepliedAtMs: DateTime.now().millisecondsSinceEpoch,
+    );
+    notifyListeners();
+    if (BackendConfig.isApiEnabled) {
+      await _api.post('/api/v1/reviews/$reviewId/reply', body: {'reply': trimmed});
+    }
+    return const BackendActionResult(success: true);
+  }
+
+  Future<BackendActionResult> reportShop({
+    required String shopId,
+    required String reason,
+    String? details,
+  }) async {
+    if (!_isLoggedIn) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'login_required',
+      );
+    }
+    _shopReports.add({
+      'shopId': shopId,
+      'reporterId': _userId,
+      'reason': reason,
+      'details': details?.trim(),
+      'createdAtMs': DateTime.now().millisecondsSinceEpoch,
+    });
+    if (BackendConfig.isApiEnabled) {
+      await _api.post('/api/v1/reports/shops', body: {
+        'shopId': shopId,
+        'reason': reason,
+        if (details != null && details.trim().isNotEmpty) 'details': details.trim(),
+      });
+    }
+    return const BackendActionResult(success: true);
+  }
+
+  // -------------------------------------------------------------------------
+  // Referral System
+  // -------------------------------------------------------------------------
+
+  final List<ReferralRecord> _referralHistory = <ReferralRecord>[];
+  String? _appliedReferralCode;
+
+  String get referralCode {
+    final base = _userId.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').toUpperCase();
+    final suffix = base.isEmpty ? 'USER01' : base.padRight(6, '0').substring(0, 6);
+    return 'LKM-$suffix';
+  }
+
+  String get referralLink => 'https://lakkimarket.app/join?ref=$referralCode';
+
+  List<ReferralRecord> get referralHistory => List.unmodifiable(_referralHistory);
+
+  Future<BackendActionResult> applyReferralCode(String code) async {
+    if (!_isLoggedIn) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'Please sign in first.',
+      );
+    }
+    final normalized = code.trim().toUpperCase();
+    if (normalized.length < 4) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'Enter a valid referral code.',
+      );
+    }
+    if (normalized == referralCode) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'You cannot refer yourself.',
+      );
+    }
+    if (_appliedReferralCode != null) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'A referral code has already been applied.',
+      );
+    }
+    if (BackendConfig.isApiEnabled) {
+      final resp = await _api.post(
+        '/api/v1/referrals/apply',
+        body: {'referralCode': normalized},
+      );
+      if (!resp.ok) {
+        return BackendActionResult(
+          success: false,
+          errorKey: resp.message ?? 'Could not apply referral code.',
+        );
+      }
+    }
+    _appliedReferralCode = normalized;
+    _referralHistory.insert(
+      0,
+      ReferralRecord(
+        id: 'ref_${DateTime.now().millisecondsSinceEpoch}',
+        referredName: _userName,
+        rewarded: isUserIdentityVerified,
+        createdAtMs: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
+    if (isUserIdentityVerified) {
+      _freeAdsBonus++;
+    }
+    notifyListeners();
+    return const BackendActionResult(
+      success: true,
+      errorKey: 'Referral applied! Reward grants after verification.',
+    );
+  }
+
+  void grantReferralRewardForVerifiedUser(String referredName) {
+    final idx = _referralHistory.indexWhere(
+      (r) => !r.rewarded && r.referredName == referredName,
+    );
+    if (idx >= 0) {
+      final old = _referralHistory[idx];
+      _referralHistory[idx] = ReferralRecord(
+        id: old.id,
+        referredName: old.referredName,
+        rewarded: true,
+        createdAtMs: old.createdAtMs,
+      );
+    } else {
+      _referralHistory.insert(
+        0,
+        ReferralRecord(
+          id: 'ref_${DateTime.now().millisecondsSinceEpoch}',
+          referredName: referredName,
+          rewarded: true,
+          createdAtMs: DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
+    }
+    _freeAdsBonus++;
+    notifyListeners();
+  }
+
+  // -------------------------------------------------------------------------
+  // Paid Post Promotion
+  // -------------------------------------------------------------------------
+
+  static const List<PromotionPackage> defaultPromotionPackages = [
+    PromotionPackage(
+      id: 'promo_7d',
+      name: '7 Days Featured',
+      pricePkr: 150,
+      durationDays: 7,
+    ),
+    PromotionPackage(
+      id: 'promo_15d',
+      name: '15 Days Featured',
+      pricePkr: 300,
+      durationDays: 15,
+    ),
+    PromotionPackage(
+      id: 'promo_30d',
+      name: '30 Days Featured',
+      pricePkr: 500,
+      durationDays: 30,
+    ),
+  ];
+
+  List<PromotionPackage> get promotionPackages => defaultPromotionPackages;
+
+  final List<ListingPromotionRecord> _listingPromotions =
+      <ListingPromotionRecord>[];
+
+  List<ListingPromotionRecord> get listingPromotions =>
+      List.unmodifiable(_listingPromotions);
+
+  Future<BackendActionResult> submitListingPromotion({
+    required String listingId,
+    required String packageId,
+    required String referenceCode,
+    required String proofPath,
+  }) async {
+    if (!_isLoggedIn) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'Please sign in first.',
+      );
+    }
+    final trimmedRef = referenceCode.trim();
+    if (_listingPromotions.any((p) => p.referenceCode == trimmedRef)) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'Duplicate transaction reference ID.',
+      );
+    }
+    final pkg = promotionPackages.firstWhere(
+      (p) => p.id == packageId,
+      orElse: () => promotionPackages.first,
+    );
+    if (BackendConfig.isApiEnabled) {
+      final resp = await _api.post('/api/v1/promotions/apply', body: {
+        'listingId': listingId,
+        'packageId': packageId,
+        'referenceCode': trimmedRef,
+        'proofUrl': proofPath,
+      });
+      if (!resp.ok) {
+        return BackendActionResult(
+          success: false,
+          errorKey: resp.message ?? 'Could not submit promotion.',
+        );
+      }
+    }
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    _listingPromotions.insert(
+      0,
+      ListingPromotionRecord(
+        id: 'promo_req_$nowMs',
+        listingId: listingId,
+        packageId: pkg.id,
+        amountPkr: pkg.pricePkr,
+        durationDays: pkg.durationDays,
+        status: 'pending',
+        referenceCode: trimmedRef,
+        proofPath: proofPath,
+        createdAtMs: nowMs,
+      ),
+    );
+    notifyListeners();
+    return const BackendActionResult(success: true);
+  }
+
+  void adminApproveListingPromotion(String promotionId) {
+    final idx = _listingPromotions.indexWhere((p) => p.id == promotionId);
+    if (idx < 0) return;
+    final old = _listingPromotions[idx];
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final expiresMs = nowMs + old.durationDays * 24 * 60 * 60 * 1000;
+    _listingPromotions[idx] = ListingPromotionRecord(
+      id: old.id,
+      listingId: old.listingId,
+      packageId: old.packageId,
+      amountPkr: old.amountPkr,
+      durationDays: old.durationDays,
+      status: 'active',
+      referenceCode: old.referenceCode,
+      proofPath: old.proofPath,
+      startsAtMs: nowMs,
+      expiresAtMs: expiresMs,
+      createdAtMs: old.createdAtMs,
+    );
+    final lIdx = _listings.indexWhere((l) => l.id == old.listingId);
+    if (lIdx >= 0) {
+      final item = _listings[lIdx];
+      _listings[lIdx] = ListingItem(
+        id: item.id,
+        title: item.title,
+        pricePkr: item.pricePkr,
+        category: item.category,
+        subcategory: item.subcategory,
+        province: item.province,
+        district: item.district,
+        area: item.area,
+        timeAgo: item.timeAgo,
+        postedLabel: item.postedLabel,
+        description: item.description,
+        sellerName: item.sellerName,
+        sellerPhone: item.sellerPhone,
+        sellerSince: item.sellerSince,
+        images: item.images,
+        videoUrl: item.videoUrl,
+        announcementColor: item.announcementColor,
+        ownerId: item.ownerId,
+        keywords: item.keywords,
+        createdAtMs: item.createdAtMs,
+        isFeatured: true,
+        isNegotiable: item.isNegotiable,
+        status: item.status,
+        visibility: item.visibility,
+        shopId: item.shopId,
+        condition: item.condition,
+        brand: item.brand,
+        whatsappPhone: item.whatsappPhone,
+        sameAsContactWhatsapp: item.sameAsContactWhatsapp,
+        latitude: item.latitude,
+        longitude: item.longitude,
+        listingLanguage: item.listingLanguage,
+        titleUr: item.titleUr,
+        descriptionUr: item.descriptionUr,
+        videoDurationSeconds: item.videoDurationSeconds,
+        viewsCount: item.viewsCount,
+        chatOnly: item.chatOnly,
+        hidePhone: item.hidePhone,
+        attributes: item.attributes,
+      );
+    }
+    notifyListeners();
+  }
+
+  // -------------------------------------------------------------------------
+  // Email OTP Verification
+  // -------------------------------------------------------------------------
+
+  Future<BackendActionResult> requestEmailOtp({String? email}) async {
+    if (!BackendConfig.isApiEnabled) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'Email OTP requires backend connection.',
+      );
+    }
+    final resp = await _api.post('/api/v1/auth/otp/request', body: {
+      if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
+    });
+    return BackendActionResult(
+      success: resp.ok,
+      errorKey: resp.ok ? null : (resp.message ?? 'Could not send OTP.'),
+    );
+  }
+
+  Future<BackendActionResult> verifyEmailOtp({
+    required String code,
+    String? email,
+  }) async {
+    if (!BackendConfig.isApiEnabled) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'Email OTP requires backend connection.',
+      );
+    }
+    final resp = await _api.post('/api/v1/auth/otp/verify', body: {
+      'code': code.trim(),
+      if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
+    });
+    return BackendActionResult(
+      success: resp.ok,
+      errorKey: resp.ok ? null : (resp.message ?? 'Invalid OTP code.'),
+    );
   }
 }
 

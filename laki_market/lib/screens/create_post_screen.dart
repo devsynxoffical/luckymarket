@@ -92,6 +92,13 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   final _bathroomsCtrl = TextEditingController();
   final _furnishingCtrl = TextEditingController();
   final _warrantyCtrl = TextEditingController();
+  final _salaryCtrl = TextEditingController();
+  final _dutyTimingCtrl = TextEditingController();
+  final _experienceCtrl = TextEditingController();
+  final _educationCtrl = TextEditingController();
+  final _jobTypeCtrl = TextEditingController();
+  bool _chatOnly = false;
+  bool _hidePhone = false;
 
   bool get _isEditing => widget.editingListing != null;
 
@@ -135,6 +142,13 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       _photos.addAll(item.images);
       _videoPath = item.videoUrl;
       _videoDurationSeconds = item.videoDurationSeconds;
+      _chatOnly = item.chatOnly;
+      _hidePhone = item.hidePhone;
+      _salaryCtrl.text = item.attributes['Salary'] ?? '';
+      _dutyTimingCtrl.text = item.attributes['Duty Timing'] ?? '';
+      _experienceCtrl.text = item.attributes['Experience'] ?? '';
+      _educationCtrl.text = item.attributes['Education'] ?? '';
+      _jobTypeCtrl.text = item.attributes['Job Type'] ?? '';
     }
   }
 
@@ -158,6 +172,11 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     _ramCtrl.dispose();
     _ptaStatusCtrl.dispose();
     _propertyTypeCtrl.dispose();
+    _salaryCtrl.dispose();
+    _dutyTimingCtrl.dispose();
+    _experienceCtrl.dispose();
+    _educationCtrl.dispose();
+    _jobTypeCtrl.dispose();
     _propertyAreaCtrl.dispose();
     _bedroomsCtrl.dispose();
     _bathroomsCtrl.dispose();
@@ -479,12 +498,19 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       put('RAM', _ramCtrl.text);
       put('Condition', _conditionCtrl.text);
       put('PTA Status', _ptaStatusCtrl.text);
-    } else if (cat == 'Property for Sale' || cat == 'Property for Rent') {
+    } else if (cat == 'Property') {
       put('Property Type', _propertyTypeCtrl.text);
       put('Area', _propertyAreaCtrl.text);
       put('Bedrooms', _bedroomsCtrl.text);
       put('Bathrooms', _bathroomsCtrl.text);
+      put('Condition', _conditionCtrl.text);
       put('Furnishing Status', _furnishingCtrl.text);
+    } else if (cat == 'Jobs') {
+      put('Salary', _salaryCtrl.text);
+      put('Duty Timing', _dutyTimingCtrl.text);
+      put('Experience', _experienceCtrl.text);
+      put('Education', _educationCtrl.text);
+      put('Job Type', _jobTypeCtrl.text);
     } else if (cat == 'Electronics & Home Appliances') {
       put('Brand', _brandCtrl.text);
       put('Model', _modelCtrl.text);
@@ -692,6 +718,68 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         _buildAttrDropdown('Condition', _conditionCtrl, animalConditions),
       ];
     }
+    if (cat == 'Jobs') {
+      return [
+        _buildAttrField('Salary (optional)', _salaryCtrl, 'e.g., PKR 35,000 / month'),
+        _buildAttrDropdown('Duty Timing', _dutyTimingCtrl, const [
+          'Day Shift (9 AM - 5 PM)',
+          'Night Shift',
+          '8 Hours',
+          '10 Hours',
+          '12 Hours',
+          'Flexible',
+          'Other',
+        ]),
+        _buildAttrDropdown('Experience', _experienceCtrl, const [
+          'Fresher / No Experience',
+          'Less than 1 Year',
+          '1 - 2 Years',
+          '3 - 5 Years',
+          '5+ Years',
+        ]),
+        _buildAttrDropdown('Education', _educationCtrl, const [
+          'No Formal Education',
+          'Primary / Middle',
+          'Matric',
+          'Intermediate',
+          'Bachelor\'s',
+          'Master\'s',
+          'Other',
+        ]),
+        _buildAttrDropdown('Job Type', _jobTypeCtrl, const [
+          'Full Time',
+          'Part Time',
+          'Contract',
+          'Daily Wage',
+          'Internship',
+        ]),
+        const SizedBox(height: 6),
+        CheckboxListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          activeColor: AppColors.primaryGreen,
+          value: _chatOnly,
+          onChanged: (v) => setState(() => _chatOnly = v ?? false),
+          title: const Text(
+            'Chat Only (contact via app chat only)',
+            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+          ),
+        ),
+        CheckboxListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          activeColor: AppColors.primaryGreen,
+          value: _hidePhone,
+          onChanged: (v) => setState(() => _hidePhone = v ?? false),
+          title: const Text(
+            'Hide Phone Number (do not show publicly)',
+            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+          ),
+        ),
+      ];
+    }
     return [
       _buildAttrDropdown('Brand (optional)', _brandCtrl, const [
         'Local', 'Imported', 'Branded', 'Custom / Handmade', 'Other',
@@ -711,7 +799,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       return;
     }
     final price = int.tryParse(_priceController.text.trim()) ?? 0;
-    if (price <= 0) {
+    final isJob = MarketplaceCategories.normalizeCategory(_category) == 'Jobs';
+    if (!isJob && price <= 0) {
       _showError(l10n.t('enter_valid_price_error'));
       return;
     }
@@ -720,12 +809,14 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       return;
     }
     final phoneText = _phoneController.text.trim();
-    if (phoneText.replaceAll(RegExp(r'[^0-9]'), '').length < 10) {
+    if (!_chatOnly &&
+        phoneText.replaceAll(RegExp(r'[^0-9]'), '').length < 10) {
       _showError('Please enter a valid contact number.');
       return;
     }
     final whatsappText = _whatsappController.text.trim();
-    if (!_sameWhatsApp &&
+    if (!_chatOnly &&
+        !_sameWhatsApp &&
         whatsappText.replaceAll(RegExp(r'[^0-9]'), '').length < 10) {
       _showError('Please enter a valid WhatsApp number.');
       return;
@@ -795,6 +886,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             images: List<String>.from(_photos),
             videoUrl: _videoPath,
             videoDurationSeconds: _videoDurationSeconds,
+            chatOnly: _chatOnly,
+            hidePhone: _hidePhone,
             attributes: attributes,
           );
 

@@ -45,3 +45,8 @@ skills-lock.json
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Android release signing credentials (never commit)
+laki_market/android/key.properties
+*.jks
+*.keystore

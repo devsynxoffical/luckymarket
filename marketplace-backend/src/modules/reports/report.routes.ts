@@ -98,5 +98,30 @@ export function createReportRouter(
     },
   );
 
+  router.post(
+    '/shops',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        if (!req.authUser) throw new AppError(401, 'Authentication required');
+        const shopId = String(req.body?.shopId ?? '').trim();
+        const reason = String(req.body?.reason ?? 'OTHER').trim();
+        const details = req.body?.details ? String(req.body.details).trim() : null;
+        if (!shopId) throw new AppError(400, 'shopId is required');
+        const created = await prisma.shopReport.create({
+          data: {
+            shopId,
+            reporterId: req.authUser.id,
+            reason: reason as never,
+            details,
+          },
+        });
+        return sendSuccess(res, created, 'Shop report submitted', 201);
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
   return router;
 }

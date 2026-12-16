@@ -40,6 +40,8 @@ class ShopReview {
     required this.rating,
     required this.comment,
     this.productTitle,
+    this.ownerReply,
+    this.ownerRepliedAtMs,
     required this.createdAtMs,
   });
 
@@ -50,7 +52,26 @@ class ShopReview {
   final int rating;
   final String comment;
   final String? productTitle;
+  final String? ownerReply;
+  final int? ownerRepliedAtMs;
   final int createdAtMs;
+
+  ShopReview copyWith({
+    String? ownerReply,
+    int? ownerRepliedAtMs,
+  }) =>
+      ShopReview(
+        id: id,
+        shopId: shopId,
+        reviewerId: reviewerId,
+        reviewerName: reviewerName,
+        rating: rating,
+        comment: comment,
+        productTitle: productTitle,
+        ownerReply: ownerReply ?? this.ownerReply,
+        ownerRepliedAtMs: ownerRepliedAtMs ?? this.ownerRepliedAtMs,
+        createdAtMs: createdAtMs,
+      );
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -60,6 +81,8 @@ class ShopReview {
         'rating': rating,
         'comment': comment,
         if (productTitle != null) 'productTitle': productTitle,
+        if (ownerReply != null) 'ownerReply': ownerReply,
+        if (ownerRepliedAtMs != null) 'ownerRepliedAtMs': ownerRepliedAtMs,
         'createdAtMs': createdAtMs,
       };
 
@@ -71,8 +94,66 @@ class ShopReview {
         rating: ((json['rating'] as num?)?.toInt() ?? 5).clamp(1, 5),
         comment: json['comment'] as String? ?? '',
         productTitle: json['productTitle'] as String?,
+        ownerReply: json['ownerReply'] as String?,
+        ownerRepliedAtMs: (json['ownerRepliedAtMs'] as num?)?.toInt(),
         createdAtMs: (json['createdAtMs'] as num?)?.toInt() ?? 0,
       );
+}
+
+class PromotionPackage {
+  const PromotionPackage({
+    required this.id,
+    required this.name,
+    required this.pricePkr,
+    required this.durationDays,
+  });
+
+  final String id;
+  final String name;
+  final int pricePkr;
+  final int durationDays;
+}
+
+class ListingPromotionRecord {
+  const ListingPromotionRecord({
+    required this.id,
+    required this.listingId,
+    required this.packageId,
+    required this.amountPkr,
+    required this.durationDays,
+    required this.status,
+    required this.referenceCode,
+    required this.proofPath,
+    this.startsAtMs,
+    this.expiresAtMs,
+    required this.createdAtMs,
+  });
+
+  final String id;
+  final String listingId;
+  final String packageId;
+  final int amountPkr;
+  final int durationDays;
+  final String status; // 'pending' | 'active' | 'expired' | 'rejected'
+  final String referenceCode;
+  final String proofPath;
+  final int? startsAtMs;
+  final int? expiresAtMs;
+  final int createdAtMs;
+}
+
+class ReferralRecord {
+  const ReferralRecord({
+    required this.id,
+    required this.referredName,
+    required this.rewarded,
+    required this.createdAtMs,
+  });
+
+  final String id;
+  final String referredName;
+  final bool rewarded;
+  final int createdAtMs;
 }
 
 class ShopSubscriptionRecord {

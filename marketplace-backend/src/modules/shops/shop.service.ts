@@ -950,6 +950,19 @@ export class ShopService {
             },
           });
         }
+        const pendingRef = await tx.referral.findFirst({
+          where: { referredUserId: userId, status: 'PENDING' },
+        });
+        if (pendingRef) {
+          await tx.referral.update({
+            where: { id: pendingRef.id },
+            data: { status: 'REWARDED', rewardGrantedAt: now },
+          });
+          await tx.user.update({
+            where: { id: pendingRef.inviterId },
+            data: { freeAdsBonus: { increment: 1 } },
+          });
+        }
       }
       return updatedUser;
     });

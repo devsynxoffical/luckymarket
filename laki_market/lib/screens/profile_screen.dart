@@ -11,9 +11,11 @@ import '../widgets/main_widgets.dart';
 import 'create_edit_shop_screen.dart';
 import 'manage_shop_screen.dart';
 import 'profile_sub_screens.dart';
+import 'referral_screen.dart';
 import 'settings_screen.dart';
 import 'shop_verification_screen.dart';
 import 'sign_in_screen.dart';
+import 'tutorials_screen.dart';
 
 /// Profile screen with zero duplicate settings and full dark/light theme support.
 class ProfileScreen extends StatelessWidget {
@@ -203,6 +205,18 @@ class ProfileScreen extends StatelessWidget {
                         }
                         _push(context, const UserVerificationScreen());
                       },
+                    ),
+                    _MenuRowData(
+                      icon: Icons.card_giftcard_outlined,
+                      iconColor: AppColors.primaryGreen,
+                      label: 'Refer & Earn Free Ads',
+                      onTap: () => _push(context, const ReferralScreen()),
+                    ),
+                    _MenuRowData(
+                      icon: Icons.ondemand_video_outlined,
+                      iconColor: AppColors.primaryGreen,
+                      label: 'App Tutorials & Guides',
+                      onTap: () => _push(context, const TutorialsScreen()),
                     ),
                     _MenuRowData(
                       icon: Icons.inventory_2_outlined,

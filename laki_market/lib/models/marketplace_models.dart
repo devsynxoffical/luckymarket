@@ -53,6 +53,8 @@ class ListingItem {
     this.descriptionUr,
     this.videoDurationSeconds,
     this.viewsCount = 0,
+    this.chatOnly = false,
+    this.hidePhone = false,
     this.attributes = const {},
   });
 
@@ -92,6 +94,8 @@ class ListingItem {
   final String? titleUr;
   final String? descriptionUr;
   final int? videoDurationSeconds;
+  final bool chatOnly;
+  final bool hidePhone;
   final Map<String, String> attributes;
 
   bool get isShopOnly => visibility == ListingVisibility.shopOnly;
@@ -196,6 +200,8 @@ class ListingItem {
         if (videoDurationSeconds != null)
           'videoDurationSeconds': videoDurationSeconds,
         'viewsCount': viewsCount,
+        'chatOnly': chatOnly,
+        'hidePhone': hidePhone,
         if (attributes.isNotEmpty) 'attributes': attributes,
       };
 
@@ -253,6 +259,8 @@ class ListingItem {
       descriptionUr: json['descriptionUr'] as String?,
       videoDurationSeconds:
           (json['videoDurationSeconds'] as num?)?.toInt(),
+      chatOnly: json['chatOnly'] as bool? ?? false,
+      hidePhone: json['hidePhone'] as bool? ?? false,
       viewsCount: (json['viewsCount'] as num?)?.toInt() ?? 0,
       attributes: (json['attributes'] as Map<String, dynamic>?)?.map(
             (k, v) => MapEntry(k, v.toString()),
@@ -330,6 +338,9 @@ class ListingItem {
       videoDurationSeconds:
           videoDurationSeconds ?? this.videoDurationSeconds,
       viewsCount: viewsCount ?? this.viewsCount,
+      chatOnly: chatOnly,
+      hidePhone: hidePhone,
+      attributes: attributes,
     );
   }
 }

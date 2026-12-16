@@ -49,6 +49,20 @@
 	</dict>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Laki Market needs camera access to capture product photos, videos, and identity verification documents.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Laki Market needs photo library access to upload product photos, videos, and payment receipts.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Laki Market needs microphone access when recording product videos.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Laki Market uses your location to show nearby ads and auto-fill your listing area.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>whatsapp</string>
+		<string>tel</string>
+		<string>mailto</string>
+	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

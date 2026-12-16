@@ -110,6 +110,36 @@ export async function runShopSubscriptionChecks(
     }
   }
 
+  // Expire finished listing promotions
+  const expiredPromotions =
+    (await prisma.listingPromotion?.findMany({
+      where: {
+        status: 'ACTIVE',
+        expiresAt: { lte: now },
+      },
+    })) ?? [];
+  for (const promo of expiredPromotions) {
+    await prisma.$transaction(async (tx) => {
+      await tx.listingPromotion.update({
+        where: { id: promo.id },
+        data: { status: 'EXPIRED' },
+      });
+      const stillActive = await tx.listingPromotion.count({
+        where: {
+          listingId: promo.listingId,
+          status: 'ACTIVE',
+          expiresAt: { gt: now },
+        },
+      });
+      if (stillActive === 0) {
+        await tx.listing.update({
+          where: { id: promo.listingId },
+          data: { isFeatured: false },
+        });
+      }
+    });
+  }
+
   return { reminders7DaySent, reminders1DaySent, expiredCount };
 }
 

@@ -112,6 +112,56 @@ export function createShopRouter(
     },
   );
 
+  router.post(
+    '/:id/follow',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const shopId = String(req.params.id);
+        const userId = req.authUser!.id;
+        await prisma.shopFollow.upsert({
+          where: { shopId_userId: { shopId, userId } },
+          create: { shopId, userId },
+          update: {},
+        });
+        const followersCount = await prisma.shopFollow.count({
+          where: { shopId },
+        });
+        return sendSuccess(
+          res,
+          { following: true, followersCount },
+          'Shop followed',
+        );
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.delete(
+    '/:id/follow',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const shopId = String(req.params.id);
+        const userId = req.authUser!.id;
+        await prisma.shopFollow.deleteMany({
+          where: { shopId, userId },
+        });
+        const followersCount = await prisma.shopFollow.count({
+          where: { shopId },
+        });
+        return sendSuccess(
+          res,
+          { following: false, followersCount },
+          'Shop unfollowed',
+        );
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
   router.get(
     '/me/verification',
     requireAuth,

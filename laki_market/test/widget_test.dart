@@ -24,6 +24,9 @@ import 'package:laki_market/screens/chat_details_screen.dart';
 import 'package:laki_market/screens/create_account_screen.dart';
 import 'package:laki_market/screens/create_post_screen.dart';
 import 'package:laki_market/screens/profile_sub_screens.dart';
+import 'package:laki_market/screens/promote_post_screen.dart';
+import 'package:laki_market/screens/referral_screen.dart';
+import 'package:laki_market/screens/tutorials_screen.dart';
 import 'package:laki_market/screens/explore_screen.dart';
 import 'package:laki_market/screens/help_support_screen.dart';
 import 'package:laki_market/screens/shop_verification_screen.dart';
@@ -581,6 +584,11 @@ void main() {
 
       // ProfileScreen has Settings once and no duplicate Language/Theme/Privacy rows
       await tester.pumpWidget(wrap(state, const Scaffold(body: ProfileScreen())));
+      await tester.scrollUntilVisible(
+        find.text('Settings'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Settings'), findsOneWidget);
       expect(find.text('Language'), findsNothing);
       expect(find.text('Privacy Policy'), findsNothing);
@@ -1946,6 +1954,130 @@ void main() {
       await tester.tap(find.text('Verify & Update'));
       await tester.pumpAndSettle();
       expect(find.text('Password updated successfully.'), findsOneWidget);
+    });
+
+    testWidgets(
+        'Pending features: Jobs 8 subcategories & privacy, Shop follow/reply/report, Referral, Promotion, Tutorials & Home views',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final state = AppState();
+      await state.initialize();
+      await state.signIn(name: 'Tariq Mahmood');
+
+      // 1. All 8 job categories exist
+      final jobSubs = MarketplaceCategories.subcategoriesFor('Jobs');
+      for (final role in const [
+        'Security Guard',
+        'Waiter',
+        'Cook / Chef',
+        'Helper',
+        'Driver',
+        'Delivery Rider',
+        'Office Boy',
+        'Cleaner',
+      ]) {
+        expect(jobSubs.contains(role), isTrue, reason: 'Missing job role: $role');
+      }
+
+      // 2. Job post with Chat Only + Hide Phone enforces privacy in ListingDetailsScreen
+      final jobRes = state.createPost(
+        title: 'Security Guard Needed',
+        pricePkr: 35000,
+        category: 'Jobs',
+        subcategory: 'Security Guard',
+        province: 'Punjab',
+        district: 'Sargodha',
+        area: 'Satellite Town',
+        description: 'Day shift guard needed for office.',
+        phone: '',
+        isNegotiable: false,
+        chatOnly: true,
+        hidePhone: true,
+        attributes: const {
+          'Salary': 'PKR 35,000',
+          'Duty Timing': 'Day Shift (9 AM - 5 PM)',
+          'Experience': '1 - 2 Years',
+          'Education': 'Matric',
+          'Job Type': 'Full Time',
+        },
+      );
+      expect(jobRes.success, isTrue);
+      final jobListing = state.activeListings.firstWhere(
+        (l) => l.title == 'Security Guard Needed',
+      );
+      await tester.pumpWidget(
+        wrap(state, ListingDetailsScreen(listing: jobListing)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Chat Only'), findsOneWidget);
+      expect(find.byIcon(Icons.call), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('Translate'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Translate'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Salary: PKR 35,000'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Salary: PKR 35,000'), findsOneWidget);
+
+      // 3. Shop Follow/Unfollow, Owner Reply & Shop Report
+      final followRes = await state.toggleFollowShop('shop_demo_1');
+      expect(followRes.success, isTrue);
+      expect(state.isFollowingShop('shop_demo_1'), isTrue);
+      expect(state.shopFollowersCount('shop_demo_1'), 1);
+      final reportRes = await state.reportShop(
+        shopId: 'shop_demo_1',
+        reason: 'SPAM',
+      );
+      expect(reportRes.success, isTrue);
+
+      // 4. Referral System: self-referral blocked, valid referral + verification grants +1 free ad
+      final selfRef = await state.applyReferralCode(state.referralCode);
+      expect(selfRef.success, isFalse);
+      final validRef = await state.applyReferralCode('LKM-FRIEND1');
+      expect(validRef.success, isTrue);
+      final beforeBonus = state.freeAdsBonus;
+      state.grantReferralRewardForVerifiedUser('Ali');
+      expect(state.freeAdsBonus, beforeBonus + 1);
+
+      await tester.pumpWidget(wrap(state, const ReferralScreen()));
+      await tester.pumpAndSettle();
+      expect(find.text(state.referralCode), findsOneWidget);
+
+      // 5. Paid Post Promotion: pending -> approved -> isFeatured true
+      final normalAd = state.activeListings.firstWhere(
+        (l) => l.id == 'a54',
+        orElse: () => state.activeListings.first,
+      );
+      final promoSub = await state.submitListingPromotion(
+        listingId: normalAd.id,
+        packageId: 'promo_7d',
+        referenceCode: 'EP-PROMO-9911',
+        proofPath: 'assets/images/products/mobile_a54.jpg',
+      );
+      expect(promoSub.success, isTrue);
+      final promoId = state.listingPromotions.first.id;
+      state.adminApproveListingPromotion(promoId);
+      expect(state.listingPromotions.first.status, 'active');
+      expect(state.byId(normalAd.id)!.isFeatured, isTrue);
+
+      await tester.pumpWidget(
+        wrap(state, PromotePostScreen(listing: normalAd)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('7 Days Featured'), findsOneWidget);
+
+      // 6. TutorialsScreen renders all 4 tutorials
+      await tester.pumpWidget(wrap(state, const TutorialsScreen()));
+      await tester.pumpAndSettle();
+      expect(find.text('1. How to Create a Post'), findsOneWidget);
+      expect(find.text('2. How to Make a Payment'), findsOneWidget);
+      expect(find.text('3. How to Verify an Account'), findsOneWidget);
+      expect(find.text('4. How to Create a Shop'), findsOneWidget);
     });
   });
 }

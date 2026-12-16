@@ -154,6 +154,139 @@ class ShopProfileScreen extends StatelessWidget {
     commentCtrl.dispose();
   }
 
+  Future<void> _showReportShopSheet(BuildContext context, ShopModel shop) async {
+    final state = AppScope.of(context);
+    if (!state.isLoggedIn) {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
+      );
+      return;
+    }
+    var reason = 'FRAUD';
+    final detailsCtrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text('Report ${shop.name}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: reason,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Reason'),
+                items: const [
+                  DropdownMenuItem(value: 'FRAUD', child: Text('Fraud / Scam')),
+                  DropdownMenuItem(
+                      value: 'FAKE_LISTING', child: Text('Fake Products')),
+                  DropdownMenuItem(value: 'SPAM', child: Text('Spam')),
+                  DropdownMenuItem(
+                      value: 'INAPPROPRIATE_CONTENT',
+                      child: Text('Inappropriate Content')),
+                  DropdownMenuItem(value: 'OTHER', child: Text('Other')),
+                ],
+                onChanged: (v) {
+                  if (v != null) setDialogState(() => reason = v);
+                },
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: detailsCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Details (optional)',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                await state.reportShop(
+                  shopId: shop.id,
+                  reason: reason,
+                  details: detailsCtrl.text,
+                );
+                if (!ctx.mounted) return;
+                Navigator.of(ctx).pop();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Shop report submitted for admin review.'),
+                      backgroundColor: AppColors.primaryGreen,
+                    ),
+                  );
+                }
+              },
+              child: const Text('Submit Report'),
+            ),
+          ],
+        ),
+      ),
+    );
+    Future<void>.delayed(
+      const Duration(milliseconds: 300),
+      detailsCtrl.dispose,
+    );
+  }
+
+  Future<void> _showReplyDialog(
+    BuildContext context,
+    ShopModel shop,
+    ShopReview rev,
+  ) async {
+    final replyCtrl = TextEditingController(text: rev.ownerReply ?? '');
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Reply to Review'),
+        content: TextField(
+          controller: replyCtrl,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            hintText: 'Write your reply to this customer...',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final res = await AppScope.of(context).replyToShopReview(
+                shopId: shop.id,
+                reviewId: rev.id,
+                reply: replyCtrl.text,
+              );
+              if (!ctx.mounted) return;
+              if (res.success) {
+                Navigator.of(ctx).pop();
+              } else if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(res.errorKey ?? 'Could not save reply.'),
+                    backgroundColor: AppColors.accentRed,
+                  ),
+                );
+              }
+            },
+            child: const Text('Send Reply'),
+          ),
+        ],
+      ),
+    );
+    Future<void>.delayed(
+      const Duration(milliseconds: 300),
+      replyCtrl.dispose,
+    );
+  }
+
   Future<void> _handleChat(BuildContext context, ShopModel shop) async {
     final state = AppScope.of(context);
     if (!state.isLoggedIn) {
@@ -225,6 +358,14 @@ class ShopProfileScreen extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
+        actions: [
+          if (shop.ownerId != state.userId)
+            IconButton(
+              tooltip: 'Report Shop',
+              icon: const Icon(Icons.flag_outlined),
+              onPressed: () => _showReportShopSheet(context, shop),
+            ),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
@@ -322,16 +463,56 @@ class ShopProfileScreen extends StatelessWidget {
                                 color: AppColors.mutedAmber,
                               ),
                               const SizedBox(width: 3),
-                              Text(
-                                state.shopReviewCount(shop.id) > 0
-                                    ? '${state.shopAverageRating(shop.id).toStringAsFixed(1)} (${state.shopReviewCount(shop.id)} reviews)'
-                                    : 'No reviews yet',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: onSurfaceVariant,
+                              Expanded(
+                                child: Text(
+                                  '${state.shopReviewCount(shop.id) > 0 ? '${state.shopAverageRating(shop.id).toStringAsFixed(1)} (${state.shopReviewCount(shop.id)})' : 'No reviews'} • ${state.shopFollowersCount(shop.id)} followers',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: onSurfaceVariant,
+                                  ),
                                 ),
                               ),
+                              if (shop.ownerId != state.userId)
+                                OutlinedButton(
+                                  onPressed: () async {
+                                    final res = await state
+                                        .toggleFollowShop(shop.id);
+                                    if (!context.mounted) return;
+                                    if (!res.success &&
+                                        res.errorKey == 'login_required') {
+                                      Navigator.of(context).push(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) => const SignInScreen(),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(0, 30),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                    ),
+                                    backgroundColor:
+                                        state.isFollowingShop(shop.id)
+                                            ? AppColors.primaryGreen
+                                            : null,
+                                  ),
+                                  child: Text(
+                                    state.isFollowingShop(shop.id)
+                                        ? 'Following'
+                                        : 'Follow',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: state.isFollowingShop(shop.id)
+                                          ? Colors.white
+                                          : AppColors.primaryGreen,
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                         ],
@@ -425,7 +606,9 @@ class ShopProfileScreen extends StatelessWidget {
             shop: shop,
             reviews: state.shopReviews(shop.id),
             averageRating: state.shopAverageRating(shop.id),
+            isShopOwner: state.isLoggedIn && shop.ownerId == state.userId,
             onWriteReview: () => _showWriteReviewSheet(context, shop, products),
+            onReplyReview: (rev) => _showReplyDialog(context, shop, rev),
           ),
         ],
       ),
@@ -438,13 +621,17 @@ class _ShopReviewsSection extends StatelessWidget {
     required this.shop,
     required this.reviews,
     required this.averageRating,
+    required this.isShopOwner,
     required this.onWriteReview,
+    required this.onReplyReview,
   });
 
   final ShopModel shop;
   final List<ShopReview> reviews;
   final double averageRating;
+  final bool isShopOwner;
   final VoidCallback onWriteReview;
+  final ValueChanged<ShopReview> onReplyReview;
 
   @override
   Widget build(BuildContext context) {
@@ -573,6 +760,44 @@ class _ShopReviewsSection extends StatelessWidget {
                         color: onSurface,
                       ),
                     ),
+                    if (rev.ownerReply != null &&
+                        rev.ownerReply!.trim().isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color:
+                              AppColors.primaryGreen.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          'Shop Owner Reply: ${rev.ownerReply!}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: onSurface,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (isShopOwner) ...[
+                      const SizedBox(height: 4),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          onPressed: () => onReplyReview(rev),
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(0, 28),
+                          ),
+                          icon: const Icon(Icons.reply, size: 15),
+                          label: Text(
+                            rev.ownerReply == null ? 'Reply' : 'Edit Reply',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -604,6 +829,9 @@ class _ShopProductCard extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        foregroundDecoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: AppColors.primaryGreen,

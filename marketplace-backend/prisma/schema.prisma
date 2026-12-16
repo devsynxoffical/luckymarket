@@ -87,6 +87,20 @@ enum PaymentPurpose {
   SHOP_APPLICATION
   SHOP_RENEWAL
   PAID_AD
+  LISTING_PROMOTION
+}
+
+enum ReferralStatus {
+  PENDING
+  REWARDED
+  REJECTED
+}
+
+enum PromotionStatus {
+  PENDING
+  ACTIVE
+  EXPIRED
+  REJECTED
 }
 
 enum ShopVerificationStatus {
@@ -135,7 +149,10 @@ model User {
   isVerified                  Boolean                @default(false) @map("is_verified")
   verificationStatus          ShopVerificationStatus @default(NOT_SUBMITTED) @map("verification_status")
   verificationRejectionReason String?                @map("verification_rejection_reason")
+  emailVerified               Boolean                @default(false) @map("email_verified")
+  referralCode                String?                @unique @map("referral_code")
   freeAdsUsed                 Int                    @default(0) @map("free_ads_used")
+  freeAdsBonus                Int                    @default(0) @map("free_ads_bonus")
   deletedAt      DateTime?  @map("deleted_at")
   createdAt      DateTime   @default(now()) @map("created_at")
   updatedAt      DateTime   @updatedAt @map("updated_at")
@@ -167,6 +184,13 @@ model User {
   shop                Shop?
   shopSubscriptions   ShopSubscription[]
   userVerifications   UserVerification[]
+  emailOtps           EmailOtp[]
+  shopFollows         ShopFollow[]
+  shopReportsFiled    ShopReport[]        @relation("ShopReporter")
+  shopReportsRes      ShopReport[]        @relation("ShopReportResolver")
+  referralsSent       Referral[]          @relation("ReferralInviter")
+  referralReceived    Referral?           @relation("ReferralInvited")
+  promotions          ListingPromotion[]
 
   @@index([status])
   @@index([createdAt])
@@ -304,6 +328,8 @@ model Shop {
   subscriptions ShopSubscription[]
   payments      Payment[]
   verifications ShopVerification[]
+  followers     ShopFollow[]
+  reports       ShopReport[]
 
   @@index([approvalStatus, category])
   @@index([subscriptionStatus, subscriptionExpiresAt])
@@ -399,6 +425,8 @@ model Listing {
   contactPhone      String?          @map("contact_phone")
   whatsappPhone     String?          @map("whatsapp_phone")
   sameAsContactWhatsapp Boolean      @default(true) @map("same_as_contact_whatsapp")
+  chatOnly          Boolean          @default(false) @map("chat_only")
+  hidePhone         Boolean          @default(false) @map("hide_phone")
   latitude          Decimal?         @db.Decimal(10, 7)
   longitude         Decimal?         @db.Decimal(10, 7)
   listingLanguage   String           @default("en") @map("listing_language")
@@ -426,6 +454,7 @@ model Listing {
   reports       ListingReport[]
   reviews       Review[]
   payments      Payment[]
+  promotions    ListingPromotion[]
 
   @@index([status, createdAt])
   @@index([visibility, status, createdAt])
@@ -675,9 +704,11 @@ model Review {
   reviewerId String   @map("reviewer_id") @db.Uuid
   revieweeId String   @map("reviewee_id") @db.Uuid
   listingId  String?  @map("listing_id") @db.Uuid
-  rating     Int
-  comment    String?
-  createdAt  DateTime @default(now()) @map("created_at")
+  rating         Int
+  comment        String?
+  ownerReply     String?   @map("owner_reply")
+  ownerRepliedAt DateTime? @map("owner_replied_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
   reviewer User     @relation("ReviewAuthor", fields: [reviewerId], references: [id], onDelete: Cascade)
@@ -750,4 +781,91 @@ model AppSetting {
   updatedBy User? @relation(fields: [updatedById], references: [id], onDelete: SetNull)
 
   @@map("app_settings")
+}
+
+model EmailOtp {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  email       String
+  codeHash    String    @map("code_hash")
+  expiresAt   DateTime  @map("expires_at")
+  attempts    Int       @default(0)
+  resendCount Int       @default(0) @map("resend_count")
+  lastSentAt  DateTime  @default(now()) @map("last_sent_at")
+  verifiedAt  DateTime? @map("verified_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, email])
+  @@map("email_otps")
+}
+
+model ShopFollow {
+  id        String   @id @default(uuid()) @db.Uuid
+  shopId    String   @map("shop_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, userId])
+  @@index([userId])
+  @@map("shop_follows")
+}
+
+model ShopReport {
+  id           String       @id @default(uuid()) @db.Uuid
+  shopId       String       @map("shop_id") @db.Uuid
+  reporterId   String       @map("reporter_id") @db.Uuid
+  reason       ReportReason
+  details      String?
+  status       ReportStatus @default(OPEN)
+  reviewedById String?      @map("reviewed_by_id") @db.Uuid
+  reviewedAt   DateTime?    @map("reviewed_at")
+  createdAt    DateTime     @default(now()) @map("created_at")
+
+  shop       Shop  @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  reporter   User  @relation("ShopReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reviewedBy User? @relation("ShopReportResolver", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([shopId, status])
+  @@map("shop_reports")
+}
+
+model Referral {
+  id              String         @id @default(uuid()) @db.Uuid
+  inviterId       String         @map("inviter_id") @db.Uuid
+  referredUserId  String         @unique @map("referred_user_id") @db.Uuid
+  referralCode    String         @map("referral_code")
+  status          ReferralStatus @default(PENDING)
+  rewardGrantedAt DateTime?      @map("reward_granted_at")
+  createdAt       DateTime       @default(now()) @map("created_at")
+
+  inviter      User @relation("ReferralInviter", fields: [inviterId], references: [id], onDelete: Cascade)
+  referredUser User @relation("ReferralInvited", fields: [referredUserId], references: [id], onDelete: Cascade)
+
+  @@index([inviterId, status])
+  @@map("referrals")
+}
+
+model ListingPromotion {
+  id         String          @id @default(uuid()) @db.Uuid
+  listingId  String          @map("listing_id") @db.Uuid
+  userId     String          @map("user_id") @db.Uuid
+  packageId  String          @map("package_id") @db.Uuid
+  paymentId  String?         @unique @map("payment_id") @db.Uuid
+  status     PromotionStatus @default(PENDING)
+  startsAt   DateTime?       @map("starts_at")
+  expiresAt  DateTime?       @map("expires_at")
+  createdAt  DateTime        @default(now()) @map("created_at")
+  updatedAt  DateTime        @updatedAt @map("updated_at")
+
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([listingId, status])
+  @@index([status, expiresAt])
+  @@map("listing_promotions")
 }

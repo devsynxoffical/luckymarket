@@ -6,6 +6,7 @@ import '../services/contact_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../widgets/brand_widgets.dart';
+import 'tutorials_screen.dart';
 
 /// Help & Support screen showing Call and WhatsApp support channels.
 class HelpSupportScreen extends StatelessWidget {
@@ -100,6 +101,19 @@ class HelpSupportScreen extends StatelessWidget {
               if (email == null || email.isEmpty) return;
               final uri = Uri(scheme: 'mailto', path: email);
               await launchUrl(uri, mode: LaunchMode.externalApplication);
+            },
+          ),
+          const SizedBox(height: 10),
+          _SupportActionTile(
+            icon: Icons.ondemand_video_outlined,
+            label: 'App Tutorials & Guides',
+            subtitle: 'How to post, pay, verify & open a shop',
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const TutorialsScreen(),
+                ),
+              );
             },
           ),
         ],

@@ -1,5 +1,9 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:video_player/video_player.dart';
 
 import '../data/marketplace_categories.dart';
 import '../data/pakistan_locations.dart';
@@ -782,6 +786,45 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             title: l10n.t('app_name'),
             titleColor: AppColors.primaryGreen,
             logoSize: 36,
+            trailingWidget: InkWell(
+              onTap: _pickLocation,
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.location_on_outlined,
+                      size: 15,
+                      color: AppColors.primaryGreen,
+                    ),
+                    const SizedBox(width: 3),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 82),
+                      child: Text(
+                        state.currentLocation.isAllPakistan
+                            ? l10n.t('all_pakistan')
+                            : state.currentLocation.district,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: onSurface,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 1),
+                    Icon(
+                      Icons.keyboard_arrow_down,
+                      size: 15,
+                      color: onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+            ),
             bottomChild: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -858,44 +901,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                InkWell(
-                  onTap: _pickLocation,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.location_on_outlined,
-                          size: 16,
-                          color: AppColors.primaryGreen,
-                        ),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            state.currentLocation.isAllPakistan
-                                ? l10n.t('all_pakistan')
-                                : state.currentLocation.displayLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: onSurface,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 2),
-                        Icon(
-                          Icons.keyboard_arrow_down,
-                          size: 17,
-                          color: onSurfaceVariant,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
               ],
             ),
           ),
@@ -932,7 +937,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         scrollDirection: Axis.horizontal,
                         itemCount:
                             MarketplaceCategories.visualCategories.length + 1,
-                        separatorBuilder: (_, _) => const SizedBox(width: 12),
+                        separatorBuilder: (_, _) => const SizedBox(width: 6),
                         itemBuilder: (context, index) {
                           if (index == 0) {
                             final selected = _selectedCategory == 'All';
@@ -1102,6 +1107,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             width: 142,
                             child: _MinimalProductCard(
                               item: recent,
+                              views: state.viewsFor(recent.id),
                               isSaved: state.isSaved(recent.id),
                               isOwner: state.isLoggedIn &&
                                   recent.effectiveOwnerId == state.userId,
@@ -1219,6 +1225,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             final item = productItems[index];
                             return _MinimalProductCard(
                               item: item,
+                              views: state.viewsFor(item.id),
                               isSaved: state.isSaved(item.id),
                               isOwner: state.isLoggedIn &&
                                   item.effectiveOwnerId == state.userId,
@@ -1310,6 +1317,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 class _MinimalProductCard extends StatelessWidget {
   const _MinimalProductCard({
     required this.item,
+    this.views = 1,
     required this.isSaved,
     required this.isOwner,
     required this.isUrdu,
@@ -1320,6 +1328,7 @@ class _MinimalProductCard extends StatelessWidget {
   });
 
   final ListingItem item;
+  final int views;
   final bool isSaved;
   final bool isOwner;
   final bool isUrdu;
@@ -1360,15 +1369,7 @@ class _MinimalProductCard extends StatelessWidget {
                       top: Radius.circular(9),
                     ),
                     child: (!hasImage && hasVideo)
-                        ? Container(
-                            color: AppColors.charcoal,
-                            alignment: Alignment.center,
-                            child: const Icon(
-                              Icons.play_circle_fill,
-                              size: 36,
-                              color: AppColors.white,
-                            ),
-                          )
+                        ? _VideoCoverThumbnail(path: item.videoUrl!)
                         : LakkiListingImage(
                             path: item.primaryImage,
                             fit: BoxFit.cover,
@@ -1489,15 +1490,37 @@ class _MinimalProductCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 3),
-                  Text(
-                    item.formattedPrice,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.primaryGreen,
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          item.formattedPrice,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.primaryGreen,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.visibility_outlined,
+                        size: 12.5,
+                        color: onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        '${views > 0 ? views : 1}',
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -1505,6 +1528,88 @@ class _MinimalProductCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _VideoCoverThumbnail extends StatefulWidget {
+  const _VideoCoverThumbnail({required this.path});
+
+  final String path;
+
+  @override
+  State<_VideoCoverThumbnail> createState() => _VideoCoverThumbnailState();
+}
+
+class _VideoCoverThumbnailState extends State<_VideoCoverThumbnail> {
+  VideoPlayerController? _controller;
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initController();
+  }
+
+  Future<void> _initController() async {
+    try {
+      final ctrl = widget.path.startsWith('http')
+          ? VideoPlayerController.networkUrl(Uri.parse(widget.path))
+          : (!kIsWeb && File(widget.path).existsSync())
+              ? VideoPlayerController.file(File(widget.path))
+              : null;
+      if (ctrl == null) return;
+      _controller = ctrl;
+      await ctrl.initialize();
+      if (!mounted) return;
+      await ctrl.seekTo(Duration.zero);
+      await ctrl.pause();
+      if (mounted) {
+        setState(() => _ready = true);
+      }
+    } catch (_) {
+      // Fallback to play badge when platform video player is unavailable.
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (_ready && _controller != null && _controller!.value.isInitialized)
+          FittedBox(
+            fit: BoxFit.cover,
+            clipBehavior: Clip.hardEdge,
+            child: SizedBox(
+              width: _controller!.value.size.width,
+              height: _controller!.value.size.height,
+              child: VideoPlayer(_controller!),
+            ),
+          )
+        else
+          Container(color: AppColors.charcoal),
+        Center(
+          child: Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.45),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.play_arrow_rounded,
+              size: 26,
+              color: AppColors.white,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

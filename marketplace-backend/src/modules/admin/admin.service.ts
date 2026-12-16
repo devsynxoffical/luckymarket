@@ -791,6 +791,43 @@ export class AdminService {
         }
       }
 
+      if (
+        payment.purpose === PaymentPurpose.LISTING_PROMOTION &&
+        payment.listingId
+      ) {
+        const promo = await tx.listingPromotion.findUnique({
+          where: { paymentId },
+        });
+        if (promo) {
+          if (input.status === PaymentStatus.VERIFIED) {
+            const pkg = await tx.package.findUnique({
+              where: { id: promo.packageId },
+            });
+            const durationDays = pkg?.durationDays ?? 7;
+            const expiresAt = new Date(
+              now.getTime() + durationDays * 24 * 60 * 60 * 1000,
+            );
+            await tx.listingPromotion.update({
+              where: { id: promo.id },
+              data: {
+                status: 'ACTIVE',
+                startsAt: now,
+                expiresAt,
+              },
+            });
+            await tx.listing.update({
+              where: { id: payment.listingId },
+              data: { isFeatured: true },
+            });
+          } else if (input.status === PaymentStatus.REJECTED) {
+            await tx.listingPromotion.update({
+              where: { id: promo.id },
+              data: { status: 'REJECTED' },
+            });
+          }
+        }
+      }
+
       await tx.adminLog.create({
         data: {
           adminId,

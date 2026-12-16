@@ -35,6 +35,8 @@ export const createListingSchema = z
     contactPhone: z.string().trim().min(7).max(20).optional().nullable(),
     whatsappPhone: z.string().trim().min(7).max(20).optional().nullable(),
     sameAsContactWhatsapp: z.boolean().optional().default(true),
+    chatOnly: z.boolean().optional().default(false),
+    hidePhone: z.boolean().optional().default(false),
     latitude: z.coerce.number().min(-90).max(90).optional().nullable(),
     longitude: z.coerce.number().min(-180).max(180).optional().nullable(),
     listingLanguage: z.enum(['en', 'ur']).optional().default('en'),

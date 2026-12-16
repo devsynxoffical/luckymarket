@@ -28,6 +28,8 @@ import { createLocationRouter } from './modules/locations/location.routes';
 import { createNotificationRouter } from './modules/notifications/notification.routes';
 import { createPackageRouter } from './modules/packages/package.routes';
 import { createPaymentRouter } from './modules/payments/payment.routes';
+import { createPromotionRouter } from './modules/promotions/promotion.routes';
+import { createReferralRouter } from './modules/referrals/referral.routes';
 import { createReportRouter } from './modules/reports/report.routes';
 import { createReviewRouter } from './modules/reviews/review.routes';
 import { createSettingRouter } from './modules/settings/setting.routes';
@@ -108,6 +110,8 @@ export function createApp(deps: AppDependencies = {}) {
   app.use('/api/v1/reviews', createReviewRouter(prisma, firebaseAuth));
   app.use('/api/v1/settings', createSettingRouter(prisma, firebaseAuth));
   app.use('/api/v1/shops', createShopRouter(prisma, firebaseAuth));
+  app.use('/api/v1/referrals', createReferralRouter(prisma, firebaseAuth));
+  app.use('/api/v1/promotions', createPromotionRouter(prisma, firebaseAuth));
   app.use('/api/v1/admin', createAdminRouter(prisma, firebaseAuth));
 
   app.use(notFoundHandler);
