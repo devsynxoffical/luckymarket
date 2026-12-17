@@ -266,6 +266,23 @@ class _LakkiVideoPlayerBoxState extends State<LakkiVideoPlayerBox> {
                                     size: 18,
                                   ),
                                 ),
+                                const SizedBox(width: 10),
+                                InkWell(
+                                  onTap: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => FullScreenVideoScreen(
+                                          path: widget.path,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  child: const Icon(
+                                    Icons.fullscreen_rounded,
+                                    color: AppColors.white,
+                                    size: 22,
+                                  ),
+                                ),
                               ],
                             ),
                           ],
@@ -275,6 +292,109 @@ class _LakkiVideoPlayerBoxState extends State<LakkiVideoPlayerBox> {
                   ],
                 ),
         ),
+      ),
+    );
+  }
+}
+
+/// Full-screen video player opened from inline video boxes.
+class FullScreenVideoScreen extends StatefulWidget {
+  const FullScreenVideoScreen({super.key, required this.path});
+
+  final String path;
+
+  @override
+  State<FullScreenVideoScreen> createState() => _FullScreenVideoScreenState();
+}
+
+class _FullScreenVideoScreenState extends State<FullScreenVideoScreen> {
+  VideoPlayerController? _controller;
+  bool _ready = false;
+  bool _error = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  Future<void> _init() async {
+    try {
+      final ctrl = widget.path.startsWith('http')
+          ? VideoPlayerController.networkUrl(Uri.parse(widget.path))
+          : (!kIsWeb && File(widget.path).existsSync())
+              ? VideoPlayerController.file(File(widget.path))
+              : null;
+      if (ctrl == null) {
+        if (mounted) setState(() => _error = true);
+        return;
+      }
+      _controller = ctrl;
+      await ctrl.initialize();
+      await ctrl.play();
+      ctrl.addListener(() {
+        if (mounted) setState(() {});
+      });
+      if (mounted) setState(() => _ready = true);
+    } catch (_) {
+      if (mounted) setState(() => _error = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _controller;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        leading: IconButton(
+          icon: const Icon(Icons.close),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        title: const Text('Video', style: TextStyle(fontSize: 16)),
+      ),
+      body: Center(
+        child: _error
+            ? const Text(
+                'Unable to play this video.',
+                style: TextStyle(color: Colors.white70),
+              )
+            : (!_ready || c == null)
+                ? const CircularProgressIndicator(color: AppColors.primaryGreen)
+                : Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      AspectRatio(
+                        aspectRatio: c.value.aspectRatio > 0
+                            ? c.value.aspectRatio
+                            : 16 / 9,
+                        child: VideoPlayer(c),
+                      ),
+                      GestureDetector(
+                        onTap: () => c.value.isPlaying ? c.pause() : c.play(),
+                        child: Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.45),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            c.value.isPlaying ? Icons.pause : Icons.play_arrow,
+                            color: Colors.white,
+                            size: 36,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
       ),
     );
   }

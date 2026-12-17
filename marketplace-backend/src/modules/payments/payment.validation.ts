@@ -17,11 +17,19 @@ export const createPaymentSchema = z
 export const createAdPaymentReceiptSchema = z
   .object({
     listingId: z.string().uuid('listingId must be a valid UUID'),
-    referenceCode: z.string().trim().min(3).max(120),
-    proofUrl: z.string().trim().url().max(500),
+    referenceCode: z.string().trim().max(120).optional().default(''),
+    proofUrl: z.string().trim().url().max(500).optional().nullable(),
     receiptHash: z.string().trim().min(8).max(128).optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (data) =>
+      (data.referenceCode && data.referenceCode.trim().length >= 3) ||
+      (data.proofUrl && data.proofUrl.trim().length > 0),
+    {
+      message: 'Provide either a Transaction ID or a payment screenshot.',
+    },
+  );
 
 export const listMyPaymentsQuerySchema = z.object({
   status: z.nativeEnum(PaymentStatus).optional(),

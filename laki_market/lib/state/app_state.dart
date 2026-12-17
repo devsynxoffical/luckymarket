@@ -37,6 +37,7 @@ class AppState extends ChangeNotifier {
 
   final BackendService _backend;
   final LocationService _locationService;
+  LocationService get locationService => _locationService;
   final ContactService _contactService;
   final ShareService _shareService;
   final AuthService _authService;
@@ -50,6 +51,10 @@ class AppState extends ChangeNotifier {
   ThemeMode _themeMode = ThemeMode.light;
   bool _isUrdu = false;
   bool _notificationsEnabled = true;
+  bool _showCallNumber = true;
+  bool _showWhatsappNumber = true;
+  bool _showEmail = false;
+  bool _showPersonalInfo = true;
 
   String _userId = 'tariq_mahmood';
   String _userName = 'Tariq Mahmood';
@@ -67,6 +72,8 @@ class AppState extends ChangeNotifier {
   int _freePostsUsed = 2;
   static const int shopSubscriptionFeePkr = 300;
   static const int shopSubscriptionDurationDays = 30;
+  static const int shopDailyPostLimit = 10;
+
   static const int freeAdsLimit = 5;
   static const int paidAdFeePkr = 50;
   List<PaymentTransactionRecord> _payments = [];
@@ -100,6 +107,20 @@ class AppState extends ChangeNotifier {
   bool get isUrdu => _isUrdu;
 
   String get userId => _userId;
+  String get numericUserId => numericUserIdFor(_userId);
+
+  /// Deterministic 7-digit numeric User ID (1000000–9999999) for display.
+  static String numericUserIdFor(String rawId) {
+    final trimmed = rawId.trim();
+    if (RegExp(r'^\d{7}$').hasMatch(trimmed)) return trimmed;
+    var hash = 2166136261;
+    for (final unit in trimmed.codeUnits) {
+      hash ^= unit;
+      hash = (hash * 16777619) & 0x7fffffff;
+    }
+    final sevenDigit = 1000000 + (hash % 9000000);
+    return sevenDigit.toString();
+  }
   String get userName => _userName;
   String get userPhone => _userPhone;
   String get userEmail => _userEmail;
@@ -116,6 +137,10 @@ class AppState extends ChangeNotifier {
   ShareService get shareService => _shareService;
   OwnerConfig get ownerConfig => _ownerConfig;
   bool get notificationsEnabled => _notificationsEnabled;
+  bool get showCallNumber => _showCallNumber;
+  bool get showWhatsappNumber => _showWhatsappNumber;
+  bool get showEmail => _showEmail;
+  bool get showPersonalInfo => _showPersonalInfo;
 
   int get freePostsRemaining => hasActiveShopSubscription
       ? freeAdsLimit
@@ -254,6 +279,11 @@ class AppState extends ChangeNotifier {
     _blockedUsers = await _backend.loadBlockedUsers();
     _reports = await _backend.loadReports();
     _notificationsEnabled = await _backend.loadNotificationsEnabled();
+    final privacy = await _backend.loadPrivacySettings();
+    _showCallNumber = privacy['showCallNumber'] ?? true;
+    _showWhatsappNumber = privacy['showWhatsappNumber'] ?? true;
+    _showEmail = privacy['showEmail'] ?? false;
+    _showPersonalInfo = privacy['showPersonalInfo'] ?? true;
     _userPhotoPath = await _backend.loadUserPhotoPath();
 
     final customListings = await _backend.loadCustomListings();
@@ -618,6 +648,68 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _saveAndSyncPrivacy() {
+    final map = {
+      'showCallNumber': _showCallNumber,
+      'showWhatsappNumber': _showWhatsappNumber,
+      'showEmail': _showEmail,
+      'showPersonalInfo': _showPersonalInfo,
+    };
+    unawaited(_backend.savePrivacySettings(map));
+    if (BackendConfig.isApiEnabled && _isLoggedIn) {
+      unawaited(_api.patch('/api/v1/users/me/privacy', body: map));
+    }
+    notifyListeners();
+  }
+
+  void setShowCallNumber(bool value) {
+    _showCallNumber = value;
+    _saveAndSyncPrivacy();
+  }
+
+  void setShowWhatsappNumber(bool value) {
+    _showWhatsappNumber = value;
+    _saveAndSyncPrivacy();
+  }
+
+  void setShowEmail(bool value) {
+    _showEmail = value;
+    _saveAndSyncPrivacy();
+  }
+
+  void setShowPersonalInfo(bool value) {
+    _showPersonalInfo = value;
+    _saveAndSyncPrivacy();
+  }
+
+  Future<BackendActionResult> submitSupportFeedback({
+    required String type,
+    required String message,
+  }) async {
+    final trimmed = message.trim();
+    if (trimmed.length < 5) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'Please enter at least 5 characters.',
+      );
+    }
+    if (BackendConfig.isApiEnabled) {
+      final resp = await _api.post('/api/v1/reports', body: {
+        'targetType': 'SUPPORT_${type.toUpperCase()}',
+        'targetId': _isLoggedIn ? _userId : 'guest',
+        'reason': type,
+        'details': trimmed,
+      });
+      if (!resp.ok) {
+        return BackendActionResult(
+          success: false,
+          errorKey: resp.message ?? 'Unable to submit right now.',
+        );
+      }
+    }
+    return const BackendActionResult(success: true);
+  }
+
   void setUserPhotoPath(String path) {
     _userPhotoPath = path;
     unawaited(_backend.saveUserPhotoPath(path));
@@ -825,6 +917,7 @@ class AppState extends ChangeNotifier {
     required bool isNegotiable,
     List<String>? images,
     String? videoUrl,
+    String? videoThumbnailPath,
     int? videoDurationSeconds,
     int? announcementColor,
     bool chatOnly = false,
@@ -912,6 +1005,7 @@ class AppState extends ChangeNotifier {
       videoUrl: videoUrl != null && BackendService.isSupportedVideoPath(videoUrl)
           ? videoUrl.trim()
           : null,
+      videoThumbnailPath: videoThumbnailPath,
       announcementColor: announcementColor,
       ownerId: _userId,
       createdAtMs: nowMs,
@@ -974,7 +1068,8 @@ class AppState extends ChangeNotifier {
     final normalizedPath = receiptPath.trim().toLowerCase();
     return _payments.any(
       (p) =>
-          p.referenceCode.trim().toLowerCase() == normalizedRef ||
+          (normalizedRef.isNotEmpty &&
+              p.referenceCode.trim().toLowerCase() == normalizedRef) ||
           (normalizedPath.isNotEmpty &&
               p.receiptPath.trim().toLowerCase() == normalizedPath),
     );
@@ -982,8 +1077,8 @@ class AppState extends ChangeNotifier {
 
   BackendActionResult submitAdPaymentReceipt({
     required String listingId,
-    required String referenceCode,
-    required String receiptPath,
+    String referenceCode = '',
+    String receiptPath = '',
   }) {
     if (!_isLoggedIn) {
       return const BackendActionResult(
@@ -1007,7 +1102,9 @@ class AppState extends ChangeNotifier {
         errorKey: 'payment_not_required',
       );
     }
-    if (referenceCode.trim().length < 3 || receiptPath.trim().isEmpty) {
+    final hasRef = referenceCode.trim().length >= 3;
+    final hasReceipt = receiptPath.trim().isNotEmpty;
+    if (!hasRef && !hasReceipt) {
       return const BackendActionResult(
         success: false,
         errorKey: 'invalid_receipt',
@@ -1201,6 +1298,8 @@ class AppState extends ChangeNotifier {
     required String title,
     required int pricePkr,
     required String description,
+    String? category,
+    String? subcategory,
     String? province,
     String? district,
     String? area,
@@ -1215,9 +1314,13 @@ class AppState extends ChangeNotifier {
     bool? isNegotiable,
     List<String>? images,
     String? videoUrl,
+    String? videoThumbnailPath,
     int? videoDurationSeconds,
     bool clearVideo = false,
     int? announcementColor,
+    bool? chatOnly,
+    bool? hidePhone,
+    Map<String, String>? attributes,
   }) {
     if (videoDurationSeconds != null &&
         videoDurationSeconds > BackendService.maxVideoDuration.inSeconds) {
@@ -1269,6 +1372,12 @@ class AppState extends ChangeNotifier {
               ? e.copyWith(
                   title: title.trim(),
                   pricePkr: pricePkr,
+                  category: category?.trim().isNotEmpty == true
+                      ? category!.trim()
+                      : e.category,
+                  subcategory: subcategory?.trim().isNotEmpty == true
+                      ? subcategory!.trim()
+                      : e.subcategory,
                   description: description.trim(),
                   province: province?.trim().isNotEmpty == true
                       ? province!.trim()
@@ -1303,8 +1412,12 @@ class AppState extends ChangeNotifier {
                   isNegotiable: isNegotiable ?? e.isNegotiable,
                   images: nextImages,
                   videoUrl: nextVideo,
+                  videoThumbnailPath: videoThumbnailPath ?? e.videoThumbnailPath,
                   clearVideo: clearVideo,
                   announcementColor: announcementColor ?? e.announcementColor,
+                  chatOnly: chatOnly ?? e.chatOnly,
+                  hidePhone: hidePhone ?? e.hidePhone,
+                  attributes: attributes ?? e.attributes,
                 )
               : e,
         )
@@ -1705,29 +1818,85 @@ class AppState extends ChangeNotifier {
     }).toList();
   }
 
+  List<ListingItem> activeListingsForSeller(
+    String sellerId, {
+    String? sellerName,
+  }) {
+    final trimmedId = sellerId.trim().toLowerCase();
+    final trimmedName = (sellerName ?? '').trim().toLowerCase();
+    return _listings.where((item) {
+      if (item.status != PostStatus.active) return false;
+      if (item.isShopOnly) {
+        if (!publicShops.any((s) => s.id == item.shopId)) return false;
+      }
+      final ownerMatch = trimmedId.isNotEmpty &&
+          item.effectiveOwnerId.trim().toLowerCase() == trimmedId;
+      final nameMatch = trimmedName.isNotEmpty &&
+          item.sellerName.trim().toLowerCase() == trimmedName;
+      return ownerMatch || nameMatch;
+    }).toList();
+  }
+
   List<({ShopModel shop, ListingItem product})> searchShopProducts({
     String query = '',
     String category = 'All',
   }) {
     final q = query.trim().toLowerCase();
-    if (q.isEmpty) return const [];
-
     final results = <({ShopModel shop, ListingItem product})>[];
     final seenIds = <String>{};
+    final currentDistrict = _currentLocation.district.trim().toLowerCase();
+
     for (final shop in publicShops) {
-      if (category != 'All' &&
-          MarketplaceCategories.normalizeCategory(shop.category).toLowerCase() !=
-              MarketplaceCategories.normalizeCategory(category).toLowerCase()) {
-        continue;
+      if (currentDistrict.isNotEmpty && !_currentLocation.isAllPakistan) {
+        final shopMatchesDistrict =
+            shop.city.trim().toLowerCase().contains(currentDistrict);
+        if (!shopMatchesDistrict) {
+          final hasLocalProduct = shopProducts(shop.id).any(
+            (p) => p.district.trim().toLowerCase().contains(currentDistrict),
+          );
+          if (!hasLocalProduct) continue;
+        }
+      }
+      if (category != 'All') {
+        final targetNorm =
+            MarketplaceCategories.normalizeCategory(category).toLowerCase();
+        final shopNorm =
+            MarketplaceCategories.normalizeCategory(shop.category).toLowerCase();
+        final exactShopMatch =
+            shop.category.trim().toLowerCase() == category.trim().toLowerCase();
+        if (!exactShopMatch && shopNorm != targetNorm) {
+          continue;
+        }
       }
       for (final product in shopProducts(shop.id)) {
-        final matches = product.title.toLowerCase().contains(q) ||
+        if (currentDistrict.isNotEmpty && !_currentLocation.isAllPakistan) {
+          final inCity =
+              shop.city.trim().toLowerCase().contains(currentDistrict) ||
+              product.district.trim().toLowerCase().contains(currentDistrict);
+          if (!inCity) continue;
+        }
+        final matches = q.isEmpty ||
+            product.title.toLowerCase().contains(q) ||
             product.category.toLowerCase().contains(q) ||
             product.description.toLowerCase().contains(q);
         if (matches && seenIds.add(product.id)) {
           results.add((shop: shop, product: product));
         }
       }
+    }
+
+    if (currentDistrict.isNotEmpty && !_currentLocation.isAllPakistan) {
+      results.sort((a, b) {
+        final aNear = a.shop.city.trim().toLowerCase() == currentDistrict ||
+                a.product.district.trim().toLowerCase() == currentDistrict
+            ? 0
+            : 1;
+        final bNear = b.shop.city.trim().toLowerCase() == currentDistrict ||
+                b.product.district.trim().toLowerCase() == currentDistrict
+            ? 0
+            : 1;
+        return aNear.compareTo(bNear);
+      });
     }
     return results;
   }
@@ -1889,8 +2058,8 @@ class AppState extends ChangeNotifier {
 
   BackendActionResult renewShopSubscription({
     required String shopId,
-    required String referenceCode,
-    required String receiptPath,
+    String referenceCode = '',
+    String receiptPath = '',
   }) {
     if (!_isLoggedIn) {
       return const BackendActionResult(
@@ -1912,7 +2081,9 @@ class AppState extends ChangeNotifier {
         errorKey: 'unauthorized',
       );
     }
-    if (referenceCode.trim().length < 3 || receiptPath.trim().isEmpty) {
+    final hasRef = referenceCode.trim().length >= 3;
+    final hasReceipt = receiptPath.trim().isNotEmpty;
+    if (!hasRef && !hasReceipt) {
       return const BackendActionResult(
         success: false,
         errorKey: 'invalid_receipt',
@@ -2579,6 +2750,27 @@ class AppState extends ChangeNotifier {
         );
       }
     }
+    if (!ShopCategories.isAllowedShopCategory(category)) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'shop_category_restricted',
+      );
+    }
+    final now = DateTime.now();
+    final startOfDayMs =
+        DateTime(now.year, now.month, now.day).millisecondsSinceEpoch;
+    final todayShopPosts = _listings
+        .where((e) =>
+            e.shopId == shopId &&
+            e.isShopOnly &&
+            e.createdAtMs >= startOfDayMs)
+        .length;
+    if (todayShopPosts >= shopDailyPostLimit) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'shop_daily_limit_reached',
+      );
+    }
     if (title.trim().isEmpty ||
         pricePkr <= 0 ||
         category.trim().isEmpty ||
@@ -3202,10 +3394,20 @@ class AppState extends ChangeNotifier {
       );
     }
     final trimmedRef = referenceCode.trim();
-    if (_listingPromotions.any((p) => p.referenceCode == trimmedRef)) {
+    final trimmedProof = proofPath.trim();
+    if (trimmedRef.length < 3 && trimmedProof.isEmpty) {
       return const BackendActionResult(
         success: false,
-        errorKey: 'Duplicate transaction reference ID.',
+        errorKey: 'Please enter a Transaction ID or upload a payment screenshot.',
+      );
+    }
+    if ((trimmedRef.isNotEmpty &&
+            _listingPromotions.any((p) => p.referenceCode == trimmedRef)) ||
+        (trimmedProof.isNotEmpty &&
+            _listingPromotions.any((p) => p.proofPath == trimmedProof))) {
+      return const BackendActionResult(
+        success: false,
+        errorKey: 'Duplicate transaction reference ID or receipt.',
       );
     }
     final pkg = promotionPackages.firstWhere(

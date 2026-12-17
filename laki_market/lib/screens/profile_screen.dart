@@ -15,7 +15,6 @@ import 'referral_screen.dart';
 import 'settings_screen.dart';
 import 'shop_verification_screen.dart';
 import 'sign_in_screen.dart';
-import 'tutorials_screen.dart';
 
 /// Profile screen with zero duplicate settings and full dark/light theme support.
 class ProfileScreen extends StatelessWidget {
@@ -116,11 +115,33 @@ class ProfileScreen extends StatelessWidget {
                                 color: onSurfaceVariant,
                               ),
                             ),
-                            if (state.isLoggedIn)
+                            if (state.isLoggedIn) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                'User ID: ${state.numericUserId}',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                            if (state.isLoggedIn &&
+                                state.showEmail &&
+                                state.showPersonalInfo)
                               Text(
                                 state.userEmail,
                                 style: TextStyle(
                                   fontSize: 12,
+                                  color: onSurfaceVariant,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              )
+                            else if (state.isLoggedIn)
+                              Text(
+                                'Email hidden by privacy settings',
+                                style: TextStyle(
+                                  fontSize: 11.5,
                                   color: onSurfaceVariant,
                                 ),
                                 overflow: TextOverflow.ellipsis,
@@ -213,12 +234,6 @@ class ProfileScreen extends StatelessWidget {
                       onTap: () => _push(context, const ReferralScreen()),
                     ),
                     _MenuRowData(
-                      icon: Icons.ondemand_video_outlined,
-                      iconColor: AppColors.primaryGreen,
-                      label: 'App Tutorials & Guides',
-                      onTap: () => _push(context, const TutorialsScreen()),
-                    ),
-                    _MenuRowData(
                       icon: Icons.inventory_2_outlined,
                       iconColor: AppColors.primaryGreen,
                       label: l10n.t('my_posts'),
@@ -252,6 +267,24 @@ class ProfileScreen extends StatelessWidget {
                       iconColor: AppColors.primaryGreen,
                       label: l10n.t('settings'),
                       onTap: () => _push(context, const SettingsScreen()),
+                    ),
+                    _MenuRowData(
+                      icon: Icons.star_rate_rounded,
+                      iconColor: AppColors.mutedAmber,
+                      label: 'Rate Lakki Market',
+                      onTap: () async {
+                        final res = await state.contactService.openExternalLink(
+                          'https://play.google.com/store/apps/details?id=com.lakkimarket.app',
+                        );
+                        if (!context.mounted) return;
+                        if (!res.success) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Unable to open Play Store right now.'),
+                            ),
+                          );
+                        }
+                      },
                     ),
                   ],
                 ),

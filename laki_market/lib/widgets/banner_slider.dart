@@ -267,7 +267,10 @@ class _PromoBannerCard extends StatelessWidget {
                               ),
                             ),
                           Text(
-                            banner.title,
+                            Localizations.localeOf(context).languageCode == 'ur' &&
+                                    (banner.titleUr ?? '').isNotEmpty
+                                ? banner.titleUr!
+                                : banner.title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -277,11 +280,16 @@ class _PromoBannerCard extends StatelessWidget {
                               height: 1.18,
                             ),
                           ),
-                          if ((banner.subtitle ?? '').isNotEmpty) ...[
+                          if ((banner.subtitle ?? '').isNotEmpty ||
+                              (banner.subtitleUr ?? '').isNotEmpty) ...[
                             const SizedBox(height: 4),
                             Flexible(
                               child: Text(
-                                banner.subtitle!,
+                                Localizations.localeOf(context).languageCode ==
+                                            'ur' &&
+                                        (banner.subtitleUr ?? '').isNotEmpty
+                                    ? banner.subtitleUr!
+                                    : (banner.subtitle ?? ''),
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(

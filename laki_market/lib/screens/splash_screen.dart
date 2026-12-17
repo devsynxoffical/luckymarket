@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
-import '../widgets/auth_widgets.dart';
 import 'main_shell_screen.dart';
 
 /// Initial splash screen matching the Lakki Market brand palette.
@@ -87,11 +86,11 @@ class _SplashScreenState extends State<SplashScreen>
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const LakkiLogoBadge(
-                        size: 136,
-                        padding: 14,
-                        borderRadius: 28,
-                        showBorder: false,
+                      Image.asset(
+                        'assets/images/watermark_logo.png',
+                        width: 148,
+                        height: 148,
+                        fit: BoxFit.contain,
                       ),
                       const SizedBox(height: 22),
                       Text(

@@ -17,8 +17,15 @@ class PromotePostScreen extends StatefulWidget {
 
 class _PromotePostScreenState extends State<PromotePostScreen> {
   String _selectedPkgId = 'promo_7d';
+  final _txIdCtrl = TextEditingController();
   String? _receiptPath;
   bool _submitting = false;
+
+  @override
+  void dispose() {
+    _txIdCtrl.dispose();
+    super.dispose();
+  }
 
   Future<void> _pickReceipt() async {
     try {
@@ -33,10 +40,14 @@ class _PromotePostScreenState extends State<PromotePostScreen> {
   }
 
   Future<void> _submit(AppState state) async {
-    if (_receiptPath == null || _receiptPath!.isEmpty) {
+    final txId = _txIdCtrl.text.trim();
+    final receipt = (_receiptPath ?? '').trim();
+    if (txId.isEmpty && receipt.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please upload your payment receipt screenshot.'),
+          content: Text(
+            'Please enter a Transaction ID or upload your payment screenshot.',
+          ),
           backgroundColor: AppColors.accentRed,
         ),
       );
@@ -46,8 +57,8 @@ class _PromotePostScreenState extends State<PromotePostScreen> {
     final res = await state.submitListingPromotion(
       listingId: widget.listing.id,
       packageId: _selectedPkgId,
-      referenceCode: 'PROMO-${DateTime.now().millisecondsSinceEpoch}',
-      proofPath: _receiptPath!,
+      referenceCode: txId,
+      proofPath: receipt,
     );
     if (!mounted) return;
     setState(() => _submitting = false);
@@ -138,14 +149,23 @@ class _PromotePostScreenState extends State<PromotePostScreen> {
             adminWhatsapp: state.ownerConfig.whatsappNumber ?? '',
             referenceId: 'PROMO-${widget.listing.id.toUpperCase()}',
           ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: _txIdCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Transaction ID (Optional)',
+              hintText: 'e.g. EP-123456789 or Raast Ref ID',
+              helperText: 'Enter Transaction ID or upload screenshot below',
+            ),
+          ),
           const SizedBox(height: 10),
           OutlinedButton.icon(
             onPressed: _pickReceipt,
             icon: const Icon(Icons.receipt_long_outlined),
             label: Text(
               _receiptPath == null
-                  ? 'Upload Payment Receipt'
-                  : 'Receipt Selected (Change)',
+                  ? 'Upload Payment Screenshot (Optional)'
+                  : 'Screenshot Selected (Change)',
             ),
           ),
           const SizedBox(height: 16),

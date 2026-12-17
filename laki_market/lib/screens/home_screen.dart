@@ -59,7 +59,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (!mounted || _initialLocationRequested) return;
     _initialLocationRequested = true;
     final state = AppScope.of(context);
-    if (state.currentLocation.isAllPakistan) {
+    if (state.currentLocation.isAllPakistan ||
+        await state.locationService.hasGrantedPermission()) {
       await state.detectLocationViaGps();
     }
   }
@@ -951,12 +952,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
                     child: SizedBox(
-                      height: 74,
+                      height: 92,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         itemCount:
                             MarketplaceCategories.visualCategories.length + 1,
-                        separatorBuilder: (_, _) => const SizedBox(width: 2),
+                        separatorBuilder: (_, _) => const SizedBox(width: 4),
                         itemBuilder: (context, index) {
                           if (index == 0) {
                             final selected = _selectedCategory == 'All';
@@ -965,7 +966,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   setState(() => _selectedCategory = 'All'),
                               borderRadius: BorderRadius.circular(10),
                               child: SizedBox(
-                                width: 56,
+                                width: 60,
                                 child: Column(
                                   children: [
                                     Container(
@@ -993,11 +994,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                     const SizedBox(height: 5),
                                     Text(
                                       'All',
-                                      maxLines: 1,
+                                      maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
                                         fontSize: 11.5,
+                                        height: 1.12,
                                         fontWeight: selected
                                             ? FontWeight.w700
                                             : FontWeight.w600,
@@ -1020,14 +1022,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 setState(() => _selectedCategory = cat.name),
                             borderRadius: BorderRadius.circular(10),
                             child: SizedBox(
-                              width: 62,
+                              width: 76,
                               child: Column(
                                 children: [
                                   Container(
                                     width: 48,
                                     height: 48,
                                     decoration: BoxDecoration(
-                                      color: Colors.white,
+                                      color: Colors.transparent,
                                       borderRadius: BorderRadius.circular(12),
                                       border: Border.all(
                                         color: selected
@@ -1046,12 +1048,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   const SizedBox(height: 4),
                                   Text(
                                     cat.name,
-                                    maxLines: 1,
+                                    maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
-                                      fontSize: 11,
-                                      height: 1.15,
+                                      fontSize: 10.5,
+                                      height: 1.12,
                                       fontWeight: selected
                                           ? FontWeight.w700
                                           : FontWeight.w500,
@@ -1396,10 +1398,42 @@ class _MinimalProductCard extends StatelessWidget {
                       top: Radius.circular(9),
                     ),
                     child: (!hasImage && hasVideo)
-                        ? _VideoCoverThumbnail(path: item.videoUrl!)
-                        : LakkiListingImage(
-                            path: item.primaryImage,
-                            fit: BoxFit.cover,
+                        ? (item.videoThumbnailPath != null &&
+                                item.videoThumbnailPath!.isNotEmpty
+                            ? Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  LakkiListingImage(
+                                    path: item.videoThumbnailPath!,
+                                    width: double.infinity,
+                                    height: double.infinity,
+                                    fit: BoxFit.cover,
+                                  ),
+                                  Center(
+                                    child: Container(
+                                      padding: const EdgeInsets.all(6),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            Colors.black.withValues(alpha: 0.45),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(
+                                        Icons.play_arrow_rounded,
+                                        size: 26,
+                                        color: AppColors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : _VideoCoverThumbnail(path: item.videoUrl!))
+                        : SizedBox.expand(
+                            child: LakkiListingImage(
+                              path: item.primaryImage,
+                              width: double.infinity,
+                              height: double.infinity,
+                              fit: BoxFit.cover,
+                            ),
                           ),
                   ),
                   Positioned(

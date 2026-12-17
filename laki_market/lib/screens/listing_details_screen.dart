@@ -19,6 +19,7 @@ import 'chat_details_screen.dart';
 import 'image_gallery_screen.dart';
 import 'profile_sub_screens.dart';
 import 'promote_post_screen.dart';
+import 'seller_profile_screen.dart';
 import 'shop_profile_screen.dart';
 import 'sign_in_screen.dart';
 
@@ -268,11 +269,16 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
   }
 
   Future<void> _handleCall() async {
+    final state = AppScope.of(context);
     if (widget.listing.chatOnly || widget.listing.hidePhone) {
       _toast('Contact via Chat only for this post.');
       return;
     }
-    final state = AppScope.of(context);
+    if (widget.listing.effectiveOwnerId == state.userId &&
+        !state.showCallNumber) {
+      _toast('Call number is hidden by privacy settings.');
+      return;
+    }
     final l10n = AppLocalizations.of(context);
     if (!state.isLoggedIn) {
       _toast(l10n.t('login_required'), isError: true);
@@ -289,11 +295,16 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
   }
 
   Future<void> _handleWhatsApp() async {
+    final state = AppScope.of(context);
     if (widget.listing.chatOnly || widget.listing.hidePhone) {
       _toast('Contact via Chat only for this post.');
       return;
     }
-    final state = AppScope.of(context);
+    if (widget.listing.effectiveOwnerId == state.userId &&
+        !state.showWhatsappNumber) {
+      _toast('WhatsApp number is hidden by privacy settings.');
+      return;
+    }
     final l10n = AppLocalizations.of(context);
     if (!state.isLoggedIn) {
       _toast(l10n.t('login_required'), isError: true);
@@ -743,32 +754,52 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                               ),
                               const SizedBox(width: 12),
                               Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      item.sellerName,
-                                      style: const TextStyle(
-                                        fontSize: 14.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.black,
+                                child: InkWell(
+                                  onTap: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => SellerProfileScreen(
+                                          sellerId: item.effectiveOwnerId,
+                                          sellerName: item.sellerName,
+                                          sellerSince: item.sellerSince,
+                                          shopId: item.shopId,
+                                        ),
                                       ),
-                                    ),
-                                    Text(
-                                      item.sellerSince,
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        color: AppColors.charcoal,
+                                    );
+                                  },
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        item.sellerName,
+                                        style: const TextStyle(
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.black,
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                      Text(
+                                        item.sellerSince,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.charcoal,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                               OutlinedButton(
                                 onPressed: () {
                                   Navigator.of(context).push(
                                     MaterialPageRoute<void>(
-                                      builder: (_) => const MyPostsScreen(),
+                                      builder: (_) => SellerProfileScreen(
+                                        sellerId: item.effectiveOwnerId,
+                                        sellerName: item.sellerName,
+                                        sellerSince: item.sellerSince,
+                                        shopId: item.shopId,
+                                      ),
                                     ),
                                   );
                                 },
@@ -786,6 +817,99 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                             ],
                           ),
                         ),
+                        if (item.isShopOnly && item.shopId != null)
+                          Builder(
+                            builder: (context) {
+                              final shop = state.shopById(item.shopId!);
+                              if (shop == null) return const SizedBox.shrink();
+                              return Container(
+                                margin: const EdgeInsets.only(top: 12),
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).cardColor,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: AppColors.primaryGreen
+                                        .withValues(alpha: 0.35),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.storefront_outlined,
+                                      color: AppColors.primaryGreen,
+                                      size: 24,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Flexible(
+                                                child: Text(
+                                                  shop.name,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 13.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: onSurface,
+                                                  ),
+                                                ),
+                                              ),
+                                              if (shop.showVerifiedBadge) ...[
+                                                const SizedBox(width: 4),
+                                                const Icon(
+                                                  Icons.verified,
+                                                  size: 14,
+                                                  color: Color(0xFF1D9BF0),
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                          Text(
+                                            'Shop ID: ${shop.shortId} • ${shop.locationDisplay}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              color: onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    ElevatedButton(
+                                      onPressed: () {
+                                        Navigator.of(context).push(
+                                          MaterialPageRoute<void>(
+                                            builder: (_) => ShopProfileScreen(
+                                              shopId: shop.id,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                      style: ElevatedButton.styleFrom(
+                                        minimumSize: const Size(0, 34),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                        ),
+                                      ),
+                                      child: const Text(
+                                        'View Shop',
+                                        style: TextStyle(fontSize: 12),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
                         if (state.isLoggedIn &&
                             item.effectiveOwnerId == state.userId &&
                             !item.isFeatured &&
@@ -1094,7 +1218,10 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
               ),
               child: Row(
                 children: [
-                  if (!item.chatOnly && !item.hidePhone) ...[
+                  if (!item.chatOnly &&
+                      !item.hidePhone &&
+                      (item.effectiveOwnerId != state.userId ||
+                          state.showCallNumber)) ...[
                     Expanded(
                       child: ElevatedButton.icon(
                         onPressed: _handleCall,
@@ -1110,6 +1237,11 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                       ),
                     ),
                     const SizedBox(width: 8),
+                  ],
+                  if (!item.chatOnly &&
+                      !item.hidePhone &&
+                      (item.effectiveOwnerId != state.userId ||
+                          state.showWhatsappNumber)) ...[
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: _handleWhatsApp,

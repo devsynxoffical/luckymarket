@@ -170,6 +170,120 @@ class SettingsScreen extends StatelessWidget {
               );
             },
           ),
+          const SizedBox(height: 10),
+          Material(
+            color: Theme.of(context).cardColor,
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: Theme.of(context).dividerColor),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+                    child: Text(
+                      'Privacy Controls',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.primaryGreen,
+                      ),
+                    ),
+                  ),
+                  SwitchListTile(
+                    dense: true,
+                    secondary: const Icon(
+                      Icons.call_outlined,
+                      color: AppColors.primaryGreen,
+                    ),
+                    title: const Text(
+                      'Show Call Number',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Allow buyers to see your call number',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                    activeThumbColor: AppColors.primaryGreen,
+                    value: state.showCallNumber,
+                    onChanged: state.setShowCallNumber,
+                  ),
+                  const Divider(height: 1),
+                  SwitchListTile(
+                    dense: true,
+                    secondary: const Icon(
+                      Icons.chat_outlined,
+                      color: AppColors.primaryGreen,
+                    ),
+                    title: const Text(
+                      'Show WhatsApp Number',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Allow buyers to contact via WhatsApp',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                    activeThumbColor: AppColors.primaryGreen,
+                    value: state.showWhatsappNumber,
+                    onChanged: state.setShowWhatsappNumber,
+                  ),
+                  const Divider(height: 1),
+                  SwitchListTile(
+                    dense: true,
+                    secondary: const Icon(
+                      Icons.email_outlined,
+                      color: AppColors.primaryGreen,
+                    ),
+                    title: const Text(
+                      'Show Email Address',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Display email on your public profile',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                    activeThumbColor: AppColors.primaryGreen,
+                    value: state.showEmail,
+                    onChanged: state.setShowEmail,
+                  ),
+                  const Divider(height: 1),
+                  SwitchListTile(
+                    dense: true,
+                    secondary: const Icon(
+                      Icons.person_outline,
+                      color: AppColors.primaryGreen,
+                    ),
+                    title: const Text(
+                      'Show Personal Info',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Location always remains visible on listings & shops',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                    activeThumbColor: AppColors.primaryGreen,
+                    value: state.showPersonalInfo,
+                    onChanged: state.setShowPersonalInfo,
+                  ),
+                ],
+              ),
+            ),
+          ),
           if (state.isLoggedIn) ...[
             const SizedBox(height: 20),
             OutlinedButton.icon(

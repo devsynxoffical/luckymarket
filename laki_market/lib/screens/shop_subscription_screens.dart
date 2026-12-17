@@ -387,8 +387,15 @@ class _RenewShopSubscriptionScreenState
     extends State<RenewShopSubscriptionScreen> {
   final _formKey = GlobalKey<FormState>();
   final _picker = ImagePicker();
+  final _txIdCtrl = TextEditingController();
   String? _receiptPath;
   bool _submitting = false;
+
+  @override
+  void dispose() {
+    _txIdCtrl.dispose();
+    super.dispose();
+  }
 
   Future<void> _pickReceipt() async {
     final file = await _picker.pickImage(
@@ -412,9 +419,25 @@ class _RenewShopSubscriptionScreenState
 
   void _submit() {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    if (_receiptPath == null || _receiptPath!.trim().isEmpty) {
+    final txId = _txIdCtrl.text.trim();
+    final receipt = (_receiptPath ?? '').trim();
+    if (txId.isEmpty && receipt.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please upload your payment receipt.')),
+        const SnackBar(
+          content: Text(
+            'Please enter a Transaction ID or upload your payment screenshot.',
+          ),
+        ),
+      );
+      return;
+    }
+    if (txId.isNotEmpty && txId.length < 3 && receipt.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Please enter a valid Transaction ID (at least 3 characters) or upload a screenshot.',
+          ),
+        ),
       );
       return;
     }
@@ -426,8 +449,8 @@ class _RenewShopSubscriptionScreenState
     setState(() => _submitting = true);
     final res = state.renewShopSubscription(
       shopId: shop.id,
-      referenceCode: 'RENEW-${DateTime.now().millisecondsSinceEpoch}',
-      receiptPath: _receiptPath!,
+      referenceCode: txId,
+      receiptPath: receipt,
     );
     setState(() => _submitting = false);
 
@@ -473,13 +496,22 @@ class _RenewShopSubscriptionScreenState
               ),
             ),
             const SizedBox(height: 14),
+            TextFormField(
+              controller: _txIdCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Transaction ID (Optional)',
+                hintText: 'e.g. EP-123456789 or Raast Ref ID',
+                helperText: 'Provide Transaction ID or upload screenshot below',
+              ),
+            ),
+            const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: _pickReceipt,
               icon: const Icon(Icons.upload_file),
               label: Text(
                 _receiptPath == null
-                    ? 'Upload Payment Receipt *'
-                    : 'Receipt Selected (Change)',
+                    ? 'Upload Payment Screenshot (Optional)'
+                    : 'Screenshot Selected (Change)',
               ),
             ),
             if (_receiptPath != null) ...[
@@ -597,8 +629,15 @@ class AdPaymentScreen extends StatefulWidget {
 class _AdPaymentScreenState extends State<AdPaymentScreen> {
   final _formKey = GlobalKey<FormState>();
   final _picker = ImagePicker();
+  final _txIdCtrl = TextEditingController();
   String? _receiptPath;
   bool _submitting = false;
+
+  @override
+  void dispose() {
+    _txIdCtrl.dispose();
+    super.dispose();
+  }
 
   Future<void> _pickReceipt() async {
     final file = await _picker.pickImage(
@@ -613,9 +652,25 @@ class _AdPaymentScreenState extends State<AdPaymentScreen> {
 
   void _submit() {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    if (_receiptPath == null || _receiptPath!.trim().isEmpty) {
+    final txId = _txIdCtrl.text.trim();
+    final receipt = (_receiptPath ?? '').trim();
+    if (txId.isEmpty && receipt.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please upload your payment receipt.')),
+        const SnackBar(
+          content: Text(
+            'Please enter a Transaction ID or upload your payment screenshot.',
+          ),
+        ),
+      );
+      return;
+    }
+    if (txId.isNotEmpty && txId.length < 3 && receipt.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Please enter a valid Transaction ID (at least 3 characters) or upload a screenshot.',
+          ),
+        ),
       );
       return;
     }
@@ -624,8 +679,8 @@ class _AdPaymentScreenState extends State<AdPaymentScreen> {
     setState(() => _submitting = true);
     final res = state.submitAdPaymentReceipt(
       listingId: widget.listingId,
-      referenceCode: 'AD-${DateTime.now().millisecondsSinceEpoch}',
-      receiptPath: _receiptPath!,
+      referenceCode: txId,
+      receiptPath: receipt,
     );
     setState(() => _submitting = false);
 
@@ -685,14 +740,25 @@ class _AdPaymentScreenState extends State<AdPaymentScreen> {
               'Advertisement: ${listing.title}',
               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
             ),
+            const SizedBox(height: 12),
+            const _PaymentHelpGuideCard(),
             const SizedBox(height: 14),
+            TextFormField(
+              controller: _txIdCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Transaction ID (Optional)',
+                hintText: 'e.g. EP-123456789 or Raast Ref ID',
+                helperText: 'Provide Transaction ID or upload screenshot below',
+              ),
+            ),
+            const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: _pickReceipt,
               icon: const Icon(Icons.upload_file),
               label: Text(
                 _receiptPath == null
-                    ? 'Upload Payment Receipt *'
-                    : 'Receipt Selected (Change)',
+                    ? 'Upload Payment Screenshot (Optional)'
+                    : 'Screenshot Selected (Change)',
               ),
             ),
             if (_receiptPath != null) ...[
@@ -923,6 +989,79 @@ class _CopyablePaymentRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _PaymentHelpGuideCard extends StatefulWidget {
+  const _PaymentHelpGuideCard();
+
+  @override
+  State<_PaymentHelpGuideCard> createState() => _PaymentHelpGuideCardState();
+}
+
+class _PaymentHelpGuideCardState extends State<_PaymentHelpGuideCard> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.cardColor,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: AppColors.primaryGreen.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Column(
+        children: [
+          ListTile(
+            dense: true,
+            leading: const Icon(
+              Icons.play_circle_fill_rounded,
+              color: AppColors.primaryGreen,
+              size: 28,
+            ),
+            title: const Text(
+              'Help Video & Payment Guide',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+            ),
+            subtitle: const Text(
+              'How to send payment, enter Transaction ID, or upload screenshot',
+              style: TextStyle(fontSize: 11.5),
+            ),
+            trailing: Icon(
+              _expanded ? Icons.expand_less : Icons.expand_more,
+            ),
+            onTap: () => setState(() => _expanded = !_expanded),
+          ),
+          if (_expanded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: const [
+                  Divider(height: 12),
+                  Text(
+                    '1. Send PKR 50 via EasyPaisa (03452652908) or Raast ID (03082652908) — Account Name: Guldar Shah.',
+                    style: TextStyle(fontSize: 12, height: 1.4),
+                  ),
+                  SizedBox(height: 6),
+                  Text(
+                    '2. Copy your Transaction / Reference ID from the SMS or app receipt and paste it into Transaction ID (Optional).',
+                    style: TextStyle(fontSize: 12, height: 1.4),
+                  ),
+                  SizedBox(height: 6),
+                  Text(
+                    '3. Or tap Upload Payment Screenshot (Optional) to attach your receipt image. At least one of the two is required.',
+                    style: TextStyle(fontSize: 12, height: 1.4),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

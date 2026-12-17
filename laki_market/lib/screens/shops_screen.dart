@@ -21,6 +21,7 @@ class _ShopsScreenState extends State<ShopsScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
   String _searchQuery = '';
   String _selectedCategory = 'All';
+  bool _showShopsView = false;
 
   @override
   void dispose() {
@@ -35,6 +36,9 @@ class _ShopsScreenState extends State<ShopsScreen> {
     final shops = state.searchShops(
       query: _searchQuery,
       category: _selectedCategory,
+      city: state.currentLocation.isAllPakistan
+          ? ''
+          : state.currentLocation.district,
     );
     final matchingProducts = state.searchShopProducts(
       query: _searchQuery,
@@ -78,12 +82,12 @@ class _ShopsScreenState extends State<ShopsScreen> {
             ),
           ),
           SizedBox(
-            height: 74,
+            height: 92,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               itemCount: ShopCategories.all.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 2),
+              separatorBuilder: (_, _) => const SizedBox(width: 4),
               itemBuilder: (context, index) {
                 final cat = ShopCategories.all[index];
                 final selected = _selectedCategory == cat;
@@ -92,7 +96,7 @@ class _ShopsScreenState extends State<ShopsScreen> {
                     onTap: () => setState(() => _selectedCategory = 'All'),
                     borderRadius: BorderRadius.circular(10),
                     child: SizedBox(
-                      width: 56,
+                      width: 60,
                       child: Column(
                         children: [
                           Container(
@@ -120,11 +124,12 @@ class _ShopsScreenState extends State<ShopsScreen> {
                           const SizedBox(height: 4),
                           Text(
                             'All',
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 11.5,
+                              height: 1.12,
                               fontWeight:
                                   selected ? FontWeight.w700 : FontWeight.w600,
                               color:
@@ -141,14 +146,14 @@ class _ShopsScreenState extends State<ShopsScreen> {
                   onTap: () => setState(() => _selectedCategory = cat),
                   borderRadius: BorderRadius.circular(10),
                   child: SizedBox(
-                    width: 62,
+                    width: 76,
                     child: Column(
                       children: [
                         Container(
                           width: 48,
                           height: 48,
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: Colors.transparent,
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: selected
@@ -167,11 +172,12 @@ class _ShopsScreenState extends State<ShopsScreen> {
                         const SizedBox(height: 4),
                         Text(
                           cat,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 10.5,
+                            height: 1.12,
                             fontWeight:
                                 selected ? FontWeight.w700 : FontWeight.w500,
                             color:
@@ -185,55 +191,125 @@ class _ShopsScreenState extends State<ShopsScreen> {
               },
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                ChoiceChip(
+                  label: const Text('Nearby Products'),
+                  selected: !_showShopsView,
+                  selectedColor: AppColors.primaryGreen.withValues(alpha: 0.16),
+                  onSelected: (_) => setState(() => _showShopsView = false),
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  label: const Text('Shops'),
+                  selected: _showShopsView,
+                  selectedColor: AppColors.primaryGreen.withValues(alpha: 0.16),
+                  onSelected: (_) => setState(() => _showShopsView = true),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
           Expanded(
-            child: (shops.isEmpty && matchingProducts.isEmpty)
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.storefront_outlined,
-                          size: 42,
-                          color: onSurfaceVariant,
+            child: !isSearching && !_showShopsView
+                ? matchingProducts.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.shopping_bag_outlined,
+                              size: 42,
+                              color: onSurfaceVariant,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'No shop products found in this category.',
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: onSurfaceVariant,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          l10n.t('no_shops_found'),
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                : !isSearching
-                    ? GridView.builder(
+                      )
+                    : GridView.builder(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
                         gridDelegate:
                             const SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 2,
-                          mainAxisSpacing: 10,
-                          crossAxisSpacing: 10,
-                          childAspectRatio: 0.94,
+                          mainAxisSpacing: 12,
+                          crossAxisSpacing: 12,
+                          childAspectRatio: 0.74,
                         ),
-                        itemCount: shops.length,
+                        itemCount: matchingProducts.length,
                         itemBuilder: (context, index) {
-                          final shop = shops[index];
-                          return _ShopCard(
-                            shop: shop,
+                          final entry = matchingProducts[index];
+                          return _ShopSearchProductCard(
+                            shop: entry.shop,
+                            product: entry.product,
                             onTap: () {
                               Navigator.of(context).push(
                                 MaterialPageRoute<void>(
-                                  builder: (_) =>
-                                      ShopProfileScreen(shopId: shop.id),
+                                  builder: (_) => ListingDetailsScreen(
+                                    listing: entry.product,
+                                  ),
                                 ),
                               );
                             },
                           );
                         },
                       )
+                : (shops.isEmpty && matchingProducts.isEmpty)
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.storefront_outlined,
+                              size: 42,
+                              color: onSurfaceVariant,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              l10n.t('no_shops_found'),
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : !isSearching
+                        ? GridView.builder(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 2,
+                              mainAxisSpacing: 10,
+                              crossAxisSpacing: 10,
+                              childAspectRatio: 0.94,
+                            ),
+                            itemCount: shops.length,
+                            itemBuilder: (context, index) {
+                              final shop = shops[index];
+                              return _ShopCard(
+                                shop: shop,
+                                onTap: () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          ShopProfileScreen(shopId: shop.id),
+                                    ),
+                                  );
+                                },
+                              );
+                            },
+                          )
                     : ListView(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
                         children: [
@@ -555,9 +631,13 @@ class _ShopSearchProductCard extends StatelessWidget {
                     ? AppColors.black
                     : AppColors.charcoal.withValues(alpha: 0.04),
                 child: product.primaryImage.isNotEmpty
-                    ? LakkiListingImage(
-                        path: product.primaryImage,
-                        fit: BoxFit.cover,
+                    ? SizedBox.expand(
+                        child: LakkiListingImage(
+                          path: product.primaryImage,
+                          width: double.infinity,
+                          height: double.infinity,
+                          fit: BoxFit.cover,
+                        ),
                       )
                     : const Center(
                         child: Icon(Icons.image_outlined, size: 32),

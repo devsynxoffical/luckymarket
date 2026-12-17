@@ -17,10 +17,18 @@ const applyPromotionSchema = z
   .object({
     listingId: z.string().uuid(),
     packageId: z.string().uuid(),
-    referenceCode: z.string().trim().min(4).max(80),
-    proofUrl: z.string().trim().min(3).max(500),
+    referenceCode: z.string().trim().max(80).optional().default(''),
+    proofUrl: z.string().trim().max(500).optional().default(''),
   })
-  .strict();
+  .strict()
+  .refine(
+    (data) =>
+      (data.referenceCode && data.referenceCode.trim().length >= 3) ||
+      (data.proofUrl && data.proofUrl.trim().length > 0),
+    {
+      message: 'Provide either a Transaction ID or a payment screenshot.',
+    },
+  );
 
 export function createPromotionRouter(
   prisma: PrismaClient,

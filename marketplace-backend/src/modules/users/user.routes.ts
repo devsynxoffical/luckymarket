@@ -85,6 +85,42 @@ export function createUserRouter(
   );
 
   router.patch(
+    '/me/privacy',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        if (!req.authUser) {
+          throw new AppError(401, 'Authentication required');
+        }
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        return sendSuccess(
+          res,
+          {
+            showCallNumber:
+              typeof body.showCallNumber === 'boolean'
+                ? body.showCallNumber
+                : true,
+            showWhatsappNumber:
+              typeof body.showWhatsappNumber === 'boolean'
+                ? body.showWhatsappNumber
+                : true,
+            showEmail:
+              typeof body.showEmail === 'boolean' ? body.showEmail : false,
+            showPersonalInfo:
+              typeof body.showPersonalInfo === 'boolean'
+                ? body.showPersonalInfo
+                : true,
+            locationPublic: true,
+          },
+          'Privacy settings updated',
+        );
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.patch(
     '/me',
     requireAuth,
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {

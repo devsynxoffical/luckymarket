@@ -116,6 +116,128 @@ class HelpSupportScreen extends StatelessWidget {
               );
             },
           ),
+          const SizedBox(height: 10),
+          _SupportActionTile(
+            icon: Icons.gavel_outlined,
+            label: 'Community Guidelines',
+            subtitle: 'Safe buying, selling & respectful marketplace rules',
+            onTap: () => _showPolicyDialog(
+              context,
+              title: 'Community Guidelines',
+              body:
+                  '• Post genuine items with real photos and accurate prices.\n'
+                  '• No prohibited, illegal, or counterfeit products.\n'
+                  '• Respect buyers and sellers in chat and calls.\n'
+                  '• Meet in safe public places and verify items before paying.',
+            ),
+          ),
+          const SizedBox(height: 10),
+          _SupportActionTile(
+            icon: Icons.description_outlined,
+            label: 'Terms of Service',
+            subtitle: 'Platform terms, listing rules & disclaimer',
+            onTap: () => _showPolicyDialog(
+              context,
+              title: 'Terms of Service',
+              body:
+                  'Lakki Market connects local buyers and sellers across Pakistan. '
+                  'Lakki Market does not charge any commission on deals, and the platform '
+                  'is not responsible for any loss, fraud, dispute, or issue arising '
+                  'from transactions between buyers and sellers.',
+            ),
+          ),
+          const SizedBox(height: 10),
+          _SupportActionTile(
+            icon: Icons.bug_report_outlined,
+            label: 'Report a Problem',
+            subtitle: 'Report an app bug or issue',
+            onTap: () => _showFeedbackDialog(context, state, 'Problem'),
+          ),
+          const SizedBox(height: 10),
+          _SupportActionTile(
+            icon: Icons.feedback_outlined,
+            label: 'Send Feedback',
+            subtitle: 'Share your experience with Lakki Market',
+            onTap: () => _showFeedbackDialog(context, state, 'Feedback'),
+          ),
+          const SizedBox(height: 10),
+          _SupportActionTile(
+            icon: Icons.lightbulb_outline,
+            label: 'Submit Suggestion',
+            subtitle: 'Suggest new categories or improvements',
+            onTap: () => _showFeedbackDialog(context, state, 'Suggestion'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showPolicyDialog(
+    BuildContext context, {
+    required String title,
+    required String body,
+  }) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showFeedbackDialog(
+    BuildContext context,
+    AppState state,
+    String type,
+  ) {
+    final ctrl = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Submit $type'),
+        content: TextField(
+          controller: ctrl,
+          maxLines: 4,
+          decoration: InputDecoration(
+            hintText: 'Describe your $type here...',
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final res = await state.submitSupportFeedback(
+                type: type,
+                message: ctrl.text,
+              );
+              if (!ctx.mounted) return;
+              if (!res.success) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  SnackBar(
+                    content: Text(res.errorKey ?? 'Please enter details.'),
+                  ),
+                );
+                return;
+              }
+              Navigator.of(ctx).pop();
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('$type submitted. Thank you!')),
+              );
+            },
+            child: const Text('Submit'),
+          ),
         ],
       ),
     );

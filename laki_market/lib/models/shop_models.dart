@@ -332,75 +332,133 @@ class PaymentTransactionRecord {
 abstract final class ShopCategories {
   static const List<String> all = [
     'All',
-    'Mobiles',
-    'Property',
-    'Electronics & Home Appliances',
-    'Business, Industrial & Agriculture',
-    'Services',
-    'Jobs',
-    'Animals',
-    'Furniture & Home Decor',
-    'Fashion & Beauty',
-    'Books, Sports & Hobbies',
-    'Kids',
+    'Mobile Phones',
+    'Electronics',
+    'Computers',
+    'Home Appliances',
+    'Furniture',
+    'Clothing',
+    'Shoes',
+    'Grocery',
+    'Cosmetics',
+    'Hardware',
+    'Agriculture',
+    'Livestock',
+    'Auto Parts',
+    'Property for Sale',
+    'Property for Rent',
+    'Pharmacy & Medical',
+    'Bakery & Sweets',
+    'Jewellery & Watches',
+    'Books & Stationery',
+    'Sports & Fitness',
+    'Kids & Baby',
+    'Solar & Energy',
+    'Building & Sanitary',
     'Other',
   ];
 
   static const List<String> selectable = [
-    'Mobiles',
-    'Property',
-    'Electronics & Home Appliances',
-    'Business, Industrial & Agriculture',
-    'Services',
-    'Jobs',
-    'Animals',
-    'Furniture & Home Decor',
-    'Fashion & Beauty',
-    'Books, Sports & Hobbies',
-    'Kids',
+    'Mobile Phones',
+    'Electronics',
+    'Computers',
+    'Home Appliances',
+    'Furniture',
+    'Clothing',
+    'Shoes',
+    'Grocery',
+    'Cosmetics',
+    'Hardware',
+    'Agriculture',
+    'Livestock',
+    'Auto Parts',
+    'Property for Sale',
+    'Property for Rent',
+    'Pharmacy & Medical',
+    'Bakery & Sweets',
+    'Jewellery & Watches',
+    'Books & Stationery',
+    'Sports & Fitness',
+    'Kids & Baby',
+    'Solar & Energy',
+    'Building & Sanitary',
     'Other',
   ];
+
+  static bool isAllowedShopCategory(String category) {
+    final lower = category.trim().toLowerCase();
+    return lower != 'jobs' && lower != 'announcement';
+  }
 
   static String imageFor(String category) {
     switch (category) {
       case 'Mobiles':
-        return 'assets/images/categories/cat_mobiles.jpg';
+      case 'Mobile Phones':
+        return 'assets/images/categories/cat_mobiles.png';
       case 'Electronics':
       case 'Electronics & Home Appliances':
-        return 'assets/images/categories/cat_electronics.jpg';
+        return 'assets/images/categories/cat_electronics.png';
+      case 'Computers':
+        return 'assets/images/categories/cat_computers.png';
+      case 'Home Appliances':
+        return 'assets/images/products/sub_fridge.jpg';
       case 'Property':
       case 'Property for Sale':
-        return 'assets/images/categories/cat_property.jpg';
+        return 'assets/images/categories/cat_property.png';
       case 'Property for Rent':
         return 'assets/images/products/property_house.jpg';
       case 'Clothing':
       case 'Fashion':
-      case 'Shoes':
-      case 'Beauty':
       case 'Fashion & Beauty':
-        return 'assets/images/categories/cat_clothing.jpg';
+        return 'assets/images/categories/cat_clothing.png';
+      case 'Shoes':
+        return 'assets/images/categories/cat_shoes.png';
+      case 'Cosmetics':
+      case 'Beauty':
+        return 'assets/images/products/sub_makeup.jpg';
       case 'Furniture':
       case 'Home':
       case 'Furniture & Home Decor':
         return 'assets/images/categories/cat_furniture.png';
       case 'Grocery':
+        return 'assets/images/categories/cat_grocery.png';
       case 'Agriculture':
       case 'Business, Industrial & Agriculture':
-        return 'assets/images/categories/cat_agriculture.jpg';
-      case 'Services':
-        return 'assets/images/categories/cat_services.jpg';
-      case 'Jobs':
-        return 'assets/images/categories/cat_jobs.png';
-      case 'Animals':
-        return 'assets/images/categories/cat_animals.png';
+        return 'assets/images/categories/cat_agriculture.png';
+      case 'Hardware':
+        return 'assets/images/categories/cat_hardware.png';
+      case 'Building & Sanitary':
+        return 'assets/images/categories/cat_hardware.png';
+      case 'Solar & Energy':
+        return 'assets/images/products/sub_solar.jpg';
+      case 'Jewellery & Watches':
+        return 'assets/images/products/sub_watch_jewelry.jpg';
+      case 'Books & Stationery':
       case 'Books & Sports':
       case 'Books, Sports & Hobbies':
-        return 'assets/images/categories/cat_books_sports.jpg';
+        return 'assets/images/categories/cat_books_sports.png';
+      case 'Sports & Fitness':
+        return 'assets/images/products/sub_gym_fitness.jpg';
+      case 'Kids & Baby':
       case 'Kids':
-        return 'assets/images/categories/cat_kids.jpg';
+        return 'assets/images/categories/cat_kids.png';
+      case 'Bakery & Sweets':
+        return 'assets/images/products/sub_kitchen.jpg';
+      case 'Pharmacy & Medical':
+        return 'assets/images/categories/cat_other.png';
+      case 'Services':
+        return 'assets/images/categories/cat_services.png';
+      case 'Livestock':
+      case 'Animals':
+        return 'assets/images/categories/cat_animals.png';
+      case 'Auto Parts':
+        return 'assets/images/categories/cat_auto_parts.png';
+      case 'Vehicles':
+      case 'Bikes':
+        return 'assets/images/products/car_alto.jpg';
       case 'Other':
       default:
-        return 'assets/images/categories/cat_other.jpg';
+        return 'assets/images/categories/cat_other.png';
     }
   }
 }
@@ -413,6 +471,9 @@ class ShopModel {
     required this.name,
     required this.category,
     required this.city,
+    this.area,
+    this.latitude,
+    this.longitude,
     this.address,
     required this.description,
     required this.contactNumber,
@@ -440,7 +501,15 @@ class ShopModel {
   final String name;
   final String category;
   final String city;
+  final String? area;
+  final double? latitude;
+  final double? longitude;
   final String? address;
+
+  String get locationDisplay =>
+      (area != null && area!.trim().isNotEmpty) ? '${area!.trim()}, $city' : city;
+  String get shortId =>
+      id.length > 8 ? id.substring(0, 8).toUpperCase() : id.toUpperCase();
   final String description;
   final String contactNumber;
   final String logoImage;
@@ -483,6 +552,9 @@ class ShopModel {
     String? name,
     String? category,
     String? city,
+    String? area,
+    double? latitude,
+    double? longitude,
     String? address,
     String? description,
     String? contactNumber,
@@ -510,6 +582,9 @@ class ShopModel {
       name: name ?? this.name,
       category: category ?? this.category,
       city: city ?? this.city,
+      area: area ?? this.area,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
       address: address ?? this.address,
       description: description ?? this.description,
       contactNumber: contactNumber ?? this.contactNumber,
@@ -544,6 +619,9 @@ class ShopModel {
         'name': name,
         'category': category,
         'city': city,
+        if (area != null) 'area': area,
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
         if (address != null) 'address': address,
         'description': description,
         'contactNumber': contactNumber,
@@ -612,6 +690,9 @@ class ShopModel {
       name: json['name'] as String,
       category: json['category'] as String? ?? 'Other',
       city: json['city'] as String? ?? '',
+      area: json['area'] as String?,
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
       address: json['address'] as String?,
       description: json['description'] as String? ?? '',
       contactNumber: json['contactNumber'] as String? ?? '',

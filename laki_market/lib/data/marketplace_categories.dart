@@ -33,7 +33,7 @@ abstract final class MarketplaceCategories {
   static const List<CategoryVisualItem> visualCategories = [
     CategoryVisualItem(
       name: 'Mobiles',
-      imagePath: 'assets/images/categories/cat_mobiles.jpg',
+      imagePath: 'assets/images/categories/cat_mobiles.png',
       icon: Icons.smartphone,
       enHint:
           'Mention brand, model, storage, PTA status, battery and accessories.',
@@ -42,7 +42,7 @@ abstract final class MarketplaceCategories {
     ),
     CategoryVisualItem(
       name: 'Vehicles',
-      imagePath: 'assets/images/categories/cat_vehicles.jpg',
+      imagePath: 'assets/images/categories/cat_vehicles.png',
       icon: Icons.directions_car,
       enHint:
           'Mention model, year, mileage, condition and registration details.',
@@ -50,24 +50,33 @@ abstract final class MarketplaceCategories {
           'ماڈل، سال، مائلیج، حالت اور رجسٹریشن کی تفصیل لکھیں۔',
     ),
     CategoryVisualItem(
-      name: 'Property',
-      imagePath: 'assets/images/categories/cat_property.jpg',
+      name: 'Property for Sale',
+      imagePath: 'assets/images/categories/cat_property.png',
       icon: Icons.home_work_outlined,
       enHint:
-          'Mention marla/sq ft size, rooms, sale/rent, location and utilities.',
+          'Mention marla/sq ft size, rooms, location, registry/intiqal and utilities.',
       urHint:
-          'مرلہ یا رقبہ، کمرے، خرید و فروخت یا کرایہ، لوکیشن اور سہولیات لکھیں۔',
+          'مرلہ یا رقبہ، کمرے، لوکیشن، رجسٹری یا انتقال اور سہولیات کی تفصیل لکھیں۔',
+    ),
+    CategoryVisualItem(
+      name: 'Property for Rent',
+      imagePath: 'assets/images/products/property_house.jpg',
+      icon: Icons.house_outlined,
+      enHint:
+          'Mention monthly rent, advance/security, marla/sq ft, rooms and utilities.',
+      urHint:
+          'ماہانہ کرایہ، ایڈوانس، مرلہ یا رقبہ، کمرے اور سہولیات کی تفصیل لکھیں۔',
     ),
     CategoryVisualItem(
       name: 'Electronics & Home Appliances',
-      imagePath: 'assets/images/categories/cat_electronics.jpg',
+      imagePath: 'assets/images/categories/cat_electronics.png',
       icon: Icons.devices_other,
       enHint: 'Mention brand, model, specifications and condition.',
       urHint: 'برانڈ، ماڈل، خصوصیات اور حالت کی تفصیل لکھیں۔',
     ),
     CategoryVisualItem(
       name: 'Bikes',
-      imagePath: 'assets/images/categories/cat_motorcycles.jpg',
+      imagePath: 'assets/images/categories/cat_motorcycles.png',
       icon: Icons.two_wheeler,
       enHint:
           'Mention bike model, year, engine condition, mileage and documents.',
@@ -76,14 +85,14 @@ abstract final class MarketplaceCategories {
     ),
     CategoryVisualItem(
       name: 'Business, Industrial & Agriculture',
-      imagePath: 'assets/images/categories/cat_agriculture.jpg',
+      imagePath: 'assets/images/categories/cat_agriculture.png',
       icon: Icons.agriculture,
       enHint: 'Mention machinery/equipment/crop type, model year and condition.',
       urHint: 'مشینری، کاروباری سامان یا فصل کی قسم، ماڈل اور حالت لکھیں۔',
     ),
     CategoryVisualItem(
       name: 'Services',
-      imagePath: 'assets/images/categories/cat_services.jpg',
+      imagePath: 'assets/images/categories/cat_services.png',
       icon: Icons.handyman_outlined,
       enHint: 'Mention service scope, experience, service area and rates.',
       urHint: 'سروس کی نوعیت، تجربہ، علاقہ اور فیس کی تفصیل لکھیں۔',
@@ -111,28 +120,28 @@ abstract final class MarketplaceCategories {
     ),
     CategoryVisualItem(
       name: 'Fashion & Beauty',
-      imagePath: 'assets/images/categories/cat_clothing.jpg',
+      imagePath: 'assets/images/categories/cat_clothing.png',
       icon: Icons.checkroom,
       enHint: 'Mention brand, size, fabric/material, color and condition.',
       urHint: 'برانڈ، سائز، کپڑا یا مٹیریل، رنگ اور حالت کی تفصیل لکھیں۔',
     ),
     CategoryVisualItem(
       name: 'Books, Sports & Hobbies',
-      imagePath: 'assets/images/categories/cat_books_sports.jpg',
+      imagePath: 'assets/images/categories/cat_books_sports.png',
       icon: Icons.menu_book_outlined,
       enHint: 'Mention title/brand, edition or size, and overall condition.',
       urHint: 'کتاب یا سامان کا نام، ایڈیشن یا سائز اور حالت کی تفصیل لکھیں۔',
     ),
     CategoryVisualItem(
       name: 'Kids',
-      imagePath: 'assets/images/categories/cat_kids.jpg',
+      imagePath: 'assets/images/categories/cat_kids.png',
       icon: Icons.toys_outlined,
       enHint: 'Mention age group, brand, safety/condition and included items.',
       urHint: 'بچوں کی عمر، برانڈ، حالت اور ساتھ ملنے والی چیزوں کی تفصیل لکھیں۔',
     ),
     CategoryVisualItem(
       name: 'Other',
-      imagePath: 'assets/images/categories/cat_other.jpg',
+      imagePath: 'assets/images/categories/cat_other.png',
       icon: Icons.category_outlined,
       enHint: 'Mention item name, key features, usage and condition.',
       urHint: 'چیز کا نام، اہم خصوصیات، استعمال اور حالت کی تفصیل لکھیں۔',
@@ -188,13 +197,19 @@ abstract final class MarketplaceCategories {
       'Seeds & Fertilizers',
       'Food & Grocery',
     ],
-    'Property': [
+    'Property for Sale': [
       'Houses',
       'Plots & Land',
       'Apartments & Flats',
-      'Property for Rent',
       'Shops & Offices',
       'Portions & Rooms',
+    ],
+    'Property for Rent': [
+      'Houses for Rent',
+      'Portions & Rooms',
+      'Apartments & Flats',
+      'Shops & Offices',
+      'Hostels & PG',
     ],
     'Jobs': [
       'Security Guard',
@@ -247,9 +262,8 @@ abstract final class MarketplaceCategories {
     switch (category) {
       case 'Motorcycles':
         return 'Bikes';
-      case 'Property for Sale':
-      case 'Property for Rent':
-        return 'Property';
+      case 'Property':
+        return 'Property for Sale';
       case 'Electronics':
         return 'Electronics & Home Appliances';
       case 'Furniture':
@@ -287,89 +301,91 @@ abstract final class MarketplaceCategories {
   static const Map<String, String> subcategoryImageMap = {
     // Motorcycles
     'Standard Bikes': 'assets/images/onboarding_bike.jpg',
-    'Heavy Bikes': 'assets/images/categories/cat_motorcycles.jpg',
-    'Electric Bikes': 'assets/images/onboarding_bike.jpg',
-    'Scooters': 'assets/images/categories/cat_motorcycles.jpg',
-    'Bike Parts': 'assets/images/categories/cat_services.jpg',
+    'Heavy Bikes': 'assets/images/categories/cat_motorcycles.png',
+    'Electric Bikes': 'assets/images/categories/cat_motorcycles.png',
+    'Scooters': 'assets/images/onboarding_bike.jpg',
+    'Bike Parts': 'assets/images/categories/cat_auto_parts.png',
     // Vehicles
     'Cars': 'assets/images/products/car_alto.jpg',
     'Tractors & Trailers': 'assets/images/products/tractor_mf240.svg',
     'Rickshaws & Chingchi': 'assets/images/banners/banner_vehicles.jpg',
-    'Buses & Vans': 'assets/images/categories/cat_vehicles.jpg',
-    'Spare Parts': 'assets/images/categories/cat_services.jpg',
+    'Buses & Vans': 'assets/images/categories/cat_vehicles.png',
+    'Spare Parts': 'assets/images/categories/cat_auto_parts.png',
     // Mobiles
     'Mobile Phones': 'assets/images/products/mobile_a54.jpg',
     'Tablets': 'assets/images/products/sub_tablet.jpg',
     'Smart Watches': 'assets/images/products/sub_smart_watch.jpg',
     'Accessories': 'assets/images/products/sub_mobile_accessories.jpg',
     // Electronics
-    'Laptops & Computers': 'assets/images/products/electronics_laptop.svg',
+    'Laptops & Computers': 'assets/images/categories/cat_computers.png',
     'TV, Video & Audio': 'assets/images/products/sub_tv_audio.jpg',
     'AC & Coolers': 'assets/images/products/sub_ac_cooler.jpg',
     'Fridges & Freezers': 'assets/images/products/sub_fridge.jpg',
     'Kitchen Appliances': 'assets/images/products/sub_kitchen.jpg',
     'Solar & Inverters': 'assets/images/products/sub_solar.jpg',
     // Shoes
-    'Men Shoes': 'assets/images/categories/cat_shoes.jpg',
-    'Women Shoes': 'assets/images/categories/cat_shoes.jpg',
+    'Men Shoes': 'assets/images/categories/cat_shoes.png',
+    'Women Shoes': 'assets/images/categories/cat_shoes.png',
     'Sports & Sneakers': 'assets/images/products/shoes_sneakers.jpg',
-    'Sandals & Chappal': 'assets/images/categories/cat_shoes.jpg',
+    'Sandals & Chappal': 'assets/images/categories/cat_shoes.png',
     // Clothing
-    'Men Clothing': 'assets/images/categories/cat_clothing.jpg',
-    'Women Clothing': 'assets/images/categories/cat_clothing.jpg',
-    'Kids Clothing': 'assets/images/categories/cat_clothing.jpg',
+    'Men Clothing': 'assets/images/categories/cat_clothing.png',
+    'Women Clothing': 'assets/images/categories/cat_clothing.png',
+    'Kids Clothing': 'assets/images/categories/cat_kids.png',
     'Shalwar Kameez & Traditional': 'assets/images/products/clothing_kurta.svg',
     // Grocery
     'Grains & Rice': 'assets/images/products/grocery_basmati.svg',
-    'Cooking Oil & Ghee': 'assets/images/categories/cat_grocery.jpg',
-    'Dry Fruits': 'assets/images/categories/cat_grocery.jpg',
-    'Organic & Farm Fresh': 'assets/images/categories/cat_agriculture.jpg',
+    'Cooking Oil & Ghee': 'assets/images/categories/cat_grocery.png',
+    'Dry Fruits': 'assets/images/categories/cat_grocery.png',
+    'Organic & Farm Fresh': 'assets/images/categories/cat_agriculture.png',
     // Furniture
-    'Sofa & Chairs': 'assets/images/products/furniture_sofa.svg',
+    'Sofa & Chairs': 'assets/images/categories/cat_furniture.png',
     'Beds & Wardrobes': 'assets/images/products/sub_bed_wardrobe.jpg',
-    'Tables & Dining': 'assets/images/categories/cat_furniture.png',
+    'Tables & Dining': 'assets/images/products/furniture_sofa.svg',
     'Home Decor': 'assets/images/banners/banner_furniture.jpg',
     // Agriculture
-    'Seeds & Fertilizers': 'assets/images/categories/cat_agriculture.jpg',
+    'Seeds & Fertilizers': 'assets/images/categories/cat_agriculture.png',
     'Farm Machinery': 'assets/images/products/tractor_mf240.svg',
-    'Irrigation & Tools': 'assets/images/categories/cat_services.jpg',
+    'Irrigation & Tools': 'assets/images/categories/cat_hardware.png',
     'Crops & Produce': 'assets/images/products/grocery_basmati.svg',
-    // Property
+    // Property for Sale & Rent
     'Houses': 'assets/images/products/property_house.jpg',
-    'Plots & Land': 'assets/images/categories/cat_property.jpg',
-    'Apartments & Flats': 'assets/images/products/property_house.jpg',
+    'Houses for Rent': 'assets/images/products/property_house.jpg',
+    'Plots & Land': 'assets/images/categories/cat_property.png',
+    'Apartments & Flats': 'assets/images/banners/banner_furniture.jpg',
     'Property for Rent': 'assets/images/banners/banner_furniture.jpg',
-    'Shops & Offices': 'assets/images/categories/cat_property.jpg',
-    'Portions & Rooms': 'assets/images/banners/banner_furniture.jpg',
+    'Shops & Offices': 'assets/images/categories/cat_property.png',
+    'Portions & Rooms': 'assets/images/products/sub_bed_wardrobe.jpg',
+    'Hostels & PG': 'assets/images/products/sub_bed_wardrobe.jpg',
     // Jobs
     'Security Guard': 'assets/images/categories/cat_jobs.png',
-    'Waiter': 'assets/images/categories/cat_jobs.png',
+    'Waiter': 'assets/images/products/sub_kitchen.jpg',
     'Cook / Chef': 'assets/images/products/sub_kitchen.jpg',
-    'Helper': 'assets/images/categories/cat_services.jpg',
+    'Helper': 'assets/images/categories/cat_hardware.png',
     'Driver': 'assets/images/products/car_alto.jpg',
-    'Delivery Rider': 'assets/images/onboarding_bike.jpg',
+    'Delivery Rider': 'assets/images/categories/cat_motorcycles.png',
     'Office Boy': 'assets/images/categories/cat_jobs.png',
-    'Cleaner': 'assets/images/categories/cat_services.jpg',
+    'Cleaner': 'assets/images/categories/cat_services.png',
     'Sales & Marketing': 'assets/images/categories/cat_jobs.png',
-    'IT & Software': 'assets/images/products/electronics_laptop.svg',
-    'Teaching & Education': 'assets/images/categories/cat_books_sports.jpg',
+    'IT & Software': 'assets/images/categories/cat_computers.png',
+    'Teaching & Education': 'assets/images/categories/cat_books_sports.png',
     'Drivers & Delivery': 'assets/images/products/car_alto.jpg',
     'Other Jobs': 'assets/images/categories/cat_jobs.png',
     // Services
-    'Home Repair & Plumbing': 'assets/images/categories/cat_services.jpg',
-    'Electrician & AC': 'assets/images/categories/cat_electronics.jpg',
-    'Transport & Shifting': 'assets/images/categories/cat_vehicles.jpg',
-    'Tuition & Training': 'assets/images/categories/cat_books_sports.jpg',
-    'Other Services': 'assets/images/categories/cat_services.jpg',
+    'Home Repair & Plumbing': 'assets/images/categories/cat_hardware.png',
+    'Electrician & AC': 'assets/images/products/sub_ac_cooler.jpg',
+    'Transport & Shifting': 'assets/images/categories/cat_vehicles.png',
+    'Tuition & Training': 'assets/images/categories/cat_books_sports.png',
+    'Other Services': 'assets/images/categories/cat_services.png',
     // Animals
     'Livestock (Cattle & Goats)': 'assets/images/categories/cat_animals.png',
     'Poultry & Birds': 'assets/images/categories/cat_animals.png',
     'Pets & Cats/Dogs': 'assets/images/categories/cat_animals.png',
-    'Animal Feed & Accessories': 'assets/images/categories/cat_grocery.jpg',
+    'Animal Feed & Accessories': 'assets/images/categories/cat_grocery.png',
     // Books & Sports
-    'Books & Magazines': 'assets/images/categories/cat_books_sports.jpg',
+    'Books & Magazines': 'assets/images/categories/cat_books_sports.png',
     'Gym & Fitness': 'assets/images/products/sub_gym_fitness.jpg',
-    'Cricket & Sports Gear': 'assets/images/categories/cat_books_sports.jpg',
+    'Cricket & Sports Gear': 'assets/images/products/sub_gym_fitness.jpg',
     'Musical Instruments': 'assets/images/products/sub_tv_audio.jpg',
     // Fashion & Beauty
     'Shoes & Sneakers': 'assets/images/products/shoes_sneakers.jpg',
@@ -377,17 +393,17 @@ abstract final class MarketplaceCategories {
     'Makeup & Skincare': 'assets/images/products/sub_makeup.jpg',
     // Business, Industrial & Agriculture
     'Business for Sale': 'assets/images/categories/cat_jobs.png',
-    'Industrial Machinery': 'assets/images/categories/cat_services.jpg',
-    'Food & Grocery': 'assets/images/products/grocery_basmati.svg',
+    'Industrial Machinery': 'assets/images/categories/cat_hardware.png',
+    'Food & Grocery': 'assets/images/categories/cat_grocery.png',
     // Kids
-    'Toys & Games': 'assets/images/categories/cat_kids.jpg',
-    'Prams & Walkers': 'assets/images/categories/cat_kids.jpg',
+    'Toys & Games': 'assets/images/categories/cat_kids.png',
+    'Prams & Walkers': 'assets/images/categories/cat_kids.png',
     'Kids Furniture': 'assets/images/categories/cat_furniture.png',
     'Kids Bikes & Cycles': 'assets/images/onboarding_bike.jpg',
     // Other
-    'General Items': 'assets/images/categories/cat_other.jpg',
-    'Collectibles': 'assets/images/categories/cat_other.jpg',
-    'Miscellaneous': 'assets/images/categories/cat_other.jpg',
+    'General Items': 'assets/images/categories/cat_other.png',
+    'Collectibles': 'assets/images/categories/cat_other.png',
+    'Miscellaneous': 'assets/images/categories/cat_other.png',
   };
 
   static List<SubcategoryVisualItem> visualSubcategoriesFor(String category) {
@@ -397,7 +413,7 @@ abstract final class MarketplaceCategories {
           (sub) => SubcategoryVisualItem(
             name: sub,
             imagePath: sub == 'Other'
-                ? 'assets/images/categories/cat_other.jpg'
+                ? 'assets/images/categories/cat_other.png'
                 : (subcategoryImageMap[sub] ?? parent.imagePath),
             icon: sub == 'Other' ? Icons.more_horiz : parent.icon,
           ),

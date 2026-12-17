@@ -280,14 +280,30 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                               shape: const StadiumBorder(),
                               minimumSize: const Size.fromHeight(44),
                             ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(l10n.t('create_account')),
-                                const SizedBox(width: 8),
-                                const Icon(Icons.arrow_forward, size: 18),
-                              ],
-                            ),
+                            child: _submitting
+                                ? const Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.2,
+                                          color: AppColors.white,
+                                        ),
+                                      ),
+                                      SizedBox(width: 10),
+                                      Text('Please Wait...'),
+                                    ],
+                                  )
+                                : Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text(l10n.t('create_account')),
+                                      const SizedBox(width: 8),
+                                      const Icon(Icons.arrow_forward, size: 18),
+                                    ],
+                                  ),
                           ),
                           const SizedBox(height: 8),
                           Row(

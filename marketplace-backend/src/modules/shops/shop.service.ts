@@ -416,6 +416,25 @@ export class ShopService {
       );
     }
 
+    if (typeof this.prisma.listing.count === 'function') {
+      const since = new Date();
+      since.setHours(0, 0, 0, 0);
+      const todayShopPosts = await this.prisma.listing.count({
+        where: {
+          shopId,
+          visibility: ListingVisibility.SHOP_ONLY,
+          deletedAt: null,
+          createdAt: { gte: since },
+        },
+      });
+      if (todayShopPosts >= 10) {
+        throw new AppError(
+          429,
+          'Daily shop posting limit (10 products/day) reached. Try again tomorrow.',
+        );
+      }
+    }
+
     if (!shop.subscriptionExpiresAt) {
       const existingCount = await this.prisma.listing.count({
         where: {

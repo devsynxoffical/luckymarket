@@ -75,6 +75,7 @@ class BackendService {
   static const _kBlockedUsersKey = 'lakki_blocked_users_v1';
   static const _kReportsKey = 'lakki_user_reports_v1';
   static const _kNotificationsEnabledKey = 'lakki_notifications_enabled_v1';
+  static const _kPrivacySettingsKey = 'lakki_privacy_settings_v1';
   static const _kCustomListingsKey = 'lakki_custom_listings_v1';
   static const _kUserPhotoPathKey = 'lakki_user_photo_path_v1';
   static const _kShopsKey = 'lakki_shops_v1';
@@ -255,6 +256,40 @@ class BackendService {
   Future<void> saveNotificationsEnabled(bool enabled) async {
     final prefs = await _getPrefs();
     await prefs.setBool(_kNotificationsEnabledKey, enabled);
+  }
+
+  Future<Map<String, bool>> loadPrivacySettings() async {
+    final prefs = await _getPrefs();
+    final raw = prefs.getString(_kPrivacySettingsKey);
+    if (raw == null || raw.isEmpty) {
+      return const {
+        'showCallNumber': true,
+        'showWhatsappNumber': true,
+        'showEmail': false,
+        'showPersonalInfo': true,
+      };
+    }
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return {
+        'showCallNumber': decoded['showCallNumber'] as bool? ?? true,
+        'showWhatsappNumber': decoded['showWhatsappNumber'] as bool? ?? true,
+        'showEmail': decoded['showEmail'] as bool? ?? false,
+        'showPersonalInfo': decoded['showPersonalInfo'] as bool? ?? true,
+      };
+    } catch (_) {
+      return const {
+        'showCallNumber': true,
+        'showWhatsappNumber': true,
+        'showEmail': false,
+        'showPersonalInfo': true,
+      };
+    }
+  }
+
+  Future<void> savePrivacySettings(Map<String, bool> settings) async {
+    final prefs = await _getPrefs();
+    await prefs.setString(_kPrivacySettingsKey, jsonEncode(settings));
   }
 
   Future<List<ListingItem>> loadCustomListings() async {

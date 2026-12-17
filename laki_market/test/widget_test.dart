@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:laki_market/data/promotional_banners_data.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1047,6 +1048,7 @@ void main() {
         'ShopsScreen renders search, category chips, and opens ShopProfileScreen',
         (tester) async {
       final state = AppState();
+      state.resetLocationToAllPakistan();
       state.markGuestScrollPromptShown();
       await tester.pumpWidget(wrap(state, const Scaffold(body: ShopsScreen())));
       await tester.pumpAndSettle();
@@ -1054,12 +1056,18 @@ void main() {
       expect(find.text('Shop'), findsOneWidget);
       expect(find.text('Search shops...'), findsOneWidget);
       expect(find.text('All'), findsOneWidget);
-      expect(find.text('Electronics & Home Appliances'), findsAtLeastNWidgets(1));
+      expect(find.text('Nearby Products'), findsOneWidget);
+      expect(find.text('Shops'), findsOneWidget);
+      expect(find.text('Electronics'), findsAtLeastNWidgets(1));
+
+      // Switch to Shops directory tab to browse shops
+      await tester.tap(find.text('Shops'));
+      await tester.pumpAndSettle();
       expect(find.text('Zainab Mobile & Tech'), findsOneWidget);
       expect(find.text('Khan Style Studio'), findsOneWidget);
 
-      // Filter by Electronics & Home Appliances category chip
-      await tester.tap(find.text('Electronics & Home Appliances').first);
+      // Filter by Electronics category chip
+      await tester.tap(find.text('Electronics').first);
       await tester.pumpAndSettle();
       expect(find.text('Zainab Mobile & Tech'), findsOneWidget);
       expect(find.text('Khan Style Studio'), findsNothing);
@@ -1688,11 +1696,12 @@ void main() {
       final verifiedIcon = tester.widget<Icon>(find.byIcon(Icons.verified).first);
       expect(verifiedIcon.color, const Color(0xFF1D9BF0));
 
-      // Shop categories exclude Vehicles and include OLX product/property categories
+      // Shop categories exclude Vehicles and include expanded Shop categories
       expect(ShopCategories.all.contains('Vehicles'), isFalse);
-      expect(ShopCategories.all.contains('Mobiles'), isTrue);
-      expect(ShopCategories.all.contains('Property'), isTrue);
-      expect(ShopCategories.all.contains('Kids'), isTrue);
+      expect(ShopCategories.all.contains('Mobile Phones'), isTrue);
+      expect(ShopCategories.all.contains('Property for Sale'), isTrue);
+      expect(ShopCategories.all.contains('Property for Rent'), isTrue);
+      expect(ShopCategories.isAllowedShopCategory('Jobs'), isFalse);
     });
 
     testWidgets(
@@ -1843,13 +1852,14 @@ void main() {
       expect(state.myShop!.isVerified, isTrue);
 
       // 7. Watermark opacity is clearly visible (45%)
-      expect(WatermarkService.watermarkOpacity, 0.45);
+      expect(WatermarkService.watermarkOpacity, 0.10);
 
-      // 8. Categories include unified Property and all OLX categories
+      // 8. Categories include Property for Sale, Property for Rent, and all OLX categories
       const expectedOlx = [
         'Mobiles',
         'Vehicles',
-        'Property',
+        'Property for Sale',
+        'Property for Rent',
         'Electronics & Home Appliances',
         'Bikes',
         'Business, Industrial & Agriculture',
@@ -2078,6 +2088,79 @@ void main() {
       expect(find.text('2. How to Make a Payment'), findsOneWidget);
       expect(find.text('3. How to Verify an Account'), findsOneWidget);
       expect(find.text('4. How to Create a Shop'), findsOneWidget);
+    });
+
+    testWidgets(
+        'Phase 1: Payment TX ID/Screenshot optionality, Privacy toggles, Shop limits & Urdu promos',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final state = AppState();
+      await state.initialize();
+      await state.signIn(name: 'Tester Khan');
+
+      // 1. Privacy toggles persist across restarts
+      state.setShowCallNumber(false);
+      state.setShowWhatsappNumber(false);
+      state.setShowEmail(true);
+      state.setShowPersonalInfo(false);
+      await tester.pump(const Duration(milliseconds: 50));
+
+      final reloaded = AppState();
+      await reloaded.initialize();
+      expect(reloaded.showCallNumber, isFalse);
+      expect(reloaded.showWhatsappNumber, isFalse);
+      expect(reloaded.showEmail, isTrue);
+      expect(reloaded.showPersonalInfo, isFalse);
+
+      // 2. Payment accepts TX ID alone or Screenshot alone, rejects when both empty
+      for (var i = 0; i < 5; i++) {
+        state.createPost(
+          title: 'Free Item $i',
+          pricePkr: 1000,
+          category: 'Mobiles',
+          subcategory: 'Mobile Phones',
+          province: 'KPK',
+          district: 'Lakki Marwat',
+          area: 'Lakki City',
+          description: 'Item $i description.',
+          phone: '03001234567',
+          isNegotiable: false,
+        );
+      }
+      final paidRes = state.createPost(
+        title: 'Paid Item 6',
+        pricePkr: 2000,
+        category: 'Mobiles',
+        subcategory: 'Mobile Phones',
+        province: 'KPK',
+        district: 'Lakki Marwat',
+        area: 'Lakki City',
+        description: '6th item description.',
+        phone: '03001234567',
+        isNegotiable: false,
+      );
+      expect(paidRes.success, isTrue);
+      final paidId =
+          state.myPosts.firstWhere((e) => e.title == 'Paid Item 6').id;
+
+      final emptyPay = state.submitAdPaymentReceipt(listingId: paidId);
+      expect(emptyPay.success, isFalse);
+
+      final txOnlyPay = state.submitAdPaymentReceipt(
+        listingId: paidId,
+        referenceCode: 'EP-987654321',
+      );
+      expect(txOnlyPay.success, isTrue);
+
+      // 3. Shop category restrictions & Urdu promotional banners
+      expect(ShopCategories.isAllowedShopCategory('Jobs'), isFalse);
+      expect(ShopCategories.isAllowedShopCategory('Property for Rent'), isTrue);
+      expect(AppState.shopDailyPostLimit, 10);
+      expect(
+        PromotionalBannersData.defaultBanners
+            .every((b) => (b.titleUr ?? '').isNotEmpty),
+        isTrue,
+      );
     });
   });
 }

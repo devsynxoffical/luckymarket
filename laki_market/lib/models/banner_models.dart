@@ -4,7 +4,9 @@ class PromotionalBanner {
   const PromotionalBanner({
     required this.id,
     required this.title,
+    this.titleUr,
     this.subtitle,
+    this.subtitleUr,
     this.badgeText,
     required this.imageUrl,
     this.actionType = BannerActionType.none,
@@ -24,7 +26,9 @@ class PromotionalBanner {
 
   final String id;
   final String title;
+  final String? titleUr;
   final String? subtitle;
+  final String? subtitleUr;
   final String? badgeText;
   final String imageUrl;
   final BannerActionType actionType;

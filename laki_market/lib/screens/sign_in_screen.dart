@@ -314,14 +314,30 @@ class _SignInScreenState extends State<SignInScreen> {
                         shape: const StadiumBorder(),
                         minimumSize: const Size.fromHeight(46),
                       ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(l10n.t('sign_in')),
-                          const SizedBox(width: 8),
-                          const Icon(Icons.arrow_forward, size: 18),
-                        ],
-                      ),
+                      child: _submitting
+                          ? const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.2,
+                                    color: AppColors.white,
+                                  ),
+                                ),
+                                SizedBox(width: 10),
+                                Text('Logging In...'),
+                              ],
+                            )
+                          : Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(l10n.t('sign_in')),
+                                const SizedBox(width: 8),
+                                const Icon(Icons.arrow_forward, size: 18),
+                              ],
+                            ),
                     ),
                     Row(
                       children: [

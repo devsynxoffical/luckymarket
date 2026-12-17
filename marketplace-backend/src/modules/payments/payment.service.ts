@@ -66,8 +66,12 @@ export class PaymentService {
       );
     }
 
-    const receiptHash = computeReceiptHash(input.proofUrl, input.receiptHash);
-    await assertNoDuplicateReceipt(this.prisma, input.referenceCode, receiptHash);
+    const rawProofUrl = (input.proofUrl ?? '').trim();
+    const rawRef = (input.referenceCode ?? '').trim();
+    const receiptHash = rawProofUrl
+      ? computeReceiptHash(rawProofUrl, input.receiptHash)
+      : input.receiptHash ?? null;
+    await assertNoDuplicateReceipt(this.prisma, rawRef, receiptHash);
 
     const payment = await this.prisma.payment.create({
       data: {
@@ -77,8 +81,8 @@ export class PaymentService {
         amount: new Prisma.Decimal(PAID_AD_FEE_PKR),
         currency: 'PKR',
         status: PaymentStatus.PENDING,
-        referenceCode: input.referenceCode.trim(),
-        proofUrl: input.proofUrl.trim(),
+        referenceCode: rawRef || `RECEIPT-${Date.now()}`,
+        proofUrl: rawProofUrl || null,
         receiptHash,
       },
     });

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../config/backend_config.dart';
 import '../models/marketplace_models.dart';
 
 typedef ShareInvoker = Future<ShareResult> Function(ShareParams params);
@@ -26,13 +27,24 @@ class ShareService {
 
   final ShareInvoker _invoker;
 
-  /// Opens the native share sheet for a product listing, including image if available.
+  static const String publicShareBaseUrl = String.fromEnvironment(
+    'LAKI_SHARE_BASE_URL',
+    defaultValue: 'https://lakkimarket.pk',
+  );
+
+  String _shareUrlFor(ListingItem item) {
+    final api = BackendConfig.apiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    final base = api.startsWith('https://') ? api : publicShareBaseUrl;
+    return '$base/listing/${item.id}';
+  }
+
+  /// Opens the native share sheet for a product listing, including Open Graph URL & cover preview.
   Future<ShareActionResult> shareListing(ListingItem item) async {
+    final url = _shareUrlFor(item);
     final text = [
-      item.title,
-      '${item.formattedPrice} · ${item.locationText}',
-      item.description,
-      'https://lakkimarket.pk/listing/${item.id}',
+      '${item.title} — ${item.formattedPrice}',
+      item.locationText,
+      url,
     ].join('\n');
 
     final files = await _resolveShareFiles(item.images);

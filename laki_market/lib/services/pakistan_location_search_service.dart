@@ -292,22 +292,31 @@ class PakistanLocationSearchService {
         'lon': longitude.toString(),
         'format': 'jsonv2',
         'addressdetails': '1',
+        'zoom': '18',
         'accept-language': 'en',
       });
       final req = await client.getUrl(uri);
       req.headers.set('User-Agent', 'LakkiMarketApp/1.0');
-      final resp = await req.close();
+      final resp = await req.close().timeout(const Duration(seconds: 8));
       if (resp.statusCode < 200 || resp.statusCode >= 300) return null;
       final raw = await resp.transform(utf8.decoder).join();
       final json = jsonDecode(raw) as Map<String, dynamic>;
       final addr = json['address'] as Map<String, dynamic>? ?? const {};
       final suburb = ((addr['neighbourhood'] as String?) ??
+              (addr['quarter'] as String?) ??
               (addr['suburb'] as String?) ??
+              (addr['city_district'] as String?) ??
               (addr['residential'] as String?) ??
+              (addr['hamlet'] as String?) ??
+              (addr['locality'] as String?) ??
               (addr['village'] as String?) ??
+              (addr['road'] as String?) ??
               '')
           .trim();
-      final town = ((addr['town'] as String?) ?? '').trim();
+      final town = ((addr['town'] as String?) ??
+              (addr['municipality'] as String?) ??
+              '')
+          .trim();
       final district = _resolveDistrictFromAddress(
         addr,
         fallback: town.isNotEmpty ? town : suburb,

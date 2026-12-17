@@ -33,6 +33,7 @@ import { createReferralRouter } from './modules/referrals/referral.routes';
 import { createReportRouter } from './modules/reports/report.routes';
 import { createReviewRouter } from './modules/reviews/review.routes';
 import { createSettingRouter } from './modules/settings/setting.routes';
+import { createShareRouter } from './modules/share/share.routes';
 import { createShopRouter } from './modules/shops/shop.routes';
 import { createUserRouter } from './modules/users/user.routes';
 import { sendSuccess } from './utils/api_response';
@@ -86,6 +87,7 @@ export function createApp(deps: AppDependencies = {}) {
   });
 
   app.use('/api/v1/auth', createAuthRouter(prisma, firebaseAuth));
+  app.use('/', createShareRouter(prisma));
   app.use('/api/v1/banners', createBannerRouter(prisma, firebaseAuth));
   app.use('/api/v1/users', createUserRouter(prisma, firebaseAuth, cloudinary));
   app.use('/api/v1/categories', createCategoryRouter(prisma, firebaseAuth));

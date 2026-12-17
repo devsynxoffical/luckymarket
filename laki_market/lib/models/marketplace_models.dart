@@ -33,6 +33,7 @@ class ListingItem {
     required this.sellerSince,
     required this.images,
     this.videoUrl,
+    this.videoThumbnailPath,
     this.announcementColor,
     this.ownerId = '',
     this.keywords = const [],
@@ -74,6 +75,7 @@ class ListingItem {
   final String sellerSince;
   final List<String> images;
   final String? videoUrl;
+  final String? videoThumbnailPath;
   final int? announcementColor;
   final String ownerId;
   final List<String> keywords;
@@ -179,6 +181,8 @@ class ListingItem {
         'sellerSince': sellerSince,
         'images': images,
         if (videoUrl != null) 'videoUrl': videoUrl,
+        if (videoThumbnailPath != null)
+          'videoThumbnailPath': videoThumbnailPath,
         if (announcementColor != null) 'announcementColor': announcementColor,
         'ownerId': ownerId,
         'keywords': keywords,
@@ -236,6 +240,7 @@ class ListingItem {
               .toList() ??
           const ['assets/images/onboarding_bike.jpg'],
       videoUrl: json['videoUrl'] as String?,
+      videoThumbnailPath: json['videoThumbnailPath'] as String?,
       announcementColor: (json['announcementColor'] as num?)?.toInt(),
       ownerId: json['ownerId'] as String? ?? '',
       keywords: (json['keywords'] as List<dynamic>?)
@@ -280,6 +285,7 @@ class ListingItem {
     String? description,
     List<String>? images,
     String? videoUrl,
+    String? videoThumbnailPath,
     bool clearVideo = false,
     int? announcementColor,
     bool? isNegotiable,
@@ -298,6 +304,9 @@ class ListingItem {
     String? descriptionUr,
     int? videoDurationSeconds,
     int? viewsCount,
+    bool? chatOnly,
+    bool? hidePhone,
+    Map<String, String>? attributes,
   }) {
     return ListingItem(
       id: id,
@@ -316,6 +325,8 @@ class ListingItem {
       sellerSince: sellerSince,
       images: images ?? this.images,
       videoUrl: clearVideo ? null : (videoUrl ?? this.videoUrl),
+      videoThumbnailPath:
+          clearVideo ? null : (videoThumbnailPath ?? this.videoThumbnailPath),
       announcementColor: announcementColor ?? this.announcementColor,
       ownerId: ownerId,
       keywords: keywords,
@@ -338,9 +349,9 @@ class ListingItem {
       videoDurationSeconds:
           videoDurationSeconds ?? this.videoDurationSeconds,
       viewsCount: viewsCount ?? this.viewsCount,
-      chatOnly: chatOnly,
-      hidePhone: hidePhone,
-      attributes: attributes,
+      chatOnly: chatOnly ?? this.chatOnly,
+      hidePhone: hidePhone ?? this.hidePhone,
+      attributes: attributes ?? this.attributes,
     );
   }
 }

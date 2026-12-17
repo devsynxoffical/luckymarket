@@ -50,12 +50,25 @@ class GeolocatorPlatformAdapter implements LocationPlatformAdapter {
       Geolocator.requestPermission();
 
   @override
-  Future<Position> getCurrentPosition() => Geolocator.getCurrentPosition(
+  Future<Position> getCurrentPosition() async {
+    try {
+      return await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 12),
+          timeLimit: Duration(seconds: 10),
         ),
       );
+    } catch (_) {
+      final last = await Geolocator.getLastKnownPosition();
+      if (last != null) return last;
+      return Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+          timeLimit: Duration(seconds: 8),
+        ),
+      );
+    }
+  }
 
   @override
   Future<bool> openLocationSettings() => Geolocator.openLocationSettings();
@@ -74,6 +87,18 @@ class LocationService {
   Future<bool> openLocationSettings() => _adapter.openLocationSettings();
 
   Future<bool> openAppSettings() => _adapter.openAppSettings();
+
+  Future<bool> hasGrantedPermission() async {
+    try {
+      final enabled = await _adapter.isLocationServiceEnabled();
+      if (!enabled) return false;
+      final perm = await _adapter.checkPermission();
+      return perm == LocationPermission.whileInUse ||
+          perm == LocationPermission.always;
+    } catch (_) {
+      return false;
+    }
+  }
 
   Future<LocationFetchResult> detectCurrentPakistanArea() async {
     try {

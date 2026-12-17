@@ -14,10 +14,12 @@ import '../l10n/app_localizations.dart';
 import '../models/marketplace_models.dart';
 import '../services/backend_service.dart';
 import '../services/location_service.dart';
+import '../services/media_compression_service.dart';
 import '../services/pakistan_location_search_service.dart';
 import '../services/watermark_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
+import '../widgets/cover_photo_crop_dialog.dart';
 import '../widgets/main_widgets.dart';
 import '../widgets/video_player_box.dart';
 import 'category_selection_screen.dart';
@@ -76,7 +78,14 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   double? _longitude;
   final List<String> _photos = [];
   String? _videoPath;
+  String? _videoThumbnailPath;
   int? _videoDurationSeconds;
+  final Set<String> _missingFields = <String>{};
+  final _mediaKey = GlobalKey();
+  final _priceKey = GlobalKey();
+  final _phoneKey = GlobalKey();
+  final _whatsappKey = GlobalKey();
+  final _descKey = GlobalKey();
 
   // Category-specific "Add More" controllers
   final _brandCtrl = TextEditingController();
@@ -428,9 +437,14 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         _showError(l10n.t('invalid_image_format'));
         return;
       }
-      final watermarked = await WatermarkService.applyProductWatermark(path);
+      final compressed = await MediaCompressionService.compressImage(path);
+      final watermarked =
+          await WatermarkService.applyProductWatermark(compressed);
       if (!mounted) return;
-      setState(() => _photos.add(watermarked));
+      setState(() {
+        _photos.add(watermarked);
+        _missingFields.remove('media');
+      });
     } on PlatformException {
       _showError(l10n.t('camera_permission_error'));
     } catch (_) {
@@ -461,10 +475,16 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       }
       final watermarkedList = <String>[];
       for (final p in valid) {
-        watermarkedList.add(await WatermarkService.applyProductWatermark(p));
+        final compressed = await MediaCompressionService.compressImage(p);
+        watermarkedList.add(
+          await WatermarkService.applyProductWatermark(compressed),
+        );
       }
       if (!mounted) return;
-      setState(() => _photos.addAll(watermarkedList));
+      setState(() {
+        _photos.addAll(watermarkedList);
+        _missingFields.remove('media');
+      });
     } on PlatformException {
       _showError(l10n.t('gallery_permission_error'));
     } catch (_) {
@@ -758,31 +778,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           'Daily Wage',
           'Internship',
         ]),
-        const SizedBox(height: 6),
-        CheckboxListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          controlAffinity: ListTileControlAffinity.leading,
-          activeColor: AppColors.primaryGreen,
-          value: _chatOnly,
-          onChanged: (v) => setState(() => _chatOnly = v ?? false),
-          title: const Text(
-            'Chat Only (contact via app chat only)',
-            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
-          ),
-        ),
-        CheckboxListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          controlAffinity: ListTileControlAffinity.leading,
-          activeColor: AppColors.primaryGreen,
-          value: _hidePhone,
-          onChanged: (v) => setState(() => _hidePhone = v ?? false),
-          title: const Text(
-            'Hide Phone Number (do not show publicly)',
-            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
-          ),
-        ),
       ];
     }
     return [
@@ -805,6 +800,20 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     return '${snippet.substring(0, 42).trimRight()}...';
   }
 
+  Future<void> _pickVideoThumbnail() async {
+    try {
+      final picked = await _picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 85,
+      );
+      if (picked == null || !mounted) return;
+      final compressed =
+          await MediaCompressionService.compressImage(picked.path);
+      if (!mounted) return;
+      setState(() => _videoThumbnailPath = compressed);
+    } catch (_) {}
+  }
+
   Future<void> _publishBuySell() async {
     final l10n = AppLocalizations.of(context);
     final isUr = AppScope.of(context).isUrdu;
@@ -813,39 +822,75 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     final effectiveTitle =
         rawTitle.isNotEmpty ? rawTitle : _titleFromDescription(rawDesc);
     final urTitle = isUr ? effectiveTitle : _titleUrController.text.trim();
-    if (effectiveTitle.isEmpty) {
-      _showError('Please enter a description or product title.');
-      return;
-    }
     final price = int.tryParse(_priceController.text.trim()) ?? 0;
     final isJob = MarketplaceCategories.normalizeCategory(_category) == 'Jobs';
-    if (!isJob && price <= 0) {
-      _showError(l10n.t('enter_valid_price_error'));
-      return;
-    }
-    if (_photos.isEmpty && _videoPath == null) {
-      _showError('Please add at least 1 photo or a video');
-      return;
-    }
     final phoneText = _phoneController.text.trim();
+    final whatsappText = _whatsappController.text.trim();
+
+    final missing = <String>{};
+    GlobalKey? firstKey;
+    String? firstMsg;
+
+    void markMissing(String key, GlobalKey gKey, String msg) {
+      missing.add(key);
+      firstKey ??= gKey;
+      firstMsg ??= msg;
+    }
+
+    if (_photos.isEmpty && _videoPath == null) {
+      markMissing('media', _mediaKey, 'Please add at least 1 photo or a video');
+    }
+    if (!isJob && price <= 0) {
+      markMissing('price', _priceKey, l10n.t('enter_valid_price_error'));
+    }
     if (!_chatOnly &&
         phoneText.replaceAll(RegExp(r'[^0-9]'), '').length < 10) {
-      _showError('Please enter a valid contact number.');
-      return;
+      markMissing('phone', _phoneKey, 'Please enter a valid contact number.');
     }
-    final whatsappText = _whatsappController.text.trim();
     if (!_chatOnly &&
         !_sameWhatsApp &&
         whatsappText.replaceAll(RegExp(r'[^0-9]'), '').length < 10) {
-      _showError('Please enter a valid WhatsApp number.');
+      markMissing(
+        'whatsapp',
+        _whatsappKey,
+        'Please enter a valid WhatsApp number.',
+      );
+    }
+    if (effectiveTitle.isEmpty) {
+      markMissing(
+        'desc',
+        _descKey,
+        'Please enter a description or product title.',
+      );
+    }
+
+    if (missing.isNotEmpty) {
+      setState(() {
+        _missingFields
+          ..clear()
+          ..addAll(missing);
+      });
+      if (firstKey?.currentContext != null) {
+        Scrollable.ensureVisible(
+          firstKey!.currentContext!,
+          duration: const Duration(milliseconds: 250),
+          alignment: 0.2,
+        );
+      }
+      _showError(firstMsg!);
       return;
     }
+    setState(() => _missingFields.clear());
 
     setState(() {
       _isUploading = true;
       _uploadProgress = 0.35;
     });
-    await Future<void>.delayed(const Duration(milliseconds: 120));
+    String? finalVideoPath = _videoPath;
+    if (finalVideoPath != null && finalVideoPath.isNotEmpty) {
+      finalVideoPath =
+          await MediaCompressionService.compressVideo(finalVideoPath);
+    }
     if (!mounted) return;
     setState(() => _uploadProgress = 0.85);
 
@@ -866,6 +911,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             id: widget.editingListing!.id,
             title: effectiveTitle,
             pricePkr: price,
+            category: _category,
+            subcategory: _subcategory,
             description: effectiveDesc,
             province: _province,
             district: _district,
@@ -880,9 +927,13 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             descriptionUr: urDesc.isNotEmpty ? urDesc : null,
             isNegotiable: _negotiable,
             images: List<String>.from(_photos),
-            videoUrl: _videoPath,
+            videoUrl: finalVideoPath,
+            videoThumbnailPath: _videoThumbnailPath,
             videoDurationSeconds: _videoDurationSeconds,
             clearVideo: _videoPath == null,
+            chatOnly: _chatOnly,
+            hidePhone: _hidePhone,
+            attributes: attributes,
           )
         : AppScope.of(context).createPost(
             title: effectiveTitle,
@@ -903,7 +954,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             descriptionUr: urDesc.isNotEmpty ? urDesc : null,
             isNegotiable: _negotiable,
             images: List<String>.from(_photos),
-            videoUrl: _videoPath,
+            videoUrl: finalVideoPath,
+            videoThumbnailPath: _videoThumbnailPath,
             videoDurationSeconds: _videoDurationSeconds,
             chatOnly: _chatOnly,
             hidePhone: _hidePhone,
@@ -940,6 +992,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     _whatsappController.clear();
     _photos.clear();
     _videoPath = null;
+    _videoThumbnailPath = null;
     _videoDurationSeconds = null;
     if (result.errorKey != null &&
         result.errorKey!.startsWith('payment_required:')) {
@@ -1380,12 +1433,17 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Container(
+                    key: _mediaKey,
                     padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
                     decoration: BoxDecoration(
                       color: Theme.of(context).cardColor,
                       borderRadius: BorderRadius.circular(12),
-                      border:
-                          Border.all(color: Theme.of(context).dividerColor),
+                      border: Border.all(
+                        color: _missingFields.contains('media')
+                            ? AppColors.accentRed
+                            : Theme.of(context).dividerColor,
+                        width: _missingFields.contains('media') ? 1.5 : 1,
+                      ),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1493,25 +1551,59 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                           left: 4,
                                           right: 4,
                                           bottom: 4,
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 6,
-                                              vertical: 2,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: AppColors.primaryGreen,
-                                              borderRadius:
-                                                  BorderRadius.circular(5),
-                                            ),
-                                            child: const Text(
-                                              'Cover',
-                                              textAlign: TextAlign.center,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.w700,
-                                                color: AppColors.white,
+                                          child: GestureDetector(
+                                            onTap: () async {
+                                              final cropped =
+                                                  await CoverPhotoCropDialog
+                                                      .show(
+                                                context,
+                                                _photos[i],
+                                              );
+                                              if (cropped != null && mounted) {
+                                                setState(
+                                                  () => _photos[i] = cropped,
+                                                );
+                                              }
+                                            },
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 4,
+                                                vertical: 2,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: AppColors.primaryGreen,
+                                                borderRadius:
+                                                    BorderRadius.circular(5),
+                                              ),
+                                              child: const Row(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.center,
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(
+                                                    Icons.crop_rounded,
+                                                    size: 10,
+                                                    color: AppColors.white,
+                                                  ),
+                                                  SizedBox(width: 2),
+                                                  Flexible(
+                                                    child: Text(
+                                                      'Cover • Adjust',
+                                                      textAlign:
+                                                          TextAlign.center,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        fontSize: 9.5,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        color: AppColors.white,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
                                             ),
                                           ),
@@ -1589,8 +1681,10 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                 top: 6,
                                 right: 6,
                                 child: GestureDetector(
-                                  onTap: () =>
-                                      setState(() => _videoPath = null),
+                                  onTap: () => setState(() {
+                                    _videoPath = null;
+                                    _videoThumbnailPath = null;
+                                  }),
                                   child: Container(
                                     padding: const EdgeInsets.all(5),
                                     decoration: const BoxDecoration(
@@ -1605,6 +1699,38 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                   ),
                                 ),
                               ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: _pickVideoThumbnail,
+                                  icon: const Icon(
+                                    Icons.image_outlined,
+                                    size: 16,
+                                  ),
+                                  label: Text(
+                                    _videoThumbnailPath == null
+                                        ? 'Select Video Cover'
+                                        : 'Cover Selected',
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                ),
+                              ),
+                              if (_videoThumbnailPath != null) ...[
+                                const SizedBox(width: 8),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: LakkiListingImage(
+                                    path: _videoThumbnailPath!,
+                                    width: 40,
+                                    height: 32,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ],
@@ -1735,16 +1861,31 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                             ),
                             const SizedBox(height: 4),
                             TextField(
+                              key: _priceKey,
                               controller: _priceController,
                               keyboardType: TextInputType.number,
+                              onChanged: (_) {
+                                if (_missingFields.contains('price')) {
+                                  setState(() => _missingFields.remove('price'));
+                                }
+                              },
                               style: const TextStyle(fontSize: 13.5),
-                              decoration: const InputDecoration(
+                              decoration: InputDecoration(
                                 isDense: true,
-                                contentPadding: EdgeInsets.symmetric(
+                                contentPadding: const EdgeInsets.symmetric(
                                   horizontal: 10,
                                   vertical: 10,
                                 ),
                                 hintText: '285000',
+                                enabledBorder: _missingFields.contains('price')
+                                    ? OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                        borderSide: const BorderSide(
+                                          color: AppColors.accentRed,
+                                          width: 1.5,
+                                        ),
+                                      )
+                                    : null,
                               ),
                             ),
                           ],
@@ -1770,16 +1911,31 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                             ),
                             const SizedBox(height: 4),
                             TextField(
+                              key: _phoneKey,
                               controller: _phoneController,
                               keyboardType: TextInputType.phone,
+                              onChanged: (_) {
+                                if (_missingFields.contains('phone')) {
+                                  setState(() => _missingFields.remove('phone'));
+                                }
+                              },
                               style: const TextStyle(fontSize: 13.5),
-                              decoration: const InputDecoration(
+                              decoration: InputDecoration(
                                 isDense: true,
-                                contentPadding: EdgeInsets.symmetric(
+                                contentPadding: const EdgeInsets.symmetric(
                                   horizontal: 10,
                                   vertical: 10,
                                 ),
                                 hintText: '0300-5551234',
+                                enabledBorder: _missingFields.contains('phone')
+                                    ? OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                        borderSide: const BorderSide(
+                                          color: AppColors.accentRed,
+                                          width: 1.5,
+                                        ),
+                                      )
+                                    : null,
                               ),
                             ),
                           ],
@@ -1801,16 +1957,35 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                               ),
                               const SizedBox(height: 4),
                               TextField(
+                                key: _whatsappKey,
                                 controller: _whatsappController,
                                 keyboardType: TextInputType.phone,
+                                onChanged: (_) {
+                                  if (_missingFields.contains('whatsapp')) {
+                                    setState(
+                                      () => _missingFields.remove('whatsapp'),
+                                    );
+                                  }
+                                },
                                 style: const TextStyle(fontSize: 13.5),
-                                decoration: const InputDecoration(
+                                decoration: InputDecoration(
                                   isDense: true,
-                                  contentPadding: EdgeInsets.symmetric(
+                                  contentPadding: const EdgeInsets.symmetric(
                                     horizontal: 10,
                                     vertical: 10,
                                   ),
                                   hintText: '03XX-XXXXXXX',
+                                  enabledBorder:
+                                      _missingFields.contains('whatsapp')
+                                          ? OutlineInputBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                              borderSide: const BorderSide(
+                                                color: AppColors.accentRed,
+                                                width: 1.5,
+                                              ),
+                                            )
+                                          : null,
                                 ),
                               ),
                             ],
@@ -1820,38 +1995,82 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                     ],
                   ),
                   const SizedBox(height: 4),
-                  InkWell(
-                    onTap: () =>
-                        setState(() => _sameWhatsApp = !_sameWhatsApp),
-                    borderRadius: BorderRadius.circular(8),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: Checkbox(
-                              value: _sameWhatsApp,
-                              visualDensity: VisualDensity.compact,
-                              activeColor: AppColors.primaryGreen,
-                              onChanged: (v) =>
-                                  setState(() => _sameWhatsApp = v ?? true),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          onTap: () =>
+                              setState(() => _sameWhatsApp = !_sameWhatsApp),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: Checkbox(
+                                    value: _sameWhatsApp,
+                                    visualDensity: VisualDensity.compact,
+                                    activeColor: AppColors.primaryGreen,
+                                    onChanged: (v) => setState(
+                                      () => _sameWhatsApp = v ?? true,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    'WhatsApp same as phone / واٹس ایپ یہی ہے',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: onSurface,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'WhatsApp same as phone / واٹس ایپ یہی ہے',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: onSurface,
-                              ),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: InkWell(
+                          onTap: () =>
+                              setState(() => _hidePhone = !_hidePhone),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: Checkbox(
+                                    value: _hidePhone,
+                                    visualDensity: VisualDensity.compact,
+                                    activeColor: AppColors.primaryGreen,
+                                    onChanged: (v) => setState(
+                                      () => _hidePhone = v ?? false,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    'Hide My Number / نمبر چھپائیں',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: onSurface,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 6),
                   InkWell(
@@ -2086,18 +2305,30 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                         textDirection:
                             isUr ? TextDirection.rtl : TextDirection.ltr,
                         child: TextField(
+                          key: _descKey,
                           controller: _descriptionController,
                           textAlign: isUr ? TextAlign.right : TextAlign.left,
                           minLines: 4,
                           maxLines: 6,
-                          onChanged: (_) => setState(() {}),
+                          onChanged: (_) => setState(() {
+                            _missingFields.remove('desc');
+                          }),
                           style: const TextStyle(fontSize: 13),
-                          decoration: const InputDecoration(
+                          decoration: InputDecoration(
                             isDense: true,
-                            contentPadding: EdgeInsets.symmetric(
+                            contentPadding: const EdgeInsets.symmetric(
                               horizontal: 10,
                               vertical: 10,
                             ),
+                            enabledBorder: _missingFields.contains('desc')
+                                ? OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: const BorderSide(
+                                      color: AppColors.accentRed,
+                                      width: 1.5,
+                                    ),
+                                  )
+                                : null,
                           ),
                         ),
                       ),
