@@ -238,6 +238,78 @@ abstract final class MarketplaceCategories {
       'Pets & Cats/Dogs',
       'Animal Feed & Accessories',
     ],
+    'Pharmacy & Medical': [
+      'Medicines',
+      'Medical Devices',
+      'First Aid & Surgical',
+      'Vitamins & Supplements',
+    ],
+    'Bakery & Sweets': [
+      'Cakes & Pastries',
+      'Traditional Sweets',
+      'Bread & Biscuits',
+      'Snacks & Namkeen',
+    ],
+    'Jewellery & Watches': [
+      'Watches',
+      'Gold & Silver Jewellery',
+      'Artificial Jewellery',
+      'Rings & Bracelets',
+    ],
+    'Books & Stationery': [
+      'School & College Books',
+      'Notebooks & Registers',
+      'Pens & Office Supplies',
+      'Islamic & Literature Books',
+    ],
+    'Sports & Fitness': [
+      'Cricket & Football Gear',
+      'Gym & Dumbbells',
+      'Sportswear',
+      'Cycles & Outdoor',
+    ],
+    'Solar & Energy': [
+      'Solar Panels',
+      'Solar Inverters',
+      'Batteries & UPS',
+      'Solar Lights & Fans',
+    ],
+    'Building & Sanitary': [
+      'Tiles & Marble',
+      'Sanitary & Faucets',
+      'Paint & Cement',
+      'Pipes & Fittings',
+    ],
+    'Computers': [
+      'Laptops',
+      'Desktop PCs',
+      'Monitors & Printers',
+      'Computer Accessories',
+    ],
+    'Home Appliances': [
+      'Fridges & Freezers',
+      'AC & Coolers',
+      'Washing Machines',
+      'Kitchen Appliances',
+    ],
+    'Cosmetics': [
+      'Makeup',
+      'Skincare',
+      'Perfumes & Fragrances',
+      'Hair Care',
+    ],
+    'Hardware': [
+      'Power Tools',
+      'Hand Tools',
+      'Locks & Hinges',
+      'Electrical Hardware',
+    ],
+    'Auto Parts': [
+      'Car Parts & Tyres',
+      'Bike Parts',
+      'Engine Oils & Batteries',
+      'Car Accessories',
+    ],
     'Books, Sports & Hobbies': [
       'Books & Magazines',
       'Gym & Fitness',
@@ -255,6 +327,46 @@ abstract final class MarketplaceCategories {
       'General Items',
       'Collectibles',
       'Miscellaneous',
+    ],
+    'Mobile Phones': [
+      'Smartphones',
+      'Feature Phones',
+      'Tablets',
+      'Smart Watches',
+      'Mobile Accessories',
+    ],
+    'Clothing': [
+      'Men Clothing',
+      'Women Clothing',
+      'Kids Clothing',
+      'Shalwar Kameez & Traditional',
+      'Winter Wear',
+    ],
+    'Shoes': [
+      'Men Shoes',
+      'Women Shoes',
+      'Sports & Sneakers',
+      'Sandals & Chappal',
+      'Kids Shoes',
+    ],
+    'Grocery': [
+      'Grains & Rice',
+      'Cooking Oil & Ghee',
+      'Spices & Masala',
+      'Dry Fruits',
+      'Beverages & Snacks',
+    ],
+    'Agriculture': [
+      'Seeds & Fertilizers',
+      'Farm Machinery',
+      'Irrigation & Tools',
+      'Crops & Produce',
+    ],
+    'Livestock': [
+      'Cattle & Buffaloes',
+      'Goats & Sheep',
+      'Poultry & Birds',
+      'Animal Feed & Accessories',
     ],
   };
 
@@ -293,6 +405,10 @@ abstract final class MarketplaceCategories {
   }
 
   static List<String> subcategoriesFor(String category) {
+    final direct = subcategoriesByCategory[category];
+    if (direct != null) {
+      return direct.contains('Other') ? direct : [...direct, 'Other'];
+    }
     final normalized = normalizeCategory(category);
     final list = subcategoriesByCategory[normalized] ?? const ['General Items'];
     return list.contains('Other') ? list : [...list, 'Other'];

@@ -848,7 +848,7 @@ class AppState extends ChangeNotifier {
       if (area != null &&
           area != 'All' &&
           area != 'All Areas' &&
-          item.area != area) {
+          item.area.trim().toLowerCase() != area.trim().toLowerCase()) {
         return false;
       }
       if (minPrice != null && item.pricePkr < minPrice) return false;
@@ -1845,18 +1845,9 @@ class AppState extends ChangeNotifier {
     final results = <({ShopModel shop, ListingItem product})>[];
     final seenIds = <String>{};
     final currentDistrict = _currentLocation.district.trim().toLowerCase();
+    final currentArea = _currentLocation.area.trim().toLowerCase();
 
     for (final shop in publicShops) {
-      if (currentDistrict.isNotEmpty && !_currentLocation.isAllPakistan) {
-        final shopMatchesDistrict =
-            shop.city.trim().toLowerCase().contains(currentDistrict);
-        if (!shopMatchesDistrict) {
-          final hasLocalProduct = shopProducts(shop.id).any(
-            (p) => p.district.trim().toLowerCase().contains(currentDistrict),
-          );
-          if (!hasLocalProduct) continue;
-        }
-      }
       if (category != 'All') {
         final targetNorm =
             MarketplaceCategories.normalizeCategory(category).toLowerCase();
@@ -1869,12 +1860,6 @@ class AppState extends ChangeNotifier {
         }
       }
       for (final product in shopProducts(shop.id)) {
-        if (currentDistrict.isNotEmpty && !_currentLocation.isAllPakistan) {
-          final inCity =
-              shop.city.trim().toLowerCase().contains(currentDistrict) ||
-              product.district.trim().toLowerCase().contains(currentDistrict);
-          if (!inCity) continue;
-        }
         final matches = q.isEmpty ||
             product.title.toLowerCase().contains(q) ||
             product.category.toLowerCase().contains(q) ||
@@ -1885,18 +1870,28 @@ class AppState extends ChangeNotifier {
       }
     }
 
-    if (currentDistrict.isNotEmpty && !_currentLocation.isAllPakistan) {
-      results.sort((a, b) {
-        final aNear = a.shop.city.trim().toLowerCase() == currentDistrict ||
-                a.product.district.trim().toLowerCase() == currentDistrict
-            ? 0
-            : 1;
-        final bNear = b.shop.city.trim().toLowerCase() == currentDistrict ||
-                b.product.district.trim().toLowerCase() == currentDistrict
-            ? 0
-            : 1;
-        return aNear.compareTo(bNear);
-      });
+    if (!_currentLocation.isAllPakistan &&
+        (currentArea.isNotEmpty || currentDistrict.isNotEmpty)) {
+      int rank(({ShopModel shop, ListingItem product}) entry) {
+        final pArea = entry.product.area.trim().toLowerCase();
+        final sArea = (entry.shop.area ?? '').trim().toLowerCase();
+        final pDist = entry.product.district.trim().toLowerCase();
+        final sCity = entry.shop.city.trim().toLowerCase();
+        if (currentArea.isNotEmpty &&
+            (pArea.contains(currentArea) ||
+                currentArea.contains(pArea) && pArea.isNotEmpty ||
+                (sArea.isNotEmpty && sArea.contains(currentArea)))) {
+          return 0; // 1st: Exact Area
+        }
+        if (currentDistrict.isNotEmpty &&
+            (pDist.contains(currentDistrict) ||
+                sCity.contains(currentDistrict))) {
+          return 1; // 2nd: Same District / City
+        }
+        return 2; // 3rd: All Pakistan
+      }
+
+      results.sort((a, b) => rank(a).compareTo(rank(b)));
     }
     return results;
   }
@@ -2688,12 +2683,14 @@ class AppState extends ChangeNotifier {
     required String title,
     required int pricePkr,
     required String category,
+    String? subcategory,
     required String condition,
     required String description,
     required String city,
     required String location,
     String? brand,
     List<String>? images,
+    Map<String, String>? attributes,
   }) {
     if (!_isLoggedIn) {
       return const BackendActionResult(
@@ -2793,6 +2790,9 @@ class AppState extends ChangeNotifier {
       title: title.trim(),
       pricePkr: pricePkr,
       category: category.trim(),
+      subcategory: subcategory?.trim().isNotEmpty == true
+          ? subcategory!.trim()
+          : null,
       province: 'Pakistan',
       district: city.trim(),
       area: location.trim(),
@@ -2818,6 +2818,7 @@ class AppState extends ChangeNotifier {
       shopId: shop.id,
       condition: condition.trim().isEmpty ? 'New' : condition.trim(),
       brand: brand?.trim().isEmpty == true ? null : brand?.trim(),
+      attributes: attributes ?? const {},
     );
 
     _listings = [product, ..._listings];
@@ -2836,12 +2837,14 @@ class AppState extends ChangeNotifier {
     required String title,
     required int pricePkr,
     required String category,
+    String? subcategory,
     required String condition,
     required String description,
     required String city,
     required String location,
     String? brand,
     List<String>? images,
+    Map<String, String>? attributes,
   }) {
     if (!_isLoggedIn) {
       return const BackendActionResult(
@@ -2899,12 +2902,16 @@ class AppState extends ChangeNotifier {
       title: title.trim(),
       pricePkr: pricePkr,
       category: category.trim(),
+      subcategory: subcategory?.trim().isNotEmpty == true
+          ? subcategory!.trim()
+          : existing.subcategory,
       condition: condition.trim().isEmpty ? existing.condition : condition.trim(),
       description: description.trim(),
       district: city.trim(),
       area: location.trim(),
       brand: brand?.trim().isEmpty == true ? null : brand?.trim(),
       images: images != null && images.isNotEmpty ? images : existing.images,
+      attributes: attributes ?? existing.attributes,
     );
     _persistCustomListings();
     notifyListeners();

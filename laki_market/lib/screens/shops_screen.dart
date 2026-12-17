@@ -6,6 +6,7 @@ import '../models/shop_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../widgets/main_widgets.dart';
+import 'add_edit_shop_product_screen.dart';
 import 'listing_details_screen.dart';
 import 'shop_profile_screen.dart';
 
@@ -87,7 +88,7 @@ class _ShopsScreenState extends State<ShopsScreen> {
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               itemCount: ShopCategories.all.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 4),
+              separatorBuilder: (_, _) => const SizedBox(width: 0),
               itemBuilder: (context, index) {
                 final cat = ShopCategories.all[index];
                 final selected = _selectedCategory == cat;
@@ -96,7 +97,7 @@ class _ShopsScreenState extends State<ShopsScreen> {
                     onTap: () => setState(() => _selectedCategory = 'All'),
                     borderRadius: BorderRadius.circular(10),
                     child: SizedBox(
-                      width: 60,
+                      width: 54,
                       child: Column(
                         children: [
                           Container(
@@ -146,14 +147,14 @@ class _ShopsScreenState extends State<ShopsScreen> {
                   onTap: () => setState(() => _selectedCategory = cat),
                   borderRadius: BorderRadius.circular(10),
                   child: SizedBox(
-                    width: 76,
+                    width: 68,
                     child: Column(
                       children: [
                         Container(
                           width: 48,
                           height: 48,
                           decoration: BoxDecoration(
-                            color: Colors.transparent,
+                            color: Colors.white,
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: selected
@@ -209,6 +210,32 @@ class _ShopsScreenState extends State<ShopsScreen> {
                   selectedColor: AppColors.primaryGreen.withValues(alpha: 0.16),
                   onSelected: (_) => setState(() => _showShopsView = true),
                 ),
+                if (state.isLoggedIn && state.myShop != null) ...[
+                  const Spacer(),
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => AddEditShopProductScreen(
+                            shop: state.myShop!,
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.add_box_outlined, size: 16),
+                    label: const Text(
+                      'Add Items',
+                      style: TextStyle(fontSize: 12.5),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size(0, 34),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -433,7 +460,7 @@ class _ShopCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: AppColors.primaryGreen,
-            width: 1.25,
+            width: 0.7,
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -617,7 +644,7 @@ class _ShopSearchProductCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: AppColors.primaryGreen,
-            width: 1.25,
+            width: 0.7,
           ),
         ),
         clipBehavior: Clip.antiAlias,

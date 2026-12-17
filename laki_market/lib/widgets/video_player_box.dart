@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 
 import '../theme/app_colors.dart';
@@ -13,11 +14,15 @@ class LakkiVideoPlayerBox extends StatefulWidget {
     required this.path,
     this.aspectRatio = 16 / 9,
     this.borderRadius = 14,
+    this.maxHeight = 340,
+    this.allowRotation = true,
   });
 
   final String path;
   final double aspectRatio;
   final double borderRadius;
+  final double maxHeight;
+  final bool allowRotation;
 
   @override
   State<LakkiVideoPlayerBox> createState() => _LakkiVideoPlayerBoxState();
@@ -130,13 +135,21 @@ class _LakkiVideoPlayerBoxState extends State<LakkiVideoPlayerBox> {
     final c = _controller;
     final fileName = widget.path.split(RegExp(r'[/\\]')).last;
 
+    final videoAspect = (_initialized && c != null && c.value.aspectRatio > 0)
+        ? c.value.aspectRatio
+        : widget.aspectRatio;
+    final outerAspect = videoAspect >= 1.0 ? videoAspect : widget.aspectRatio;
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(widget.borderRadius),
-      child: Container(
-        color: AppColors.black,
-        child: AspectRatio(
-          aspectRatio: widget.aspectRatio,
-          child: _hasError || !_initialized || c == null
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: widget.maxHeight),
+        child: Container(
+          width: double.infinity,
+          color: AppColors.black,
+          child: AspectRatio(
+            aspectRatio: outerAspect,
+            child: _hasError || !_initialized || c == null
               ? Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
@@ -247,15 +260,18 @@ class _LakkiVideoPlayerBoxState extends State<LakkiVideoPlayerBox> {
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                Text(
-                                  '${_formatDuration(c.value.position)} / ${_formatDuration(c.value.duration)}',
-                                  style: const TextStyle(
-                                    color: AppColors.white,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
+                                Expanded(
+                                  child: Text(
+                                    '${_formatDuration(c.value.position)} / ${_formatDuration(c.value.duration)}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: AppColors.white,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
-                                const Spacer(),
                                 InkWell(
                                   onTap: _toggleMute,
                                   child: Icon(
@@ -273,6 +289,7 @@ class _LakkiVideoPlayerBoxState extends State<LakkiVideoPlayerBox> {
                                       MaterialPageRoute<void>(
                                         builder: (_) => FullScreenVideoScreen(
                                           path: widget.path,
+                                          allowRotation: widget.allowRotation,
                                         ),
                                       ),
                                     );
@@ -293,15 +310,21 @@ class _LakkiVideoPlayerBoxState extends State<LakkiVideoPlayerBox> {
                 ),
         ),
       ),
+      ),
     );
   }
 }
 
 /// Full-screen video player opened from inline video boxes.
 class FullScreenVideoScreen extends StatefulWidget {
-  const FullScreenVideoScreen({super.key, required this.path});
+  const FullScreenVideoScreen({
+    super.key,
+    required this.path,
+    this.allowRotation = true,
+  });
 
   final String path;
+  final bool allowRotation;
 
   @override
   State<FullScreenVideoScreen> createState() => _FullScreenVideoScreenState();
@@ -311,6 +334,9 @@ class _FullScreenVideoScreenState extends State<FullScreenVideoScreen> {
   VideoPlayerController? _controller;
   bool _ready = false;
   bool _error = false;
+  bool _isLandscape = false;
+  bool _isMuted = false;
+  bool _showControls = true;
 
   @override
   void initState() {
@@ -335,14 +361,54 @@ class _FullScreenVideoScreenState extends State<FullScreenVideoScreen> {
       ctrl.addListener(() {
         if (mounted) setState(() {});
       });
-      if (mounted) setState(() => _ready = true);
+      if (mounted) {
+        setState(() => _ready = true);
+        // Auto-orient landscape only on published ads when rotation is enabled.
+        if (widget.allowRotation && ctrl.value.aspectRatio > 1.15) {
+          _setLandscape(true);
+        }
+      }
     } catch (_) {
       if (mounted) setState(() => _error = true);
     }
   }
 
+  Future<void> _setLandscape(bool landscape) async {
+    _isLandscape = landscape;
+    if (landscape) {
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    } else {
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+      ]);
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _toggleOrientation() => _setLandscape(!_isLandscape);
+
+  Future<void> _toggleMute() async {
+    final c = _controller;
+    if (c == null || !_ready) return;
+    final next = !_isMuted;
+    await c.setVolume(next ? 0 : 1);
+    if (mounted) setState(() => _isMuted = next);
+  }
+
+  String _formatDuration(Duration d) {
+    final mins = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final secs = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$mins:$secs';
+  }
+
   @override
   void dispose() {
+    if (widget.allowRotation) {
+      SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+    }
     _controller?.dispose();
     super.dispose();
   }
@@ -350,51 +416,178 @@ class _FullScreenVideoScreenState extends State<FullScreenVideoScreen> {
   @override
   Widget build(BuildContext context) {
     final c = _controller;
+    final videoW = (c != null && c.value.size.width > 0)
+        ? c.value.size.width
+        : 16.0;
+    final videoH = (c != null && c.value.size.height > 0)
+        ? c.value.size.height
+        : 9.0;
+
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: const Text('Video', style: TextStyle(fontSize: 16)),
-      ),
-      body: Center(
-        child: _error
-            ? const Text(
-                'Unable to play this video.',
-                style: TextStyle(color: Colors.white70),
-              )
-            : (!_ready || c == null)
-                ? const CircularProgressIndicator(color: AppColors.primaryGreen)
-                : Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      AspectRatio(
-                        aspectRatio: c.value.aspectRatio > 0
-                            ? c.value.aspectRatio
-                            : 16 / 9,
-                        child: VideoPlayer(c),
+      extendBodyBehindAppBar: true,
+      appBar: _showControls
+          ? AppBar(
+              backgroundColor: Colors.black.withValues(alpha: 0.45),
+              elevation: 0,
+              foregroundColor: Colors.white,
+              leading: IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+              title: const Text('Video', style: TextStyle(fontSize: 16)),
+              actions: [
+                if (widget.allowRotation)
+                  IconButton(
+                    tooltip: _isLandscape ? 'Portrait' : 'Rotate to Landscape',
+                    icon: const Icon(Icons.screen_rotation_rounded),
+                    onPressed: _toggleOrientation,
+                  ),
+              ],
+            )
+          : null,
+      body: GestureDetector(
+        onTap: () => setState(() => _showControls = !_showControls),
+        behavior: HitTestBehavior.opaque,
+        child: SizedBox.expand(
+          child: _error
+              ? const Center(
+                  child: Text(
+                    'Unable to play this video.',
+                    style: TextStyle(color: Colors.white70),
+                  ),
+                )
+              : (!_ready || c == null)
+                  ? const Center(
+                      child: CircularProgressIndicator(
+                        color: AppColors.primaryGreen,
                       ),
-                      GestureDetector(
-                        onTap: () => c.value.isPlaying ? c.pause() : c.play(),
-                        child: Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.45),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            c.value.isPlaying ? Icons.pause : Icons.play_arrow,
-                            color: Colors.white,
-                            size: 36,
+                    )
+                  : Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        SizedBox.expand(
+                          child: FittedBox(
+                            fit: BoxFit.contain,
+                            child: SizedBox(
+                              width: videoW,
+                              height: videoH,
+                              child: VideoPlayer(c),
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
+                        if (_showControls)
+                          GestureDetector(
+                            onTap: () => c.value.isPlaying
+                                ? c.pause()
+                                : c.play(),
+                            child: Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.55),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                c.value.isPlaying
+                                    ? Icons.pause
+                                    : Icons.play_arrow,
+                                color: Colors.white,
+                                size: 38,
+                              ),
+                            ),
+                          ),
+                        if (_showControls)
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            child: SafeArea(
+                              top: false,
+                              child: Container(
+                                padding: const EdgeInsets.fromLTRB(
+                                    16, 10, 16, 14),
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.bottomCenter,
+                                    end: Alignment.topCenter,
+                                    colors: [
+                                      Colors.black.withValues(alpha: 0.8),
+                                      Colors.transparent,
+                                    ],
+                                  ),
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    VideoProgressIndicator(
+                                      c,
+                                      allowScrubbing: true,
+                                      colors: const VideoProgressColors(
+                                        playedColor: AppColors.primaryGreen,
+                                        bufferedColor: Colors.white38,
+                                        backgroundColor: Colors.white12,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Row(
+                                      children: [
+                                        IconButton(
+                                          padding: EdgeInsets.zero,
+                                          constraints: const BoxConstraints(),
+                                          onPressed: () => c.value.isPlaying
+                                              ? c.pause()
+                                              : c.play(),
+                                          icon: Icon(
+                                            c.value.isPlaying
+                                                ? Icons.pause
+                                                : Icons.play_arrow,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Text(
+                                          '${_formatDuration(c.value.position)} / ${_formatDuration(c.value.duration)}',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        const Spacer(),
+                                        IconButton(
+                                          padding: EdgeInsets.zero,
+                                          constraints: const BoxConstraints(),
+                                          onPressed: _toggleMute,
+                                          icon: Icon(
+                                            _isMuted
+                                                ? Icons.volume_off
+                                                : Icons.volume_up,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                        if (widget.allowRotation) ...[
+                                          const SizedBox(width: 14),
+                                          IconButton(
+                                            padding: EdgeInsets.zero,
+                                            constraints: const BoxConstraints(),
+                                            tooltip: 'Rotate',
+                                            onPressed: _toggleOrientation,
+                                            icon: const Icon(
+                                              Icons.screen_rotation_rounded,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+        ),
       ),
     );
   }

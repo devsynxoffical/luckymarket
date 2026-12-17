@@ -287,10 +287,12 @@ class _ChatDetailsScreenState extends State<ChatDetailsScreen> {
                             value: 'report',
                             child: Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.flag_outlined,
                                   size: 18,
-                                  color: AppColors.charcoal,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
                                 ),
                                 const SizedBox(width: 8),
                                 Text(l10n.t('report_user')),

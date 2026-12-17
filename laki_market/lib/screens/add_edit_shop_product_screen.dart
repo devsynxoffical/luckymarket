@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../data/marketplace_categories.dart';
 import '../models/marketplace_models.dart';
 import '../models/shop_models.dart';
 import '../services/backend_service.dart';
@@ -26,17 +27,7 @@ class AddEditShopProductScreen extends StatefulWidget {
 }
 
 class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
-  static const List<String> _categories = [
-    'Electronics',
-    'Mobiles',
-    'Fashion',
-    'Shoes',
-    'Clothing',
-    'Furniture',
-    'Home',
-    'Beauty',
-    'Other',
-  ];
+  static List<String> get _categories => ShopCategories.selectable;
 
   final _formKey = GlobalKey<FormState>();
   final _picker = ImagePicker();
@@ -47,9 +38,22 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
   late final TextEditingController _cityCtrl;
   late final TextEditingController _locationCtrl;
   late final TextEditingController _descCtrl;
+  late final TextEditingController _modelCtrl;
+  late final TextEditingController _storageCtrl;
+  late final TextEditingController _ramCtrl;
+  late final TextEditingController _warrantyCtrl;
+  late final TextEditingController _sizeCtrl;
+  late final TextEditingController _materialCtrl;
+  late final TextEditingController _areaCtrl;
+  late final TextEditingController _bedroomsCtrl;
+  late final TextEditingController _bathroomsCtrl;
 
   late String _category;
+  late String _subcategory;
   late String _condition;
+  String _ptaStatus = 'PTA Approved';
+  String _furnishing = 'Unfurnished';
+  bool _showMore = false;
   late List<String> _images;
   bool _submitting = false;
 
@@ -76,8 +80,28 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
         : (_categories.contains(widget.shop.category)
             ? widget.shop.category
             : _categories.first);
+    final subs = MarketplaceCategories.subcategoriesFor(_category);
+    _subcategory = (item?.subcategory != null && subs.contains(item!.subcategory))
+        ? item.subcategory!
+        : subs.first;
     _condition = item?.condition ?? 'New';
     _images = List<String>.from(item?.images ?? const []);
+    final attrs = item?.attributes ?? const <String, String>{};
+    _modelCtrl = TextEditingController(text: attrs['Model'] ?? '');
+    _storageCtrl = TextEditingController(text: attrs['Storage'] ?? '');
+    _ramCtrl = TextEditingController(text: attrs['RAM'] ?? '');
+    _warrantyCtrl = TextEditingController(text: attrs['Warranty'] ?? '');
+    _sizeCtrl = TextEditingController(text: attrs['Size / Weight'] ?? '');
+    _materialCtrl = TextEditingController(text: attrs['Material / Type'] ?? '');
+    _areaCtrl = TextEditingController(text: attrs['Area'] ?? '');
+    _bedroomsCtrl = TextEditingController(text: attrs['Bedrooms'] ?? '');
+    _bathroomsCtrl = TextEditingController(text: attrs['Bathrooms'] ?? '');
+    if (attrs['PTA Status'] != null && attrs['PTA Status']!.isNotEmpty) {
+      _ptaStatus = attrs['PTA Status']!;
+    }
+    if (attrs['Furnishing'] != null && attrs['Furnishing']!.isNotEmpty) {
+      _furnishing = attrs['Furnishing']!;
+    }
   }
 
   @override
@@ -88,6 +112,15 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
     _cityCtrl.dispose();
     _locationCtrl.dispose();
     _descCtrl.dispose();
+    _modelCtrl.dispose();
+    _storageCtrl.dispose();
+    _ramCtrl.dispose();
+    _warrantyCtrl.dispose();
+    _sizeCtrl.dispose();
+    _materialCtrl.dispose();
+    _areaCtrl.dispose();
+    _bedroomsCtrl.dispose();
+    _bathroomsCtrl.dispose();
     super.dispose();
   }
 
@@ -142,6 +175,7 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
     final price = int.tryParse(_priceCtrl.text.trim()) ?? 0;
     if (price <= 0) return;
 
+    final attributes = _collectAttributes();
     setState(() => _submitting = true);
     final state = AppScope.of(context);
     final res = _isEdit
@@ -151,24 +185,28 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
             title: _nameCtrl.text,
             pricePkr: price,
             category: _category,
+            subcategory: _subcategory,
             condition: _condition,
             description: _descCtrl.text,
             city: _cityCtrl.text,
             location: _locationCtrl.text,
             brand: _brandCtrl.text,
             images: _images,
+            attributes: attributes,
           )
         : state.createShopProduct(
             shopId: widget.shop.id,
             title: _nameCtrl.text,
             pricePkr: price,
             category: _category,
+            subcategory: _subcategory,
             condition: _condition,
             description: _descCtrl.text,
             city: _cityCtrl.text,
             location: _locationCtrl.text,
             brand: _brandCtrl.text,
             images: _images,
+            attributes: attributes,
           );
 
     if (!mounted) return;
@@ -312,7 +350,24 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
                   .map((c) => DropdownMenuItem(value: c, child: Text(c)))
                   .toList(),
               onChanged: (v) {
-                if (v != null) setState(() => _category = v);
+                if (v == null) return;
+                final subs = MarketplaceCategories.subcategoriesFor(v);
+                setState(() {
+                  _category = v;
+                  _subcategory = subs.first;
+                });
+              },
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              key: ValueKey('shop_sub_$_category'),
+              initialValue: _subcategory,
+              decoration: const InputDecoration(labelText: 'Subcategory *'),
+              items: MarketplaceCategories.subcategoriesFor(_category)
+                  .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) setState(() => _subcategory = v);
               },
             ),
             const SizedBox(height: 12),
@@ -392,6 +447,15 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
                 return null;
               },
             ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => setState(() => _showMore = !_showMore),
+              icon: Icon(_showMore ? Icons.expand_less : Icons.add),
+              label: Text(
+                _showMore ? 'Hide Additional Details' : 'Add More (Optional)',
+              ),
+            ),
+            if (_showMore) ..._buildCategoryMoreFields(),
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: _submitting ? null : _submit,
@@ -401,5 +465,142 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
         ),
       ),
     );
+  }
+
+  Map<String, String> _collectAttributes() {
+    final map = <String, String>{};
+    void put(String k, String v) {
+      final t = v.trim();
+      if (t.isNotEmpty) map[k] = t;
+    }
+
+    put('Model', _modelCtrl.text);
+    put('Storage', _storageCtrl.text);
+    put('RAM', _ramCtrl.text);
+    put('Warranty', _warrantyCtrl.text);
+    put('Size / Weight', _sizeCtrl.text);
+    put('Material / Type', _materialCtrl.text);
+    put('Area', _areaCtrl.text);
+    put('Bedrooms', _bedroomsCtrl.text);
+    put('Bathrooms', _bathroomsCtrl.text);
+    if (_category == 'Mobile Phones') {
+      map['PTA Status'] = _ptaStatus;
+    }
+    if (_category == 'Property for Sale' || _category == 'Property for Rent') {
+      map['Furnishing'] = _furnishing;
+    }
+    return map;
+  }
+
+  List<Widget> _buildCategoryMoreFields() {
+    final cat = _category;
+    final fields = <Widget>[const SizedBox(height: 10)];
+    if (cat == 'Mobile Phones') {
+      fields.addAll([
+        TextFormField(
+          controller: _modelCtrl,
+          decoration: const InputDecoration(labelText: 'Model (Optional)'),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: TextFormField(
+                controller: _storageCtrl,
+                decoration: const InputDecoration(labelText: 'Storage (e.g. 128GB)'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextFormField(
+                controller: _ramCtrl,
+                decoration: const InputDecoration(labelText: 'RAM (e.g. 8GB)'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        DropdownButtonFormField<String>(
+          initialValue: _ptaStatus,
+          decoration: const InputDecoration(labelText: 'PTA Status'),
+          items: const ['PTA Approved', 'Non-PTA', 'JV / Factory Unlock']
+              .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+              .toList(),
+          onChanged: (v) {
+            if (v != null) setState(() => _ptaStatus = v);
+          },
+        ),
+      ]);
+    } else if (cat == 'Electronics' ||
+        cat == 'Computers' ||
+        cat == 'Home Appliances' ||
+        cat == 'Solar & Energy') {
+      fields.addAll([
+        TextFormField(
+          controller: _modelCtrl,
+          decoration: const InputDecoration(labelText: 'Model / Capacity'),
+        ),
+        const SizedBox(height: 10),
+        TextFormField(
+          controller: _warrantyCtrl,
+          decoration: const InputDecoration(labelText: 'Warranty (e.g. 1 Year)'),
+        ),
+      ]);
+    } else if (cat == 'Property for Sale' || cat == 'Property for Rent') {
+      fields.addAll([
+        TextFormField(
+          controller: _areaCtrl,
+          decoration: const InputDecoration(labelText: 'Area (e.g. 5 Marla)'),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: TextFormField(
+                controller: _bedroomsCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Bedrooms'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextFormField(
+                controller: _bathroomsCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Bathrooms'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        DropdownButtonFormField<String>(
+          initialValue: _furnishing,
+          decoration: const InputDecoration(labelText: 'Furnishing'),
+          items: const ['Unfurnished', 'Semi-Furnished', 'Furnished']
+              .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+              .toList(),
+          onChanged: (v) {
+            if (v != null) setState(() => _furnishing = v);
+          },
+        ),
+      ]);
+    } else {
+      fields.addAll([
+        TextFormField(
+          controller: _sizeCtrl,
+          decoration: const InputDecoration(
+            labelText: 'Size / Weight / Quantity (Optional)',
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextFormField(
+          controller: _materialCtrl,
+          decoration: const InputDecoration(
+            labelText: 'Material / Specifications (Optional)',
+          ),
+        ),
+      ]);
+    }
+    return fields;
   }
 }

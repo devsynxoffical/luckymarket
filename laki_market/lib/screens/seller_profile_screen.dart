@@ -225,7 +225,7 @@ class _SellerPostCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: AppColors.primaryGreen,
-            width: 1.2,
+            width: 0.7,
           ),
         ),
         clipBehavior: Clip.antiAlias,

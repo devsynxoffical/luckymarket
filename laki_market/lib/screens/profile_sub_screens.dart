@@ -192,17 +192,19 @@ class _MyPostCard extends StatelessWidget {
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.white,
-        title: const Text(
+        backgroundColor: Theme.of(dialogContext).cardColor,
+        title: Text(
           'Delete Post?',
           style: TextStyle(
             fontWeight: FontWeight.w700,
-            color: AppColors.black,
+            color: Theme.of(dialogContext).colorScheme.onSurface,
           ),
         ),
         content: Text(
           'Are you sure you want to delete "${item.title}"?',
-          style: const TextStyle(color: AppColors.charcoal),
+          style: TextStyle(
+            color: Theme.of(dialogContext).colorScheme.onSurfaceVariant,
+          ),
         ),
         actions: [
           TextButton(
@@ -248,13 +250,13 @@ class _MyPostCard extends StatelessWidget {
         ),
       PostStatus.draft => (
           'Draft',
-          AppColors.charcoal.withValues(alpha: 0.10),
-          AppColors.charcoal,
+          Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.10),
+          Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       PostStatus.deactivated => (
           'Deactivated',
-          AppColors.charcoal.withValues(alpha: 0.10),
-          AppColors.charcoal,
+          Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.10),
+          Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       PostStatus.rejected => (
           'Rejected',
@@ -439,13 +441,13 @@ class _MyPostCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text(
+                    Text(
                       'Send your Rs. 50 payment proof and a screenshot of this '
                       'post to Admin on WhatsApp for approval.',
                       style: TextStyle(
                         fontSize: 12.5,
                         height: 1.4,
-                        color: AppColors.charcoal,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -796,19 +798,19 @@ class SoldItemsScreen extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppColors.charcoal.withValues(alpha: 0.05),
+                      color: Theme.of(context).cardColor,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: AppColors.charcoal.withValues(alpha: 0.12),
+                        color: Theme.of(context).dividerColor,
                       ),
                     ),
-                    child: const Text(
+                    child: Text(
                       'Sold items are hidden from the Home feed and Active '
                       'search, and remain archived here for reference.',
                       style: TextStyle(
                         fontSize: 13,
                         height: 1.4,
-                        color: AppColors.charcoal,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),
@@ -1104,7 +1106,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   'Current: ${state.userEmail}',
                   style: TextStyle(
                     fontSize: 12,
-                    color: AppColors.charcoal.withValues(alpha: 0.7),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -1112,7 +1114,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   'Verify your account first. A verification link will be sent to your new email before it changes.',
                   style: TextStyle(
                     fontSize: 12,
-                    color: AppColors.charcoal.withValues(alpha: 0.7),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -1258,7 +1260,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   'Verify your current password before setting a new password.',
                   style: TextStyle(
                     fontSize: 12,
-                    color: AppColors.charcoal.withValues(alpha: 0.7),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -1511,12 +1513,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text(
+                                  Text(
                                     'Email',
                                     style: TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,
-                                      color: AppColors.black,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface,
                                     ),
                                   ),
                                   TextButton(
@@ -1562,12 +1566,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
+                                    Text(
                                       'District',
                                       style: TextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w600,
-                                        color: AppColors.black,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurface,
                                       ),
                                     ),
                                     const SizedBox(height: 6),
@@ -1629,12 +1635,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Text(
+                          Text(
                             'Account Security',
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.black,
+                              color: Theme.of(context).colorScheme.onSurface,
                             ),
                           ),
                           const SizedBox(height: 4),
@@ -1642,7 +1648,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                             'Account verification is required before changing email or password.',
                             style: TextStyle(
                               fontSize: 12,
-                              color: AppColors.charcoal.withValues(alpha: 0.7),
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
                             ),
                           ),
                           const SizedBox(height: 10),
@@ -1761,14 +1769,14 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  const Text(
+                  Text(
                     'لکی مارکیٹ ایپ کے لیے اپنی پسندیدہ زبان منتخب کریں۔ اردو '
                     'منتخب کرنے پر تمام بٹن، مینو اور فارم دائیں سے بائیں (RTL) '
                     'ہو جائیں گے۔',
                     style: TextStyle(
                       fontSize: 13.5,
                       height: 1.5,
-                      color: AppColors.charcoal,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -1789,21 +1797,23 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppColors.white,
+                      color: Theme.of(context).cardColor,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: AppColors.charcoal.withValues(alpha: 0.14),
+                        color: Theme.of(context).dividerColor,
                       ),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'اردو نیویگیشن کا نمونہ',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.charcoal,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
                           ),
                         ),
                         const SizedBox(height: 10),
@@ -1923,13 +1933,13 @@ class _ThemeSelectionScreenState extends State<ThemeSelectionScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  const Text(
+                  Text(
                     'Choose how Lakki Market looks on your phone. High-contrast '
                     'text is preserved in every mode.',
                     style: TextStyle(
                       fontSize: 13.5,
                       height: 1.45,
-                      color: AppColors.charcoal,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 16),

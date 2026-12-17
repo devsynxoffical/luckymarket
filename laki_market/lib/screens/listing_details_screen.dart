@@ -586,68 +586,72 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            OutlinedButton.icon(
-                              onPressed: _translating
-                                  ? null
-                                  : () => _toggleTranslation(item),
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(0, 30),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
-                                ),
-                                side: BorderSide(
-                                  color: AppColors.primaryGreen
-                                      .withValues(alpha: 0.45),
-                                ),
-                              ),
-                              icon: _translating
-                                  ? const SizedBox(
-                                      width: 12,
-                                      height: 12,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 1.8,
-                                      ),
-                                    )
-                                  : const Icon(
-                                      Icons.translate,
-                                      size: 14,
-                                      color: AppColors.primaryGreen,
-                                    ),
-                              label: Text(
-                                _showTranslated ? 'Original' : 'Translate',
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.primaryGreen,
-                                ),
-                              ),
-                            ),
                           ],
                         ),
                         const SizedBox(height: 10),
-                        Row(
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            Flexible(
-                              child: _MetaTag(
-                                icon: Icons.category_outlined,
-                                label: (item.subcategory != null &&
-                                        item.subcategory!.isNotEmpty)
-                                    ? item.subcategory!
-                                    : item.category,
-                              ),
+                            _MetaTag(
+                              icon: Icons.category_outlined,
+                              label: (item.subcategory != null &&
+                                      item.subcategory!.isNotEmpty)
+                                  ? item.subcategory!
+                                  : item.category,
                             ),
-                            const SizedBox(width: 10),
                             _MetaTag(
                               icon: Icons.schedule_outlined,
                               label: item.timeAgo,
                             ),
-                            const SizedBox(width: 10),
                             _MetaTag(
                               icon: Icons.visibility_outlined,
                               label:
                                   '${state.viewsFor(item.id) > 0 ? state.viewsFor(item.id) : 1} views',
+                            ),
+                            InkWell(
+                              onTap: _translating
+                                  ? null
+                                  : () => _toggleTranslation(item),
+                              borderRadius: BorderRadius.circular(6),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 2,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (_translating)
+                                      const SizedBox(
+                                        width: 12,
+                                        height: 12,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 1.8,
+                                        ),
+                                      )
+                                    else
+                                      const Icon(
+                                        Icons.translate,
+                                        size: 14,
+                                        color: AppColors.primaryGreen,
+                                      ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      _showTranslated
+                                          ? 'Show Original Text'
+                                          : 'Show Translation',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.primaryGreen,
+                                        decoration: TextDecoration.underline,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -732,10 +736,10 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                         Container(
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            color: AppColors.white,
+                            color: Theme.of(context).cardColor,
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
-                              color: AppColors.charcoal.withValues(alpha: 0.12),
+                              color: Theme.of(context).dividerColor,
                             ),
                           ),
                           child: Row(
@@ -773,17 +777,17 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                                     children: [
                                       Text(
                                         item.sellerName,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 14.5,
                                           fontWeight: FontWeight.w700,
-                                          color: AppColors.black,
+                                          color: onSurface,
                                         ),
                                       ),
                                       Text(
                                         item.sellerSince,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 12,
-                                          color: AppColors.charcoal,
+                                          color: onSurfaceVariant,
                                         ),
                                       ),
                                     ],

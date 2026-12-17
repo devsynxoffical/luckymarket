@@ -767,26 +767,43 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final l10n = AppLocalizations.of(context);
-    final effectiveProvince = (_filterProvince == 'All' &&
-            !state.currentLocation.isAllPakistan)
-        ? state.currentLocation.province
-        : _filterProvince;
-    final effectiveDistrict = (_filterDistrict == 'All' &&
-            !state.currentLocation.isAllPakistan)
-        ? state.currentLocation.district
-        : _filterDistrict;
 
     final listings = state.searchListings(
       query: _searchQuery,
       category: _selectedCategory,
       showSold: _showSold,
-      province: effectiveProvince,
-      district: effectiveDistrict,
+      province: _filterProvince,
+      district: _filterDistrict,
       area: _filterArea,
       minPrice: _minPrice,
       maxPrice: _maxPrice,
       sortBy: _sortBy,
     );
+
+    if (!state.currentLocation.isAllPakistan &&
+        _filterProvince == 'All' &&
+        _filterDistrict == 'All' &&
+        _filterArea == 'All') {
+      final curArea = state.currentLocation.area.trim().toLowerCase();
+      final curDist = state.currentLocation.district.trim().toLowerCase();
+      int locRank(ListingItem item) {
+        final iArea = item.area.trim().toLowerCase();
+        final iDist = item.district.trim().toLowerCase();
+        if (curArea.isNotEmpty &&
+            (iArea == curArea ||
+                iArea.contains(curArea) ||
+                (iArea.isNotEmpty && curArea.contains(iArea)))) {
+          return 0; // 1st: Current Area
+        }
+        if (curDist.isNotEmpty &&
+            (iDist == curDist || iDist.contains(curDist))) {
+          return 1; // 2nd: Current District / City
+        }
+        return 2; // 3rd: All Pakistan
+      }
+
+      listings.sort((a, b) => locRank(a).compareTo(locRank(b)));
+    }
 
     final productItems =
         listings.where((e) => e.category != 'Announcement').toList();
@@ -819,11 +836,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                     const SizedBox(width: 3),
                     ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 82),
+                      constraints: const BoxConstraints(maxWidth: 128),
                       child: Text(
                         state.currentLocation.isAllPakistan
                             ? l10n.t('all_pakistan')
-                            : state.currentLocation.district,
+                            : (state.currentLocation.area.trim().isNotEmpty
+                                ? state.currentLocation.area
+                                : state.currentLocation.district),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -957,7 +976,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         scrollDirection: Axis.horizontal,
                         itemCount:
                             MarketplaceCategories.visualCategories.length + 1,
-                        separatorBuilder: (_, _) => const SizedBox(width: 4),
+                        separatorBuilder: (_, _) => const SizedBox(width: 0),
                         itemBuilder: (context, index) {
                           if (index == 0) {
                             final selected = _selectedCategory == 'All';
@@ -966,7 +985,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   setState(() => _selectedCategory = 'All'),
                               borderRadius: BorderRadius.circular(10),
                               child: SizedBox(
-                                width: 60,
+                                width: 54,
                                 child: Column(
                                   children: [
                                     Container(
@@ -1022,14 +1041,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 setState(() => _selectedCategory = cat.name),
                             borderRadius: BorderRadius.circular(10),
                             child: SizedBox(
-                              width: 76,
+                              width: 68,
                               child: Column(
                                 children: [
                                   Container(
                                     width: 48,
                                     height: 48,
                                     decoration: BoxDecoration(
-                                      color: Colors.transparent,
+                                      color: Colors.white,
                                       borderRadius: BorderRadius.circular(12),
                                       border: Border.all(
                                         color: selected
@@ -1383,7 +1402,7 @@ class _MinimalProductCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: AppColors.primaryGreen,
-            width: 1.25,
+            width: 0.7,
           ),
         ),
         child: Column(

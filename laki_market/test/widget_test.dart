@@ -980,15 +980,19 @@ void main() {
       expect(find.text('Buy, Sell & Discover Near You'), findsOneWidget);
       expect(find.text('Hidden Inactive Banner'), findsNothing);
 
-      // Manual swipe reveals remaining 4 banners
+      // Manual swipe reveals Welcome Urdu + remaining EN/UR banners
       final bannerPageView = find.byType(PageView);
+      await tester.fling(bannerPageView, const Offset(-450, 0), 1000);
+      await tester.pumpAndSettle();
+      expect(find.text('لکی مارکیٹ میں خوش آمدید'), findsOneWidget);
+
       await tester.fling(bannerPageView, const Offset(-450, 0), 1000);
       await tester.pumpAndSettle();
       expect(find.text('Find Your Next Ride'), findsOneWidget);
 
       await tester.fling(bannerPageView, const Offset(-450, 0), 1000);
       await tester.pumpAndSettle();
-      expect(find.text('Upgrade Your Smartphone'), findsOneWidget);
+      expect(find.text('اپنا اسمارٹ فون اپ گریڈ کریں'), findsOneWidget);
 
       await tester.fling(bannerPageView, const Offset(-450, 0), 1000);
       await tester.pumpAndSettle();
@@ -996,7 +1000,7 @@ void main() {
 
       await tester.fling(bannerPageView, const Offset(-450, 0), 1000);
       await tester.pumpAndSettle();
-      expect(find.text('Make Your Home Better'), findsOneWidget);
+      expect(find.text('اپنے گھر کو بہتر بنائیں'), findsOneWidget);
 
       // Categories include Mobiles
       expect(find.text('Mobiles'), findsOneWidget);
@@ -2022,11 +2026,11 @@ void main() {
       expect(find.text('Chat Only'), findsOneWidget);
       expect(find.byIcon(Icons.call), findsNothing);
       await tester.scrollUntilVisible(
-        find.text('Translate'),
+        find.text('Show Translation'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Translate'), findsOneWidget);
+      expect(find.text('Show Translation'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Salary: PKR 35,000'),
         200,

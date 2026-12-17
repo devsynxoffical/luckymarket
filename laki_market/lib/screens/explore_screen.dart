@@ -118,9 +118,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     onSubmitted: (q) => state.addSearchHistory(q),
                     decoration: InputDecoration(
                       hintText: l10n.t('explore_search_hint'),
-                      prefixIcon: const Icon(
+                      prefixIcon: Icon(
                         Icons.search,
-                        color: AppColors.charcoal,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                       suffixIcon: _searchController.text.isNotEmpty
                           ? IconButton(
@@ -261,9 +261,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
                             ),
                             Text(
                               '${filtered.length} ${l10n.t('results')}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12.5,
-                                color: AppColors.charcoal,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                               ),
                             ),
                           ],
@@ -404,12 +406,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   ),
                 ],
                 const SizedBox(height: 18),
-                const Text(
+                Text(
                   'Matching Listings',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.black,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 10),

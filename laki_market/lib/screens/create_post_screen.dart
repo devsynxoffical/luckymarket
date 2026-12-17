@@ -153,8 +153,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       _photos.addAll(item.images);
       _videoPath = item.videoUrl;
       _videoDurationSeconds = item.videoDurationSeconds;
-      _chatOnly = item.chatOnly;
-      _hidePhone = item.hidePhone;
+      _chatOnly = item.chatOnly || item.hidePhone;
+      _hidePhone = item.chatOnly || item.hidePhone;
       _salaryCtrl.text = item.attributes['Salary'] ?? '';
       _dutyTimingCtrl.text = item.attributes['Duty Timing'] ?? '';
       _experienceCtrl.text = item.attributes['Experience'] ?? '';
@@ -523,7 +523,9 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       put('RAM', _ramCtrl.text);
       put('Condition', _conditionCtrl.text);
       put('PTA Status', _ptaStatusCtrl.text);
-    } else if (cat == 'Property') {
+    } else if (cat == 'Property' ||
+        cat == 'Property for Sale' ||
+        cat == 'Property for Rent') {
       put('Property Type', _propertyTypeCtrl.text);
       put('Area', _propertyAreaCtrl.text);
       put('Bedrooms', _bedroomsCtrl.text);
@@ -541,11 +543,70 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       put('Model', _modelCtrl.text);
       put('Condition', _conditionCtrl.text);
       put('Warranty', _warrantyCtrl.text);
+    } else if (cat == 'Furniture & Home Decor') {
+      put('Material', _modelCtrl.text);
+      put('Size', _storageCtrl.text);
+      put('Condition', _conditionCtrl.text);
+    } else if (cat == 'Fashion & Beauty') {
+      put('Brand', _brandCtrl.text);
+      put('Size', _storageCtrl.text);
+      put('Condition', _conditionCtrl.text);
+    } else if (cat == 'Services') {
+      put('Service Type', _modelCtrl.text);
+      put('Experience', _experienceCtrl.text);
+      put('Availability', _dutyTimingCtrl.text);
+    } else if (cat == 'Business, Industrial & Agriculture') {
+      put('Equipment / Type', _modelCtrl.text);
+      put('Origin', _brandCtrl.text);
+      put('Condition', _conditionCtrl.text);
+    } else if (cat == 'Books, Sports & Hobbies') {
+      put('Item Type', _modelCtrl.text);
+      put('Condition', _conditionCtrl.text);
+    } else if (cat == 'Kids') {
+      put('Age Group', _storageCtrl.text);
+      put('Brand', _brandCtrl.text);
+      put('Condition', _conditionCtrl.text);
     } else {
       put('Brand', _brandCtrl.text);
       put('Condition', _conditionCtrl.text);
     }
     return map;
+  }
+
+  String _titleHintForCategory() {
+    final cat = MarketplaceCategories.normalizeCategory(_category);
+    switch (cat) {
+      case 'Mobiles':
+        return 'e.g., iPhone 14 Pro Max 256GB PTA';
+      case 'Vehicles':
+        return 'e.g., Toyota Corolla GLi 2020';
+      case 'Property for Sale':
+        return 'e.g., 5 Marla House for Sale';
+      case 'Property for Rent':
+        return 'e.g., 10 Marla Upper Portion for Rent';
+      case 'Electronics & Home Appliances':
+        return 'e.g., Haier 1.5 Ton Inverter AC';
+      case 'Bikes':
+        return 'e.g., Honda CG 125 2023';
+      case 'Business, Industrial & Agriculture':
+        return 'e.g., 5KW Solar Inverter / Shop Counter';
+      case 'Services':
+        return 'e.g., AC Repair & Home Electrician';
+      case 'Jobs':
+        return 'e.g., Delivery Rider / Office Boy Required';
+      case 'Animals':
+        return 'e.g., Sahiwal Cow / Persian Cat';
+      case 'Furniture & Home Decor':
+        return 'e.g., 7 Seater Sofa Set';
+      case 'Fashion & Beauty':
+        return 'e.g., Men Stitched Suit / Wrist Watch';
+      case 'Books, Sports & Hobbies':
+        return 'e.g., English Willow Cricket Bat';
+      case 'Kids':
+        return 'e.g., Baby Stroller / Kids Bicycle';
+      default:
+        return 'e.g., Enter a short title';
+    }
   }
 
   Widget _buildAttrField(String label, TextEditingController ctrl, String hint) {
@@ -584,7 +645,10 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
               const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
           labelText: label,
         ),
-        style: const TextStyle(fontSize: 13, color: Colors.black87),
+        style: TextStyle(
+          fontSize: 13,
+          color: Theme.of(context).colorScheme.onSurface,
+        ),
         items: items
             .map((opt) => DropdownMenuItem<String>(
                   value: opt,
@@ -697,7 +761,9 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         ]),
       ];
     }
-    if (cat == 'Property') {
+    if (cat == 'Property' ||
+        cat == 'Property for Sale' ||
+        cat == 'Property for Rent') {
       return [
         _buildAttrDropdown('Property Type', _propertyTypeCtrl, const [
           'House', 'Flat / Apartment', 'Residential Plot', 'Commercial Plot',
@@ -778,6 +844,77 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           'Daily Wage',
           'Internship',
         ]),
+      ];
+    }
+    if (cat == 'Furniture & Home Decor') {
+      return [
+        _buildAttrDropdown('Material', _modelCtrl, const [
+          'Sheesham Wood', 'Oak / Pine', 'MDF / Laminated', 'Metal / Steel',
+          'Fabric / Velvet', 'Leather', 'Other',
+        ]),
+        _buildAttrDropdown('Size / Seating', _storageCtrl, const [
+          'Single', 'Double / Queen', 'King Size', '3-Seater', '5-Seater',
+          '7-Seater', 'Standard', 'Other',
+        ]),
+        _buildAttrDropdown('Condition', _conditionCtrl, generalConditions),
+      ];
+    }
+    if (cat == 'Fashion & Beauty') {
+      return [
+        _buildAttrDropdown('Brand (optional)', _brandCtrl, const [
+          'Khaadi', 'J.', 'Gul Ahmed', 'Sapphire', 'Nike', 'Adidas',
+          'Local / Unbranded', 'Imported', 'Other',
+        ]),
+        _buildAttrDropdown('Size', _storageCtrl, const [
+          'XS', 'S', 'M', 'L', 'XL', 'XXL', 'Free Size', 'Standard',
+        ]),
+        _buildAttrDropdown('Condition', _conditionCtrl, generalConditions),
+      ];
+    }
+    if (cat == 'Services') {
+      return [
+        _buildAttrDropdown('Service Type', _modelCtrl, const [
+          'Home Repair & Plumbing', 'Electrician & AC', 'Transport & Shifting',
+          'Tuition & Training', 'Cleaning', 'Other',
+        ]),
+        _buildAttrDropdown('Experience', _experienceCtrl, const [
+          'Less than 1 Year', '1 - 3 Years', '3 - 5 Years', '5+ Years',
+        ]),
+        _buildAttrDropdown('Availability', _dutyTimingCtrl, const [
+          'Full Day', 'Morning', 'Evening', '24/7', 'By Appointment',
+        ]),
+      ];
+    }
+    if (cat == 'Business, Industrial & Agriculture') {
+      return [
+        _buildAttrDropdown('Equipment / Type', _modelCtrl, const [
+          'Industrial Machine', 'Tractor / Farm Tool', 'Shop Setup',
+          'Seeds / Fertilizer', 'Raw Material', 'Other',
+        ]),
+        _buildAttrDropdown('Origin / Brand', _brandCtrl, const [
+          'Pakistani', 'Imported', 'Chinese', 'European', 'Other',
+        ]),
+        _buildAttrDropdown('Condition', _conditionCtrl, generalConditions),
+      ];
+    }
+    if (cat == 'Books, Sports & Hobbies') {
+      return [
+        _buildAttrDropdown('Item Type', _modelCtrl, const [
+          'Books & Notes', 'Cricket Gear', 'Football / Sports',
+          'Gym & Fitness', 'Musical Instrument', 'Other',
+        ]),
+        _buildAttrDropdown('Condition', _conditionCtrl, generalConditions),
+      ];
+    }
+    if (cat == 'Kids') {
+      return [
+        _buildAttrDropdown('Age Group', _storageCtrl, const [
+          '0 - 1 Year', '1 - 3 Years', '3 - 6 Years', '6 - 10 Years', '10+ Years',
+        ]),
+        _buildAttrDropdown('Brand (optional)', _brandCtrl, const [
+          'Local', 'Imported', 'Branded', 'Other',
+        ]),
+        _buildAttrDropdown('Condition', _conditionCtrl, generalConditions),
       ];
     }
     return [
@@ -1676,6 +1813,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                               LakkiVideoPlayerBox(
                                 path: _videoPath!,
                                 aspectRatio: 16 / 9,
+                                maxHeight: 155,
+                                allowRotation: false,
                               ),
                               Positioned(
                                 top: 6,
@@ -1699,38 +1838,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                   ),
                                 ),
                               ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: OutlinedButton.icon(
-                                  onPressed: _pickVideoThumbnail,
-                                  icon: const Icon(
-                                    Icons.image_outlined,
-                                    size: 16,
-                                  ),
-                                  label: Text(
-                                    _videoThumbnailPath == null
-                                        ? 'Select Video Cover'
-                                        : 'Cover Selected',
-                                    style: const TextStyle(fontSize: 12),
-                                  ),
-                                ),
-                              ),
-                              if (_videoThumbnailPath != null) ...[
-                                const SizedBox(width: 8),
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(6),
-                                  child: LakkiListingImage(
-                                    path: _videoThumbnailPath!,
-                                    width: 40,
-                                    height: 32,
-                                    fit: BoxFit.cover,
-                                  ),
-                                ),
-                              ],
                             ],
                           ),
                         ],
@@ -1995,82 +2102,38 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                     ],
                   ),
                   const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: InkWell(
-                          onTap: () =>
-                              setState(() => _sameWhatsApp = !_sameWhatsApp),
-                          borderRadius: BorderRadius.circular(8),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 2),
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child: Checkbox(
-                                    value: _sameWhatsApp,
-                                    visualDensity: VisualDensity.compact,
-                                    activeColor: AppColors.primaryGreen,
-                                    onChanged: (v) => setState(
-                                      () => _sameWhatsApp = v ?? true,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    'WhatsApp same as phone / واٹس ایپ یہی ہے',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: onSurface,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                  InkWell(
+                    onTap: () =>
+                        setState(() => _sameWhatsApp = !_sameWhatsApp),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: Checkbox(
+                              value: _sameWhatsApp,
+                              visualDensity: VisualDensity.compact,
+                              activeColor: AppColors.primaryGreen,
+                              onChanged: (v) =>
+                                  setState(() => _sameWhatsApp = v ?? true),
                             ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: InkWell(
-                          onTap: () =>
-                              setState(() => _hidePhone = !_hidePhone),
-                          borderRadius: BorderRadius.circular(8),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 2),
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child: Checkbox(
-                                    value: _hidePhone,
-                                    visualDensity: VisualDensity.compact,
-                                    activeColor: AppColors.primaryGreen,
-                                    onChanged: (v) => setState(
-                                      () => _hidePhone = v ?? false,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    'Hide My Number / نمبر چھپائیں',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: onSurface,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'WhatsApp same as phone / واٹس ایپ یہی ہے',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: onSurface,
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                   const SizedBox(height: 6),
                   InkWell(
@@ -2432,7 +2495,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                   horizontal: 12,
                                   vertical: 10,
                                 ),
-                                hintText: 'e.g., Honda CG 125 2023',
+                                hintText: _titleHintForCategory(),
                                 hintStyle: TextStyle(
                                   fontSize: 12.5,
                                   color:
@@ -2442,6 +2505,65 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                             ),
                           ),
                           ..._buildCategorySpecificFields(),
+                          const Divider(height: 18),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _chatOnly
+                                  ? AppColors.primaryGreen
+                                      .withValues(alpha: 0.08)
+                                  : Theme.of(context).cardColor,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: _chatOnly
+                                    ? AppColors.primaryGreen
+                                    : Theme.of(context).dividerColor,
+                              ),
+                            ),
+                            child: Material(
+                              color: Colors.transparent,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  SwitchListTile.adaptive(
+                                    dense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    activeThumbColor: AppColors.white,
+                                    activeTrackColor: AppColors.primaryGreen,
+                                    inactiveThumbColor: AppColors.charcoal,
+                                    inactiveTrackColor: Colors.grey.shade300,
+                                    value: _chatOnly,
+                                    onChanged: (v) => setState(() {
+                                      _chatOnly = v;
+                                      _hidePhone = v;
+                                    }),
+                                    title: Text(
+                                      'Chat Only / Do Not Show My Number (${_chatOnly ? 'ON' : 'OFF'})',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: onSurface,
+                                      ),
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 4),
+                                    child: Text(
+                                      'When turned ON, your phone and WhatsApp numbers are hidden from the public and buyers can only contact you via In-App Chat.',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        height: 1.35,
+                                        color: onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),

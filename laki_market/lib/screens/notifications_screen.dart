@@ -28,24 +28,27 @@ class NotificationsScreen extends StatelessWidget {
                       width: 38,
                       height: 38,
                       decoration: BoxDecoration(
-                        color: AppColors.charcoal.withValues(alpha: 0.05),
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withValues(alpha: 0.06),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.arrow_back,
                         size: 19,
-                        color: AppColors.black,
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                   ),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Notifications',
                       style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.black,
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                   ),
@@ -86,8 +89,11 @@ class NotificationsScreen extends StatelessWidget {
                       ),
                     NotificationKind.account => (
                         Icons.manage_accounts_outlined,
-                        AppColors.charcoal.withValues(alpha: 0.10),
-                        AppColors.charcoal,
+                        Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withValues(alpha: 0.10),
+                        Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                   };
 
@@ -95,13 +101,13 @@ class NotificationsScreen extends StatelessWidget {
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       color: n.isUnread
-                          ? AppColors.primaryGreen.withValues(alpha: 0.08)
-                          : AppColors.white,
+                          ? AppColors.primaryGreen.withValues(alpha: 0.10)
+                          : Theme.of(context).cardColor,
                       borderRadius: BorderRadius.circular(18),
                       border: Border.all(
                         color: n.isUnread
                             ? AppColors.primaryGreen.withValues(alpha: 0.3)
-                            : AppColors.charcoal.withValues(alpha: 0.12),
+                            : Theme.of(context).dividerColor,
                       ),
                     ),
                     child: Row(
@@ -123,28 +129,30 @@ class NotificationsScreen extends StatelessWidget {
                             children: [
                               Text(
                                 n.title,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 14.5,
                                   fontWeight: FontWeight.w700,
-                                  color: AppColors.black,
+                                  color: Theme.of(context).colorScheme.onSurface,
                                 ),
                               ),
                               const SizedBox(height: 4),
                               Text(
                                 n.body,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 13,
                                   height: 1.4,
-                                  color: AppColors.charcoal,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
                                 ),
                               ),
                               const SizedBox(height: 6),
                               Text(
                                 n.time,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w600,
-                                  color: AppColors.black,
+                                  color: Theme.of(context).colorScheme.onSurface,
                                 ),
                               ),
                             ],
