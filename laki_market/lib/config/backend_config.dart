@@ -1,23 +1,27 @@
 /// Centralized backend connection switch for Lakki Market.
 ///
-/// Phase 1 (Frontend-only delivery): [enableBackend] is `false`, so all
-/// backend REST API, Socket.IO, and backend-triggered FCM push requests stay
-/// disabled while Firebase Email/Password and Google Authentication remain
-/// independently active.
+/// Connects to `marketplace-backend` by default so Admin Portal changes
+/// (settings, banners, categories, locations, packages, moderation, maintenance
+/// mode) and app actions sync bidirectionally in real time.
+///
+/// Override via `--dart-define`:
+/// - `LAKI_ENABLE_BACKEND=true|false`
+/// - `LAKI_API_BASE_URL=https://api.lakkimarket.pk`
+/// - `LAKI_SOCKET_URL=https://api.lakkimarket.pk`
 class BackendConfig {
   const BackendConfig._();
 
   static const bool enableBackend = bool.fromEnvironment(
     'LAKI_ENABLE_BACKEND',
-    defaultValue: false,
+    defaultValue: true,
   );
   static const String apiBaseUrl = String.fromEnvironment(
     'LAKI_API_BASE_URL',
-    defaultValue: '',
+    defaultValue: 'http://10.0.2.2:4000',
   );
   static const String socketUrl = String.fromEnvironment(
     'LAKI_SOCKET_URL',
-    defaultValue: '',
+    defaultValue: 'http://10.0.2.2:4000',
   );
 
   static bool get isApiEnabled => enableBackend && apiBaseUrl.trim().isNotEmpty;

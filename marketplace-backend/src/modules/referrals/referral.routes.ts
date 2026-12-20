@@ -9,6 +9,7 @@ import {
 } from '../../middleware/auth.middleware';
 import { AppError } from '../../middleware/error_handler';
 import { sendSuccess } from '../../utils/api_response';
+import { getMonetizationConfig } from '../../utils/payment_receipt';
 
 const applyReferralSchema = z
   .object({
@@ -62,21 +63,41 @@ export function createReferralRouter(
           });
         }
 
-        const referrals = await prisma.referral.findMany({
-          where: { inviterId: user.id },
-          orderBy: { createdAt: 'desc' },
-          include: {
-            referredUser: {
-              select: {
-                id: true,
-                name: true,
-                isVerified: true,
-                verificationStatus: true,
-                createdAt: true,
+        const [referrals, supportSetting] = await Promise.all([
+          prisma.referral.findMany({
+            where: { inviterId: user.id },
+            orderBy: { createdAt: 'desc' },
+            include: {
+              referredUser: {
+                select: {
+                  id: true,
+                  name: true,
+                  isVerified: true,
+                  verificationStatus: true,
+                  createdAt: true,
+                },
               },
             },
-          },
-        });
+          }),
+          prisma.appSetting
+            .findUnique({
+              where: { key: 'owner_support' },
+              select: { value: true },
+            })
+            .catch(() => null),
+        ]);
+
+        const supportRaw =
+          supportSetting &&
+          typeof supportSetting.value === 'object' &&
+          supportSetting.value !== null
+            ? (supportSetting.value as Record<string, unknown>)
+            : {};
+        const shareDomain =
+          typeof supportRaw.referralBaseUrl === 'string' &&
+          supportRaw.referralBaseUrl.trim().length > 0
+            ? supportRaw.referralBaseUrl.trim().replace(/\/+$/, '')
+            : 'https://lakkimarket.pk';
 
         const rewardedCount = referrals.filter(
           (r) => r.status === ReferralStatus.REWARDED,
@@ -86,7 +107,7 @@ export function createReferralRouter(
           res,
           {
             referralCode: user.referralCode,
-            shareLink: `https://lakkimarket.app/join?ref=${user.referralCode}`,
+            shareLink: `${shareDomain}/join?ref=${user.referralCode}`,
             freeAdsBonus: user.freeAdsBonus,
             rewardedCount,
             referrals,
@@ -108,11 +129,19 @@ export function createReferralRouter(
         const { referralCode } = applyReferralSchema.parse(req.body ?? {});
         const normalized = referralCode.toUpperCase();
 
+        const config = await getMonetizationConfig(prisma);
+        if (!config.referralEnabled) {
+          throw new AppError(403, 'Referral program is currently disabled');
+        }
+
         const existing = await prisma.referral.findUnique({
           where: { referredUserId: userId },
         });
         if (existing) {
-          throw new AppError(409, 'A referral code has already been applied to this account');
+          throw new AppError(
+            409,
+            'A referral code has already been applied to this account',
+          );
         }
 
         const inviter = await prisma.user.findUnique({
@@ -138,14 +167,16 @@ export function createReferralRouter(
               inviterId: inviter.id,
               referredUserId: userId,
               referralCode: normalized,
-              status: rewardNow ? ReferralStatus.REWARDED : ReferralStatus.PENDING,
+              status: rewardNow
+                ? ReferralStatus.REWARDED
+                : ReferralStatus.PENDING,
               rewardGrantedAt: rewardNow ? new Date() : null,
             },
           });
-          if (rewardNow) {
+          if (rewardNow && config.referralBonusAds > 0) {
             await tx.user.update({
               where: { id: inviter.id },
-              data: { freeAdsBonus: { increment: 1 } },
+              data: { freeAdsBonus: { increment: config.referralBonusAds } },
             });
           }
           return ref;

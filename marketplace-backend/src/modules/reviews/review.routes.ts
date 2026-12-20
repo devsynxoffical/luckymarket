@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { NextFunction, Request, Response, Router } from 'express';
+import { z } from 'zod';
 import { FirebaseAuthProvider } from '../../config/firebase';
 import {
   AuthenticatedRequest,
@@ -13,6 +14,15 @@ import {
   listReviewsQuerySchema,
   updateReviewSchema,
 } from './review.validation';
+
+const uuidRegex =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const replyReviewSchema = z
+  .object({
+    reply: z.string().trim().min(2).max(1000),
+  })
+  .strict();
 
 export function createReviewRouter(
   prisma: PrismaClient,
@@ -78,12 +88,13 @@ export function createReviewRouter(
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         if (!req.authUser) throw new AppError(401, 'Authentication required');
-        const replyText = String(req.body?.reply ?? '').trim();
-        if (replyText.length < 2) {
-          throw new AppError(400, 'Reply must be at least 2 characters');
+        const reviewId = String(req.params.id);
+        if (!uuidRegex.test(reviewId)) {
+          throw new AppError(400, 'Invalid review ID');
         }
+        const { reply } = replyReviewSchema.parse(req.body ?? {});
         const review = await prisma.review.findUnique({
-          where: { id: String(req.params.id) },
+          where: { id: reviewId },
         });
         if (!review) throw new AppError(404, 'Review not found');
         if (review.revieweeId !== req.authUser.id) {
@@ -91,7 +102,7 @@ export function createReviewRouter(
         }
         const updated = await prisma.review.update({
           where: { id: review.id },
-          data: { ownerReply: replyText, ownerRepliedAt: new Date() },
+          data: { ownerReply: reply, ownerRepliedAt: new Date() },
         });
         return sendSuccess(res, updated, 'Reply added');
       } catch (err) {

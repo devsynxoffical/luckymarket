@@ -41,8 +41,59 @@ class AppState extends ChangeNotifier {
   final ContactService _contactService;
   final ShareService _shareService;
   final AuthService _authService;
-  final OwnerConfig _ownerConfig;
+  OwnerConfig _ownerConfig;
   final ApiClient _api = const ApiClient();
+
+  // Remote Admin Portal Controls (hydrated via GET /api/v1/settings/public)
+  bool _maintenanceMode = false;
+  String _maintenanceMessage =
+      'Lakki Market is upgrading servers. Please check back shortly.';
+  String _minAppVersion = '1.0.0';
+  bool _enableGuestBrowsing = true;
+  bool _enableGoogleSignIn = true;
+  bool _enableVideoUploads = true;
+  bool _enableAnnouncements = true;
+  bool _enableShopCreation = true;
+  bool _enableTranslation = true;
+  int _remoteFreeAdsLimit = freeAdsLimit;
+  int _remotePaidAdFeePkr = paidAdFeePkr;
+  int _remoteShopSubscriptionFeePkr = shopSubscriptionFeePkr;
+  int _remoteShopSubscriptionDurationDays = shopSubscriptionDurationDays;
+  int _remoteFreeShopProductsLimit = 5;
+  int _remoteShopDailyPostLimit = shopDailyPostLimit;
+  int _remoteReferralBonusAds = 1;
+  bool _remoteReferralEnabled = true;
+  bool _remoteRequireShopPaymentOnApply = false;
+  int _remoteMaxImagesPerPost = 15;
+  int _remoteMaxVideoDurationSeconds = 120;
+  bool _remoteWatermarkEnabled = true;
+  Map<String, String> _legalContent = const {};
+  List<Map<String, dynamic>> _tutorialsContent = const [];
+
+  bool get maintenanceMode => _maintenanceMode;
+  String get maintenanceMessage => _maintenanceMessage;
+  String get minAppVersion => _minAppVersion;
+  bool get enableGuestBrowsing => _enableGuestBrowsing;
+  bool get enableGoogleSignIn => _enableGoogleSignIn;
+  bool get enableVideoUploads => _enableVideoUploads;
+  bool get enableAnnouncements => _enableAnnouncements;
+  bool get enableShopCreation => _enableShopCreation;
+  bool get enableTranslation => _enableTranslation;
+  int get effectiveFreeAdsLimit => _remoteFreeAdsLimit;
+  int get effectivePaidAdFeePkr => _remotePaidAdFeePkr;
+  int get effectiveShopSubscriptionFeePkr => _remoteShopSubscriptionFeePkr;
+  int get effectiveShopSubscriptionDurationDays =>
+      _remoteShopSubscriptionDurationDays;
+  int get effectiveFreeShopProductsLimit => _remoteFreeShopProductsLimit;
+  int get effectiveShopDailyPostLimit => _remoteShopDailyPostLimit;
+  int get effectiveReferralBonusAds => _remoteReferralBonusAds;
+  bool get effectiveReferralEnabled => _remoteReferralEnabled;
+  bool get effectiveRequireShopPaymentOnApply => _remoteRequireShopPaymentOnApply;
+  int get effectiveMaxImagesPerPost => _remoteMaxImagesPerPost;
+  int get effectiveMaxVideoDurationSeconds => _remoteMaxVideoDurationSeconds;
+  bool get effectiveWatermarkEnabled => _remoteWatermarkEnabled;
+  Map<String, String> get legalContent => _legalContent;
+  List<Map<String, dynamic>> get tutorialsContent => _tutorialsContent;
 
   bool _initialized = false;
   bool _isLoggedIn = false;
@@ -288,11 +339,10 @@ class AppState extends ChangeNotifier {
 
     final customListings = await _backend.loadCustomListings();
     if (customListings.isNotEmpty) {
-      final existingIds = _listings.map((e) => e.id).toSet();
+      final customIds = customListings.map((c) => c.id).toSet();
       final merged = [
         ...customListings,
-        ..._listings.where((e) => !existingIds.contains(e.id) &&
-            !customListings.any((c) => c.id == e.id)),
+        ..._listings.where((e) => !customIds.contains(e.id)),
       ];
       _listings = merged;
     }
@@ -355,6 +405,161 @@ class AppState extends ChangeNotifier {
 
     _initialized = true;
     notifyListeners();
+    if (BackendConfig.isApiEnabled) {
+      unawaited(syncRemoteConfigAndData());
+    }
+  }
+
+  /// Fetches live Admin Portal settings, banners, and locations from
+  /// `marketplace-backend` so every Admin Panel change takes effect immediately.
+  Future<void> syncRemoteConfigAndData() async {
+    if (!BackendConfig.isApiEnabled) return;
+    try {
+      final results = await Future.wait([
+        _api.get('/api/v1/settings/public'),
+        _api.get('/api/v1/banners'),
+        _api.get('/api/v1/locations/provinces'),
+      ]);
+
+      final settingsRes = results[0];
+      if (settingsRes.ok && settingsRes.data is Map<String, dynamic>) {
+        _applyRemoteSettings(settingsRes.data as Map<String, dynamic>);
+      }
+
+      final bannersRes = results[1];
+      if (bannersRes.ok && bannersRes.data is Map<String, dynamic>) {
+        final rawBanners =
+            (bannersRes.data as Map<String, dynamic>)['banners'] as List<dynamic>? ??
+                const [];
+        final parsed = rawBanners
+            .whereType<Map<String, dynamic>>()
+            .map(PromotionalBanner.fromJson)
+            .toList();
+        if (parsed.isNotEmpty) {
+          _banners = parsed;
+        }
+      }
+
+      final locRes = results[2];
+      if (locRes.ok && locRes.data is List<dynamic>) {
+        PakistanLocations.mergeRemoteLocations(locRes.data as List<dynamic>);
+      }
+
+      notifyListeners();
+    } catch (_) {
+      // Keep local fallback seamlessly if offline.
+    }
+  }
+
+  void _applyRemoteSettings(Map<String, dynamic> map) {
+    final sup = map['owner_support'] as Map<String, dynamic>? ?? const {};
+    final pay = map['payment_config'] as Map<String, dynamic>? ?? const {};
+    if (sup.isNotEmpty || pay.isNotEmpty) {
+      _ownerConfig = OwnerConfig(
+        whatsappNumber: (sup['whatsappNumber'] as String?) ??
+            (pay['adminWhatsapp'] as String?) ??
+            _ownerConfig.whatsappNumber,
+        callNumber: (sup['callNumber'] as String?) ?? _ownerConfig.callNumber,
+        supportEmail:
+            (sup['supportEmail'] as String?) ?? _ownerConfig.supportEmail,
+        easyPaisaNumber:
+            (pay['easyPaisaNumber'] as String?) ?? _ownerConfig.easyPaisaNumber,
+        raastId: (pay['raastId'] as String?) ?? _ownerConfig.raastId,
+        paymentAccountName: (pay['accountHolderName'] as String?) ??
+            _ownerConfig.paymentAccountName,
+        facebookUrl:
+            (sup['facebookUrl'] as String?) ?? _ownerConfig.facebookUrl,
+        whatsappChannelUrl: (sup['whatsappChannelUrl'] as String?) ??
+            _ownerConfig.whatsappChannelUrl,
+        youtubeUrl: (sup['youtubeUrl'] as String?) ?? _ownerConfig.youtubeUrl,
+        tiktokUrl: (sup['tiktokUrl'] as String?) ?? _ownerConfig.tiktokUrl,
+        instagramUrl:
+            (sup['instagramUrl'] as String?) ?? _ownerConfig.instagramUrl,
+      );
+    }
+
+    final mon = map['monetization_config'] as Map<String, dynamic>? ?? const {};
+    if (mon.isNotEmpty) {
+      _remoteFreeAdsLimit = (mon['freeAdsQuota'] as num?)?.toInt() ?? _remoteFreeAdsLimit;
+      _remotePaidAdFeePkr = (mon['paidAdFeePkr'] as num?)?.toInt() ?? _remotePaidAdFeePkr;
+      _remoteShopSubscriptionFeePkr =
+          (mon['shopSubscriptionFeePkr'] as num?)?.toInt() ??
+              _remoteShopSubscriptionFeePkr;
+      _remoteShopSubscriptionDurationDays =
+          (mon['shopSubscriptionDurationDays'] as num?)?.toInt() ??
+              _remoteShopSubscriptionDurationDays;
+      _remoteFreeShopProductsLimit =
+          (mon['freeShopProductsLimit'] as num?)?.toInt() ??
+              _remoteFreeShopProductsLimit;
+      _remoteShopDailyPostLimit =
+          (mon['shopDailyPostLimit'] as num?)?.toInt() ??
+              _remoteShopDailyPostLimit;
+      _remoteReferralBonusAds =
+          (mon['referralBonusAds'] as num?)?.toInt() ?? _remoteReferralBonusAds;
+      if (mon['referralEnabled'] is bool) {
+        _remoteReferralEnabled = mon['referralEnabled'] as bool;
+      }
+      if (mon['requireShopPaymentOnApply'] is bool) {
+        _remoteRequireShopPaymentOnApply =
+            mon['requireShopPaymentOnApply'] as bool;
+      }
+    }
+
+    final med = map['media_config'] as Map<String, dynamic>? ?? const {};
+    if (med.isNotEmpty) {
+      _remoteMaxImagesPerPost =
+          (med['maxImagesPerPost'] as num?)?.toInt() ?? _remoteMaxImagesPerPost;
+      _remoteMaxVideoDurationSeconds =
+          (med['maxVideoDurationSeconds'] as num?)?.toInt() ??
+              _remoteMaxVideoDurationSeconds;
+      if (med['watermarkEnabled'] is bool) {
+        _remoteWatermarkEnabled = med['watermarkEnabled'] as bool;
+      }
+    }
+
+    final ctrl = map['app_control'] as Map<String, dynamic>? ?? const {};
+    if (ctrl.isNotEmpty) {
+      if (ctrl['maintenanceMode'] is bool) {
+        _maintenanceMode = ctrl['maintenanceMode'] as bool;
+      }
+      if (ctrl['maintenanceMessage'] is String &&
+          (ctrl['maintenanceMessage'] as String).trim().isNotEmpty) {
+        _maintenanceMessage = (ctrl['maintenanceMessage'] as String).trim();
+      }
+      if (ctrl['minAppVersion'] is String) {
+        _minAppVersion = ctrl['minAppVersion'] as String;
+      }
+      if (ctrl['enableGuestBrowsing'] is bool) {
+        _enableGuestBrowsing = ctrl['enableGuestBrowsing'] as bool;
+      }
+      if (ctrl['enableGoogleSignIn'] is bool) {
+        _enableGoogleSignIn = ctrl['enableGoogleSignIn'] as bool;
+      }
+      if (ctrl['enableVideoUploads'] is bool) {
+        _enableVideoUploads = ctrl['enableVideoUploads'] as bool;
+      }
+      if (ctrl['enableAnnouncements'] is bool) {
+        _enableAnnouncements = ctrl['enableAnnouncements'] as bool;
+      }
+      if (ctrl['enableShopCreation'] is bool) {
+        _enableShopCreation = ctrl['enableShopCreation'] as bool;
+      }
+      if (ctrl['enableTranslation'] is bool) {
+        _enableTranslation = ctrl['enableTranslation'] as bool;
+      }
+    }
+
+    final legal = map['legal_content'] as Map<String, dynamic>? ?? const {};
+    if (legal.isNotEmpty) {
+      _legalContent = legal.map((k, v) => MapEntry(k, '${v ?? ''}'));
+    }
+
+    final tuts = map['tutorials_content'] as Map<String, dynamic>? ?? const {};
+    if (tuts['items'] is List) {
+      _tutorialsContent = (tuts['items'] as List)
+          .whereType<Map<String, dynamic>>()
+          .toList();
+    }
   }
 
   void completeOnboarding() {
@@ -393,6 +598,17 @@ class AppState extends ChangeNotifier {
       userPhone: _userPhone,
       userEmail: _userEmail,
     );
+    if (BackendConfig.isApiEnabled) {
+      unawaited(
+        _api.post(
+          '/api/v1/auth/sync',
+          body: {
+            'name': _userName,
+            if (_userPhone.trim().isNotEmpty) 'phone': _userPhone.trim(),
+          },
+        ),
+      );
+    }
   }
 
   Future<AuthActionResult> signInWithEmail({
@@ -1017,6 +1233,9 @@ class AppState extends ChangeNotifier {
     );
     _listings = [item, ..._listings];
     _persistCustomListings();
+    if (BackendConfig.isApiEnabled) {
+      unawaited(_syncListingAndMediaToBackend(item));
+    }
     if (requiresPayment) {
       final refId = adReferenceIdFor(item);
       _notifications = [
@@ -1037,6 +1256,118 @@ class AppState extends ChangeNotifier {
       success: true,
       errorKey: requiresPayment ? 'payment_required:${item.id}' : null,
     );
+  }
+
+  Future<void> _syncListingAndMediaToBackend(
+    ListingItem item, {
+    bool isShopProduct = false,
+  }) async {
+    if (!BackendConfig.isApiEnabled) return;
+    try {
+      // 1. Resolve backend category UUID
+      String? categoryId;
+      final catsRes = await _api.get('/api/v1/categories');
+      if (catsRes.ok && catsRes.data is List) {
+        final target = item.category.trim().toLowerCase();
+        for (final c in (catsRes.data as List).whereType<Map<String, dynamic>>()) {
+          final name = ((c['name'] as String?) ?? '').toLowerCase();
+          final slug = ((c['slug'] as String?) ?? '').toLowerCase();
+          if (name == target || slug == target || name.contains(target)) {
+            categoryId = c['id'] as String?;
+            break;
+          }
+        }
+        categoryId ??= ((catsRes.data as List).firstOrNull
+            as Map<String, dynamic>?)?['id'] as String?;
+      }
+      if (categoryId == null || categoryId.isEmpty) return;
+
+      final condMap = {
+        'new': 'NEW',
+        'like new': 'LIKE_NEW',
+        'used': 'USED',
+        'for parts': 'FOR_PARTS',
+      };
+      final backendCondition =
+          condMap[item.condition.trim().toLowerCase()] ?? 'USED';
+
+      // 2. Create listing or shop product in PostgreSQL
+      final endpoint = isShopProduct && item.shopId != null
+          ? '/api/v1/shops/${item.shopId}/products'
+          : '/api/v1/listings';
+
+      final createRes = await _api.post(
+        endpoint,
+        body: {
+          'categoryId': categoryId,
+          'title': item.title,
+          'description': item.description,
+          'price': item.pricePkr,
+          'condition': backendCondition,
+          'province': item.province,
+          'district': item.district,
+          'area': item.area,
+          if (!isShopProduct) 'isNegotiable': item.isNegotiable,
+          if (item.brand != null && item.brand!.isNotEmpty) 'brand': item.brand,
+          if (item.sellerPhone.isNotEmpty) 'contactPhone': item.sellerPhone,
+          if (!isShopProduct && item.whatsappPhone != null)
+            'whatsappPhone': item.whatsappPhone,
+          if (!isShopProduct) 'sameAsContactWhatsapp': item.sameAsContactWhatsapp,
+          if (!isShopProduct) 'chatOnly': item.chatOnly,
+          if (!isShopProduct) 'hidePhone': item.hidePhone,
+          if (!isShopProduct && item.latitude != null) 'latitude': item.latitude,
+          if (!isShopProduct && item.longitude != null) 'longitude': item.longitude,
+          if (!isShopProduct) 'listingLanguage': item.listingLanguage,
+          if (!isShopProduct && item.titleUr != null) 'titleUr': item.titleUr,
+          if (!isShopProduct && item.descriptionUr != null)
+            'descriptionUr': item.descriptionUr,
+          if (!isShopProduct && item.videoDurationSeconds != null)
+            'videoDurationSeconds': item.videoDurationSeconds,
+        },
+      );
+      if (!createRes.ok || createRes.data is! Map<String, dynamic>) return;
+      final dataMap = createRes.data as Map<String, dynamic>;
+      final remoteId =
+          (dataMap['id'] as String?) ??
+          ((dataMap['product'] as Map<String, dynamic>?)?['id'] as String?);
+      if (remoteId == null || remoteId.isEmpty) return;
+
+      // 3. Upload real local photos to Cloudinary via backend multipart route
+      final localImages = item.images
+          .where((p) =>
+              p.isNotEmpty &&
+              !p.startsWith('http://') &&
+              !p.startsWith('https://') &&
+              !p.startsWith('assets/'))
+          .toList();
+      if (localImages.isNotEmpty) {
+        await _api.uploadFiles(
+          '/api/v1/listings/$remoteId/images',
+          fieldName: 'images',
+          filePaths: localImages,
+          fields: const {'mainIndex': '0'},
+        );
+      }
+
+      // 4. Upload real local product video to Cloudinary via backend multipart route
+      final videoPath = item.videoUrl?.trim() ?? '';
+      if (videoPath.isNotEmpty &&
+          !videoPath.startsWith('http://') &&
+          !videoPath.startsWith('https://') &&
+          !videoPath.startsWith('assets/')) {
+        await _api.uploadFiles(
+          '/api/v1/listings/$remoteId/video',
+          fieldName: 'video',
+          filePaths: [videoPath],
+          fields: {
+            if (item.videoDurationSeconds != null)
+              'durationSeconds': '${item.videoDurationSeconds}',
+          },
+        );
+      }
+    } catch (_) {
+      // Non-fatal: keep local item if offline.
+    }
   }
 
   ListingItem? byId(String id) =>
@@ -1489,6 +1820,39 @@ class AppState extends ChangeNotifier {
     );
     _reports = [report, ..._reports];
     await _backend.saveReports(_reports);
+    if (BackendConfig.isApiEnabled) {
+      final mappedReason = switch (reason) {
+        ReportReason.spam => 'SPAM',
+        ReportReason.fraud => 'FRAUD',
+        ReportReason.harassment => 'HARASSMENT',
+        ReportReason.fakeListing => 'FAKE_LISTING',
+        ReportReason.inappropriateContent => 'INAPPROPRIATE_CONTENT',
+        ReportReason.other => 'OTHER',
+      };
+      if (threadId.startsWith('listing:')) {
+        unawaited(
+          _api.post(
+            '/api/v1/reports/listings',
+            body: {
+              'listingId': threadId.substring('listing:'.length),
+              'reason': mappedReason,
+              'details': details.trim(),
+            },
+          ),
+        );
+      } else {
+        unawaited(
+          _api.post(
+            '/api/v1/reports/users',
+            body: {
+              'reportedUserId': reportedUserId,
+              'reason': mappedReason,
+              'details': details.trim(),
+            },
+          ),
+        );
+      }
+    }
     notifyListeners();
     return const BackendActionResult(success: true);
   }
@@ -2690,6 +3054,8 @@ class AppState extends ChangeNotifier {
     required String location,
     String? brand,
     List<String>? images,
+    String? videoUrl,
+    int? videoDurationSeconds,
     Map<String, String>? attributes,
   }) {
     if (!_isLoggedIn) {
@@ -2818,6 +3184,10 @@ class AppState extends ChangeNotifier {
       shopId: shop.id,
       condition: condition.trim().isEmpty ? 'New' : condition.trim(),
       brand: brand?.trim().isEmpty == true ? null : brand?.trim(),
+      videoUrl: videoUrl != null && BackendService.isSupportedVideoPath(videoUrl)
+          ? videoUrl.trim()
+          : null,
+      videoDurationSeconds: videoDurationSeconds,
       attributes: attributes ?? const {},
     );
 
@@ -2827,6 +3197,9 @@ class AppState extends ChangeNotifier {
     );
     _persistCustomListings();
     unawaited(_backend.saveShops(_shops));
+    if (BackendConfig.isApiEnabled) {
+      unawaited(_syncListingAndMediaToBackend(product, isShopProduct: true));
+    }
     notifyListeners();
     return const BackendActionResult(success: true);
   }
@@ -2844,6 +3217,8 @@ class AppState extends ChangeNotifier {
     required String location,
     String? brand,
     List<String>? images,
+    String? videoUrl,
+    int? videoDurationSeconds,
     Map<String, String>? attributes,
   }) {
     if (!_isLoggedIn) {

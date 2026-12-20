@@ -1,6 +1,9 @@
 import { PrismaClient } from '@prisma/client';
 import { NextFunction, Response, Router } from 'express';
-import { FirebaseAuthProvider } from '../../config/firebase';
+import {
+  FirebaseAuthProvider,
+  FirebaseMessagingProvider,
+} from '../../config/firebase';
 import {
   AuthenticatedRequest,
   createAuthMiddleware,
@@ -17,10 +20,11 @@ import {
 export function createPaymentRouter(
   prisma: PrismaClient,
   firebaseAuth: FirebaseAuthProvider,
+  firebaseMessaging?: FirebaseMessagingProvider,
 ): Router {
   const router = Router();
   const { requireAuth } = createAuthMiddleware({ prisma, firebaseAuth });
-  const service = new PaymentService(prisma);
+  const service = new PaymentService(prisma, firebaseMessaging);
 
   router.post(
     '/',

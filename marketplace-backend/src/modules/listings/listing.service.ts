@@ -9,9 +9,8 @@ import {
 } from '@prisma/client';
 import { AppError } from '../../middleware/error_handler';
 import {
-  FREE_ADS_QUOTA,
-  isShopSubscriptionActive,
-  PAID_AD_FEE_PKR,
+  getMonetizationConfig,
+  hasPaidActiveShopSubscription,
 } from '../../utils/payment_receipt';
 import {
   CreateListingInput,
@@ -243,10 +242,10 @@ export class ListingService {
   }
 
   async getUserAdQuota(userId: string) {
-    const [user, shop, paymentConfig] = await Promise.all([
+    const [user, shop, paymentConfig, monetization] = await Promise.all([
       this.prisma.user.findUnique({
         where: { id: userId },
-        select: { freeAdsUsed: true },
+        select: { freeAdsUsed: true, freeAdsBonus: true },
       }),
       this.prisma.shop.findUnique({
         where: { ownerId: userId },
@@ -255,13 +254,14 @@ export class ListingService {
         where: { key: 'payment_config' },
         select: { value: true },
       }),
+      getMonetizationConfig(this.prisma),
     ]);
 
     if (!user) {
       throw new AppError(404, 'User not found');
     }
 
-    const hasActiveShop = shop ? isShopSubscriptionActive(shop) : false;
+    const hasActiveShop = shop ? hasPaidActiveShopSubscription(shop) : false;
     const rawConfig =
       paymentConfig &&
       typeof paymentConfig.value === 'object' &&
@@ -274,17 +274,23 @@ export class ListingService {
         ? rawConfig.adminWhatsapp.trim()
         : '+92 345 2652908';
 
+    const bonusAds = typeof user.freeAdsBonus === 'number' ? user.freeAdsBonus : 0;
+    const effectiveFreeLimit = monetization.freeAdsQuota + bonusAds;
+
     return {
-      freeAdsLimit: FREE_ADS_QUOTA,
+      freeAdsLimit: effectiveFreeLimit,
+      baseFreeAdsLimit: monetization.freeAdsQuota,
+      freeAdsBonus: bonusAds,
       freeAdsUsed: user.freeAdsUsed,
       remainingFreeAds: hasActiveShop
         ? null
-        : Math.max(0, FREE_ADS_QUOTA - user.freeAdsUsed),
+        : Math.max(0, effectiveFreeLimit - user.freeAdsUsed),
       hasActiveShopSubscription: hasActiveShop,
       unlimitedAds: hasActiveShop,
-      paidAdFeePkr: PAID_AD_FEE_PKR,
+      paidAdFeePkr: monetization.paidAdFeePkr,
       adminWhatsapp,
-      requiresPaymentForNextAd: !hasActiveShop && user.freeAdsUsed >= FREE_ADS_QUOTA,
+      requiresPaymentForNextAd:
+        !hasActiveShop && user.freeAdsUsed >= effectiveFreeLimit,
     };
   }
 
@@ -337,6 +343,8 @@ export class ListingService {
           ? (input.contactPhone ?? null)
           : (input.whatsappPhone ?? null),
         sameAsContactWhatsapp: input.sameAsContactWhatsapp ?? true,
+        chatOnly: input.chatOnly ?? false,
+        hidePhone: input.hidePhone ?? false,
         latitude:
           input.latitude !== undefined && input.latitude !== null
             ? new Prisma.Decimal(input.latitude)
@@ -382,11 +390,11 @@ export class ListingService {
             userId: sellerId,
             type: NotificationType.PAYMENT_REQUIRED,
             title: 'Payment Required for Advertisement',
-            body: `Free ad quota used (${FREE_ADS_QUOTA}/${FREE_ADS_QUOTA}). Pay Rs. ${PAID_AD_FEE_PKR} and submit receipt for ad reference ${refId}.`,
+            body: `Free ad quota used (${quota.freeAdsUsed}/${quota.freeAdsLimit}). Pay Rs. ${quota.paidAdFeePkr} and submit receipt for ad reference ${refId}.`,
             data: {
               listingId: listing.id,
               adReferenceId: refId,
-              feePkr: PAID_AD_FEE_PKR,
+              feePkr: quota.paidAdFeePkr,
             },
           },
         });
@@ -399,7 +407,7 @@ export class ListingService {
     return {
       ...dto,
       paymentRequired,
-      feePkr: paymentRequired ? PAID_AD_FEE_PKR : 0,
+      feePkr: paymentRequired ? quota.paidAdFeePkr : 0,
       adReferenceId: paymentRequired
         ? `LM-AD-${created.id.slice(0, 8).toUpperCase()}`
         : null,
@@ -444,6 +452,27 @@ export class ListingService {
           .filter((t) => t.length > 0)
       : [];
 
+    const now = new Date();
+    const andConditions: Prisma.ListingWhereInput[] = [];
+    if (!query.showSold) {
+      andConditions.push({
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      });
+    }
+    if (terms.length > 0) {
+      for (const term of terms) {
+        andConditions.push({
+          OR: [
+            { title: { contains: term, mode: 'insensitive' } },
+            { description: { contains: term, mode: 'insensitive' } },
+            { province: { contains: term, mode: 'insensitive' } },
+            { district: { contains: term, mode: 'insensitive' } },
+            { area: { contains: term, mode: 'insensitive' } },
+          ],
+        });
+      }
+    }
+
     const where: Prisma.ListingWhereInput = {
       deletedAt: null,
       visibility: ListingVisibility.MARKETPLACE,
@@ -479,19 +508,7 @@ export class ListingService {
             },
           }
         : {}),
-      ...(terms.length > 0
-        ? {
-            AND: terms.map((term) => ({
-              OR: [
-                { title: { contains: term, mode: 'insensitive' } },
-                { description: { contains: term, mode: 'insensitive' } },
-                { province: { contains: term, mode: 'insensitive' } },
-                { district: { contains: term, mode: 'insensitive' } },
-                { area: { contains: term, mode: 'insensitive' } },
-              ],
-            })),
-          }
-        : {}),
+      ...(andConditions.length > 0 ? { AND: andConditions } : {}),
     };
 
     const orderBy: Prisma.ListingOrderByWithRelationInput[] =
@@ -712,6 +729,40 @@ export class ListingService {
           ...(input.area !== undefined ? { area: input.area } : {}),
           ...(input.contactPhone !== undefined
             ? { contactPhone: input.contactPhone }
+            : {}),
+          ...(input.whatsappPhone !== undefined
+            ? { whatsappPhone: input.whatsappPhone }
+            : {}),
+          ...(input.sameAsContactWhatsapp !== undefined
+            ? { sameAsContactWhatsapp: input.sameAsContactWhatsapp }
+            : {}),
+          ...(input.chatOnly !== undefined ? { chatOnly: input.chatOnly } : {}),
+          ...(input.hidePhone !== undefined ? { hidePhone: input.hidePhone } : {}),
+          ...(input.latitude !== undefined
+            ? {
+                latitude:
+                  input.latitude !== null
+                    ? new Prisma.Decimal(input.latitude)
+                    : null,
+              }
+            : {}),
+          ...(input.longitude !== undefined
+            ? {
+                longitude:
+                  input.longitude !== null
+                    ? new Prisma.Decimal(input.longitude)
+                    : null,
+              }
+            : {}),
+          ...(input.listingLanguage !== undefined
+            ? { listingLanguage: input.listingLanguage }
+            : {}),
+          ...(input.titleUr !== undefined ? { titleUr: input.titleUr } : {}),
+          ...(input.descriptionUr !== undefined
+            ? { descriptionUr: input.descriptionUr }
+            : {}),
+          ...(input.videoDurationSeconds !== undefined
+            ? { videoDurationSeconds: input.videoDurationSeconds }
             : {}),
           ...(input.announcementColor !== undefined
             ? { announcementColor: input.announcementColor }

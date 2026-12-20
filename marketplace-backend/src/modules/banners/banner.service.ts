@@ -1,4 +1,5 @@
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
+import { CloudinaryProvider } from '../../config/cloudinary';
 import { AppError } from '../../middleware/error_handler';
 import { CreateBannerInput, UpdateBannerInput } from './banner.validation';
 
@@ -6,7 +7,10 @@ const uuidRegex =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export class BannerService {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly cloudinary?: CloudinaryProvider,
+  ) {}
 
   async listActiveBanners() {
     const now = new Date();
@@ -28,8 +32,16 @@ export class BannerService {
     });
   }
 
-  async createBanner(input: CreateBannerInput) {
-    return this.prisma.promotionalBanner.create({
+  async createBanner(input: CreateBannerInput, adminId?: string) {
+    if (
+      input.startsAt &&
+      input.endsAt &&
+      new Date(input.startsAt).getTime() >= new Date(input.endsAt).getTime()
+    ) {
+      throw new AppError(400, 'Banner startsAt must be earlier than endsAt');
+    }
+
+    const created = await this.prisma.promotionalBanner.create({
       data: {
         title: input.title,
         subtitle: input.subtitle ?? null,
@@ -45,16 +57,34 @@ export class BannerService {
         endsAt: input.endsAt ? new Date(input.endsAt) : null,
       },
     });
+
+    if (
+      adminId &&
+      this.prisma.adminLog &&
+      typeof this.prisma.adminLog.create === 'function'
+    ) {
+      await this.prisma.adminLog.create({
+        data: {
+          adminId,
+          action: 'BANNER_CREATED',
+          targetType: 'BANNER',
+          targetId: created.id,
+          metadata: { title: created.title } as Prisma.InputJsonValue,
+        },
+      });
+    }
+
+    return created;
   }
 
-  async updateBanner(id: string, input: UpdateBannerInput) {
+  async updateBanner(id: string, input: UpdateBannerInput, adminId?: string) {
     if (!uuidRegex.test(id)) throw new AppError(400, 'Invalid banner ID');
     const existing = await this.prisma.promotionalBanner.findUnique({
       where: { id },
     });
     if (!existing) throw new AppError(404, 'Banner not found');
 
-    return this.prisma.promotionalBanner.update({
+    const updated = await this.prisma.promotionalBanner.update({
       where: { id },
       data: {
         ...(input.title !== undefined ? { title: input.title } : {}),
@@ -81,9 +111,27 @@ export class BannerService {
           : {}),
       },
     });
+
+    if (
+      adminId &&
+      this.prisma.adminLog &&
+      typeof this.prisma.adminLog.create === 'function'
+    ) {
+      await this.prisma.adminLog.create({
+        data: {
+          adminId,
+          action: 'BANNER_UPDATED',
+          targetType: 'BANNER',
+          targetId: id,
+          metadata: { title: updated.title } as Prisma.InputJsonValue,
+        },
+      });
+    }
+
+    return updated;
   }
 
-  async deleteBanner(id: string) {
+  async deleteBanner(id: string, adminId?: string) {
     if (!uuidRegex.test(id)) throw new AppError(400, 'Invalid banner ID');
     const existing = await this.prisma.promotionalBanner.findUnique({
       where: { id },
@@ -91,6 +139,27 @@ export class BannerService {
     if (!existing) throw new AppError(404, 'Banner not found');
 
     await this.prisma.promotionalBanner.delete({ where: { id } });
+
+    if (existing.imagePublicId && this.cloudinary?.isConfigured()) {
+      await this.cloudinary.deleteImage(existing.imagePublicId).catch(() => {});
+    }
+
+    if (
+      adminId &&
+      this.prisma.adminLog &&
+      typeof this.prisma.adminLog.create === 'function'
+    ) {
+      await this.prisma.adminLog.create({
+        data: {
+          adminId,
+          action: 'BANNER_DELETED',
+          targetType: 'BANNER',
+          targetId: id,
+          metadata: { title: existing.title } as Prisma.InputJsonValue,
+        },
+      });
+    }
+
     return { deleted: true };
   }
 }

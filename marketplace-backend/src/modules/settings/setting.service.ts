@@ -6,6 +6,12 @@ const PUBLIC_SETTING_KEYS = [
   'listing_moderation',
   'owner_support',
   'payment_instructions',
+  'payment_config',
+  'monetization_config',
+  'media_config',
+  'legal_content',
+  'tutorials_content',
+  'app_control',
 ];
 
 const keyRegex = /^[a-z0-9_]{2,64}$/;

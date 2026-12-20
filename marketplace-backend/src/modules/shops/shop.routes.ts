@@ -1,11 +1,15 @@
 import { PrismaClient, RoleName } from '@prisma/client';
 import { NextFunction, Response, Router } from 'express';
-import { FirebaseAuthProvider } from '../../config/firebase';
+import {
+  FirebaseAuthProvider,
+  FirebaseMessagingProvider,
+} from '../../config/firebase';
 import {
   AuthenticatedRequest,
   createAuthMiddleware,
   requireRole,
 } from '../../middleware/auth.middleware';
+import { AppError } from '../../middleware/error_handler';
 import { sendSuccess } from '../../utils/api_response';
 import { ShopService } from './shop.service';
 import {
@@ -23,10 +27,13 @@ import {
 export function createShopRouter(
   prisma: PrismaClient,
   firebaseAuth: FirebaseAuthProvider,
+  firebaseMessaging?: FirebaseMessagingProvider,
 ): Router {
   const router = Router();
   const { requireAuth } = createAuthMiddleware({ prisma, firebaseAuth });
-  const shopService = new ShopService(prisma);
+  const shopService = new ShopService(prisma, firebaseMessaging);
+  const uuidRegex =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   const optionalAuth = (
     req: AuthenticatedRequest,
@@ -118,6 +125,16 @@ export function createShopRouter(
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         const shopId = String(req.params.id);
+        if (!uuidRegex.test(shopId)) {
+          throw new AppError(400, 'Invalid shop ID');
+        }
+        const shop = await prisma.shop.findUnique({
+          where: { id: shopId },
+          select: { id: true },
+        });
+        if (!shop) {
+          throw new AppError(404, 'Shop not found');
+        }
         const userId = req.authUser!.id;
         await prisma.shopFollow.upsert({
           where: { shopId_userId: { shopId, userId } },
@@ -144,6 +161,9 @@ export function createShopRouter(
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         const shopId = String(req.params.id);
+        if (!uuidRegex.test(shopId)) {
+          throw new AppError(400, 'Invalid shop ID');
+        }
         const userId = req.authUser!.id;
         await prisma.shopFollow.deleteMany({
           where: { shopId, userId },
@@ -350,7 +370,11 @@ export function createShopRouter(
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         const input = adminReviewShopSchema.parse(req.body);
-        const shop = await shopService.reviewShop(String(req.params.id), input);
+        const shop = await shopService.reviewShop(
+          String(req.params.id),
+          input,
+          req.authUser?.id,
+        );
         return sendSuccess(res, { shop }, 'Shop review updated successfully');
       } catch (err) {
         return next(err);

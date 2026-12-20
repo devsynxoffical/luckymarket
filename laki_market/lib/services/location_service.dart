@@ -55,18 +55,28 @@ class GeolocatorPlatformAdapter implements LocationPlatformAdapter {
       return await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 10),
+          timeLimit: Duration(seconds: 12),
         ),
       );
     } catch (_) {
-      final last = await Geolocator.getLastKnownPosition();
-      if (last != null) return last;
-      return Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.medium,
-          timeLimit: Duration(seconds: 8),
-        ),
-      );
+      try {
+        return await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.medium,
+            timeLimit: Duration(seconds: 10),
+          ),
+        );
+      } catch (_) {
+        // Only fall back to cached position if it is fresh (< 5 minutes old).
+        final last = await Geolocator.getLastKnownPosition();
+        if (last != null) {
+          final age = DateTime.now().difference(last.timestamp);
+          if (age.inMinutes.abs() <= 5) {
+            return last;
+          }
+        }
+        rethrow;
+      }
     }
   }
 
@@ -131,12 +141,30 @@ class LocationService {
       }
 
       final pos = await _adapter.getCurrentPosition();
+      if (!PakistanLocations.isInsidePakistan(pos.latitude, pos.longitude)) {
+        return const LocationFetchResult(
+          status: LocationFetchStatus.unavailable,
+          errorMessage:
+              'GPS coordinates are outside Pakistan. Please select your district and area manually.',
+        );
+      }
       final geocoded = await PakistanLocationSearchService.reverseGeocode(
         pos.latitude,
         pos.longitude,
       );
       final resolved = geocoded ??
-          PakistanLocations.nearestArea(pos.latitude, pos.longitude);
+          PakistanLocations.nearestAreaWithin(
+            pos.latitude,
+            pos.longitude,
+            maxKm: 35.0,
+          );
+      if (resolved == null) {
+        return const LocationFetchResult(
+          status: LocationFetchStatus.unavailable,
+          errorMessage:
+              'Could not accurately determine your local area. Please select manually.',
+        );
+      }
       return LocationFetchResult(
         status: LocationFetchStatus.success,
         area: resolved,

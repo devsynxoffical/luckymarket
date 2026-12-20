@@ -21,10 +21,12 @@ android/key.properties
 *secret*
 secrets.*
 
-# Node.js (marketplace-backend)
+# Node.js (marketplace-backend & admin-portal)
 marketplace-backend/node_modules/
 marketplace-backend/dist/
 marketplace-backend/coverage/
+admin-portal/node_modules/
+admin-portal/dist/
 npm-debug.log*
 
 # Flutter / Dart (laki_market)

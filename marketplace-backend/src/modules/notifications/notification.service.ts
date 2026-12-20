@@ -33,10 +33,26 @@ export class NotificationService {
     });
 
     if (this.messaging) {
-      const tokens = await this.prisma.deviceToken.findMany({
-        where: { userId: params.userId },
-        select: { token: true },
-      });
+      const settings =
+        this.prisma.userSetting &&
+        typeof this.prisma.userSetting.findUnique === 'function'
+          ? await this.prisma.userSetting.findUnique({
+              where: { userId: params.userId },
+              select: { notificationsEnabled: true },
+            })
+          : null;
+      if (settings && !settings.notificationsEnabled) {
+        return notification;
+      }
+
+      const tokens =
+        this.prisma.deviceToken &&
+        typeof this.prisma.deviceToken.findMany === 'function'
+          ? await this.prisma.deviceToken.findMany({
+              where: { userId: params.userId },
+              select: { token: true },
+            })
+          : [];
       if (tokens.length > 0) {
         const stringData: Record<string, string> = {};
         if (params.data) {
@@ -44,7 +60,7 @@ export class NotificationService {
             stringData[k] = String(v);
           }
         }
-        await this.messaging.sendMulticast(
+        const result = await this.messaging.sendMulticast(
           tokens.map((t) => t.token),
           {
             title: params.title,
@@ -52,6 +68,17 @@ export class NotificationService {
             data: stringData,
           },
         );
+        if (
+          result.invalidTokens.length > 0 &&
+          typeof this.prisma.deviceToken.deleteMany === 'function'
+        ) {
+          await this.prisma.deviceToken.deleteMany({
+            where: {
+              userId: params.userId,
+              token: { in: result.invalidTokens },
+            },
+          });
+        }
       }
     }
 

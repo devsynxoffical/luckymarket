@@ -1,5 +1,6 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, ReportReason } from '@prisma/client';
 import { NextFunction, Response, Router } from 'express';
+import { z } from 'zod';
 import { FirebaseAuthProvider } from '../../config/firebase';
 import {
   AuthenticatedRequest,
@@ -98,22 +99,37 @@ export function createReportRouter(
     },
   );
 
+  const reportShopSchema = z
+    .object({
+      shopId: z.string().uuid(),
+      reason: z.nativeEnum(ReportReason).optional().default(ReportReason.OTHER),
+      details: z.string().trim().max(1000).optional(),
+    })
+    .strict();
+
   router.post(
     '/shops',
     requireAuth,
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         if (!req.authUser) throw new AppError(401, 'Authentication required');
-        const shopId = String(req.body?.shopId ?? '').trim();
-        const reason = String(req.body?.reason ?? 'OTHER').trim();
-        const details = req.body?.details ? String(req.body.details).trim() : null;
-        if (!shopId) throw new AppError(400, 'shopId is required');
+        const payload = reportShopSchema.parse(req.body ?? {});
+        const shop = await prisma.shop.findUnique({
+          where: { id: payload.shopId },
+          select: { id: true, ownerId: true },
+        });
+        if (!shop) {
+          throw new AppError(404, 'Shop not found');
+        }
+        if (shop.ownerId === req.authUser.id) {
+          throw new AppError(400, 'You cannot report your own shop');
+        }
         const created = await prisma.shopReport.create({
           data: {
-            shopId,
+            shopId: payload.shopId,
             reporterId: req.authUser.id,
-            reason: reason as never,
-            details,
+            reason: payload.reason,
+            details: payload.details ?? null,
           },
         });
         return sendSuccess(res, created, 'Shop report submitted', 201);

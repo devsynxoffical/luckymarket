@@ -153,28 +153,40 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _handleBannerTap(PromotionalBanner banner) {
     final state = AppScope.of(context);
-    final target = banner.effectiveTarget?.trim() ?? '';
+    final rawTarget = banner.effectiveTarget?.trim() ?? '';
     switch (banner.actionType) {
       case BannerActionType.category:
-        if (target.isNotEmpty) {
-          setState(() => _selectedCategory = target);
+        final cleaned = rawTarget
+            .replaceFirst(RegExp(r'^/?category/', caseSensitive: false), '')
+            .trim();
+        if (cleaned.isNotEmpty) {
+          setState(() => _selectedCategory = cleaned);
         }
       case BannerActionType.listing:
+        final listingId = rawTarget
+            .replaceFirst(RegExp(r'^/?listing/', caseSensitive: false), '')
+            .trim();
         final listing = state.activeListings
-            .where((e) => e.id == target)
+            .where((e) => e.id == listingId)
             .firstOrNull;
         if (listing != null) _openDetails(listing);
       case BannerActionType.shop:
-        if (target.isNotEmpty) {
+        final shopTarget = rawTarget
+            .replaceFirst(RegExp(r'^/?shops?/?', caseSensitive: false), '')
+            .trim();
+        final resolvedId = shopTarget.isNotEmpty
+            ? shopTarget
+            : (state.publicShops.isNotEmpty ? state.publicShops.first.id : '');
+        if (resolvedId.isNotEmpty) {
           Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (_) => ShopProfileScreen(shopId: target),
+              builder: (_) => ShopProfileScreen(shopId: resolvedId),
             ),
           );
         }
       case BannerActionType.url:
-        if (target.isNotEmpty) {
-          state.contactService.openExternalLink(target);
+        if (rawTarget.isNotEmpty) {
+          state.contactService.openExternalLink(rawTarget);
         }
       case BannerActionType.none:
         setState(() => _selectedCategory = 'All');

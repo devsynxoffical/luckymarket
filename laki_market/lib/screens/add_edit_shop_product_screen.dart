@@ -1,14 +1,19 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:video_player/video_player.dart';
 
 import '../data/marketplace_categories.dart';
 import '../models/marketplace_models.dart';
 import '../models/shop_models.dart';
 import '../services/backend_service.dart';
+import '../services/media_compression_service.dart';
 import '../services/watermark_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../widgets/main_widgets.dart';
+import '../widgets/video_player_box.dart';
 
 /// Dedicated Shop Product Listing form (separate from CreatePostScreen).
 class AddEditShopProductScreen extends StatefulWidget {
@@ -55,6 +60,8 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
   String _furnishing = 'Unfurnished';
   bool _showMore = false;
   late List<String> _images;
+  String? _videoPath;
+  int? _videoDurationSeconds;
   bool _submitting = false;
 
   bool get _isEdit => widget.existingProduct != null;
@@ -86,6 +93,8 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
         : subs.first;
     _condition = item?.condition ?? 'New';
     _images = List<String>.from(item?.images ?? const []);
+    _videoPath = item?.videoUrl;
+    _videoDurationSeconds = item?.videoDurationSeconds;
     final attrs = item?.attributes ?? const <String, String>{};
     _modelCtrl = TextEditingController(text: attrs['Model'] ?? '');
     _storageCtrl = TextEditingController(text: attrs['Storage'] ?? '');
@@ -170,13 +179,64 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
     }
   }
 
-  void _submit() {
+  Future<void> _pickVideo(ImageSource source) async {
+    try {
+      final file = await _picker.pickVideo(
+        source: source,
+        maxDuration: BackendService.maxVideoDuration,
+      );
+      if (file == null || !mounted) return;
+      if (!BackendService.isSupportedVideoPath(file.path)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Unsupported video format. Please select MP4, MOV, or WebM.'),
+          ),
+        );
+        return;
+      }
+      int? durationSec;
+      try {
+        final ctrl = VideoPlayerController.file(File(file.path));
+        await ctrl.initialize();
+        final dur = ctrl.value.duration;
+        await ctrl.dispose();
+        durationSec = dur.inSeconds;
+        if (dur > BackendService.maxVideoDuration) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Video duration cannot exceed 5 minutes.')),
+          );
+          return;
+        }
+      } catch (_) {}
+      if (!mounted) return;
+      setState(() {
+        _videoPath = file.path;
+        _videoDurationSeconds = durationSec;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to pick video right now.')),
+      );
+    }
+  }
+
+  Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final price = int.tryParse(_priceCtrl.text.trim()) ?? 0;
     if (price <= 0) return;
 
     final attributes = _collectAttributes();
     setState(() => _submitting = true);
+    String? finalVideoPath = _videoPath;
+    if (finalVideoPath != null &&
+        finalVideoPath.isNotEmpty &&
+        !finalVideoPath.startsWith('http')) {
+      finalVideoPath =
+          await MediaCompressionService.compressVideo(finalVideoPath);
+    }
+    if (!mounted) return;
     final state = AppScope.of(context);
     final res = _isEdit
         ? state.updateShopProduct(
@@ -206,6 +266,8 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
             location: _locationCtrl.text,
             brand: _brandCtrl.text,
             images: _images,
+            videoUrl: finalVideoPath,
+            videoDurationSeconds: _videoDurationSeconds,
             attributes: attributes,
           );
 
@@ -262,6 +324,56 @@ class _AddEditShopProductScreenState extends State<AddEditShopProductScreen> {
                 ),
               ],
             ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _pickVideo(ImageSource.gallery),
+                    icon: const Icon(Icons.video_library_outlined, size: 18),
+                    label: const Text('Product Video'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _pickVideo(ImageSource.camera),
+                    icon: const Icon(Icons.videocam_outlined, size: 18),
+                    label: const Text('Record Video'),
+                  ),
+                ),
+              ],
+            ),
+            if (_videoPath != null) ...[
+              const SizedBox(height: 10),
+              Stack(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: SizedBox(
+                      height: 180,
+                      width: double.infinity,
+                      child: LakkiVideoPlayerBox(path: _videoPath!),
+                    ),
+                  ),
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: IconButton(
+                      onPressed: () => setState(() {
+                        _videoPath = null;
+                        _videoDurationSeconds = null;
+                      }),
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.black54,
+                        foregroundColor: Colors.white,
+                      ),
+                      icon: const Icon(Icons.close, size: 18),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             if (_images.isNotEmpty) ...[
               const SizedBox(height: 10),
               SizedBox(

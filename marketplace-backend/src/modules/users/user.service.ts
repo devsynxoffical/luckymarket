@@ -140,6 +140,16 @@ export class UserService {
           status: ListingStatus.PAUSED,
         },
       });
+
+      if (tx.shop && typeof tx.shop.updateMany === 'function') {
+        await tx.shop.updateMany({
+          where: { ownerId: userId },
+          data: {
+            isTemporarilyDeactivated: true,
+            deactivatedAt: new Date(),
+          },
+        });
+      }
     });
 
     await this.firebaseAuth.deleteUser(firebaseUid);

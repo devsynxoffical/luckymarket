@@ -140,10 +140,20 @@ function createMarketplaceMockPrisma() {
         if (eq && l.province.toLowerCase() !== eq.toLowerCase()) return false;
       }
       if (where.AND && Array.isArray(where.AND)) {
-        for (const clause of where.AND as Array<{ OR: Array<Record<string, { contains: string }>> }>) {
-          const term = clause.OR[0].title.contains.toLowerCase();
-          const haystack = `${l.title} ${l.description} ${l.province} ${l.district} ${l.area}`.toLowerCase();
-          if (!haystack.includes(term)) return false;
+        for (const clause of where.AND as Array<{ OR?: Array<Record<string, unknown>> }>) {
+          if (!clause.OR) continue;
+          const first = clause.OR[0];
+          if (first && 'expiresAt' in first) {
+            const gtCond = clause.OR[1]?.expiresAt as { gt?: Date } | undefined;
+            if (l.expiresAt && gtCond?.gt && l.expiresAt <= gtCond.gt) return false;
+            continue;
+          }
+          const titleCond = first?.title as { contains?: string } | undefined;
+          if (titleCond?.contains) {
+            const term = titleCond.contains.toLowerCase();
+            const haystack = `${l.title} ${l.description} ${l.province} ${l.district} ${l.area}`.toLowerCase();
+            if (!haystack.includes(term)) return false;
+          }
         }
       }
       return true;

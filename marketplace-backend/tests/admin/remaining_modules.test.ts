@@ -257,6 +257,58 @@ function createRemainingModulesMockPrisma() {
       },
     },
     payment: {
+      findFirst: async ({
+        where,
+      }: {
+        where?: {
+          referenceCode?: { equals?: string };
+          receiptHash?: string;
+        };
+      }) => {
+        if (where?.referenceCode?.equals) {
+          const target = where.referenceCode.equals.toLowerCase();
+          return (
+            payments.find(
+              (p) => (p.referenceCode ?? '').toLowerCase() === target,
+            ) ?? null
+          );
+        }
+        if (where?.receiptHash) {
+          return (
+            payments.find(
+              (p) =>
+                (p as unknown as { receiptHash?: string | null }).receiptHash ===
+                where.receiptHash,
+            ) ?? null
+          );
+        }
+        return null;
+      },
+      findFirst: async ({
+        where,
+      }: {
+        where?: {
+          referenceCode?: { equals?: string };
+          receiptHash?: string;
+        };
+      }) => {
+        if (where?.referenceCode?.equals) {
+          const needle = where.referenceCode.equals.toLowerCase();
+          return (
+            payments.find(
+              (p) => (p.referenceCode ?? '').toLowerCase() === needle,
+            ) ?? null
+          );
+        }
+        if (where?.receiptHash) {
+          return (
+            payments.find(
+              (p) => (p as { receiptHash?: string | null }).receiptHash === where.receiptHash,
+            ) ?? null
+          );
+        }
+        return null;
+      },
       create: async ({ data }: { data: Omit<(typeof payments)[0], 'id' | 'verifiedById' | 'verifiedAt' | 'createdAt' | 'updatedAt'> }) => {
         const row = {
           id: crypto.randomUUID(),

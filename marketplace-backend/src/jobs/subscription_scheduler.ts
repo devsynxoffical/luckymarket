@@ -1,22 +1,30 @@
 import {
+  ListingStatus,
   NotificationType,
   PrismaClient,
   ShopApprovalStatus,
   ShopSubscriptionStatus,
 } from '@prisma/client';
+import { FirebaseMessagingProvider } from '../config/firebase';
 import { NotificationService } from '../modules/notifications/notification.service';
+import { getMonetizationConfig } from '../utils/payment_receipt';
 
 export interface SubscriptionCheckSummary {
   reminders7DaySent: number;
   reminders1DaySent: number;
   expiredCount: number;
+  expiredPromotionsCount: number;
+  expiredListingsCount: number;
 }
 
 export async function runShopSubscriptionChecks(
   prisma: PrismaClient,
   now: Date = new Date(),
+  firebaseMessaging?: FirebaseMessagingProvider,
 ): Promise<SubscriptionCheckSummary> {
-  const notifications = new NotificationService(prisma);
+  const notifications = new NotificationService(prisma, firebaseMessaging);
+  const config = await getMonetizationConfig(prisma);
+  const feePkr = config.shopSubscriptionFeePkr;
   const oneDayMs = 24 * 60 * 60 * 1000;
   const sevenDaysMs = 7 * oneDayMs;
 
@@ -63,7 +71,7 @@ export async function runShopSubscriptionChecks(
           userId: shop.ownerId,
           type: NotificationType.SHOP_SUBSCRIPTION_EXPIRED,
           title: 'Shop Subscription Expired',
-          body: `Your shop "${shop.name}" subscription has expired and is temporarily hidden. Renew for Rs. 300 to restore visibility (all your products are preserved).`,
+          body: `Your shop "${shop.name}" subscription has expired and is temporarily hidden. Renew for Rs. ${feePkr} to restore visibility (all your products are preserved).`,
           data: { shopId: shop.id },
         });
       }
@@ -83,7 +91,7 @@ export async function runShopSubscriptionChecks(
         userId: shop.ownerId,
         type: NotificationType.SHOP_SUBSCRIPTION_REMINDER,
         title: 'Shop Subscription Expires Tomorrow',
-        body: `Your shop "${shop.name}" subscription expires in less than 1 day. Renew for Rs. 300 to avoid interruption.`,
+        body: `Your shop "${shop.name}" subscription expires in less than 1 day. Renew for Rs. ${feePkr} to avoid interruption.`,
         data: { shopId: shop.id, daysRemaining: 1 },
       });
       reminders1DaySent += 1;
@@ -103,7 +111,7 @@ export async function runShopSubscriptionChecks(
         userId: shop.ownerId,
         type: NotificationType.SHOP_SUBSCRIPTION_REMINDER,
         title: 'Shop Subscription Expiring Soon',
-        body: `Your shop "${shop.name}" subscription expires in ${Math.ceil(remainingMs / oneDayMs)} days. Renew for Rs. 300 to keep unlimited ads.`,
+        body: `Your shop "${shop.name}" subscription expires in ${Math.ceil(remainingMs / oneDayMs)} days. Renew for Rs. ${feePkr} to keep unlimited ads.`,
         data: { shopId: shop.id, daysRemaining: 7 },
       });
       reminders7DaySent += 1;
@@ -140,17 +148,43 @@ export async function runShopSubscriptionChecks(
     });
   }
 
-  return { reminders7DaySent, reminders1DaySent, expiredCount };
+  // Expire overdue marketplace listings
+  let expiredListingsCount = 0;
+  if (prisma.listing && typeof prisma.listing.updateMany === 'function') {
+    const expiredListingsResult = await prisma.listing.updateMany({
+      where: {
+        deletedAt: null,
+        status: ListingStatus.APPROVED,
+        expiresAt: { lte: now },
+      },
+      data: {
+        status: ListingStatus.EXPIRED,
+        isFeatured: false,
+      },
+    });
+    expiredListingsCount = expiredListingsResult.count ?? 0;
+  }
+
+  return {
+    reminders7DaySent,
+    reminders1DaySent,
+    expiredCount,
+    expiredPromotionsCount: expiredPromotions.length,
+    expiredListingsCount,
+  };
 }
 
 export function startSubscriptionScheduler(
   prisma: PrismaClient,
   intervalMs: number = 60 * 60 * 1000,
+  firebaseMessaging?: FirebaseMessagingProvider,
 ): () => void {
   const timer = setInterval(() => {
-    void runShopSubscriptionChecks(prisma).catch((err) => {
-      console.error('[subscription-scheduler] check failed:', err);
-    });
+    void runShopSubscriptionChecks(prisma, new Date(), firebaseMessaging).catch(
+      (err) => {
+        console.error('[subscription-scheduler] check failed:', err);
+      },
+    );
   }, intervalMs);
   timer.unref?.();
   return () => clearInterval(timer);

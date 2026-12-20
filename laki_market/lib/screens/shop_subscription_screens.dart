@@ -147,39 +147,47 @@ class PaymentInstructionsCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
               border: Border.all(color: dividerColor),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Account Name: ${OwnerConfig.defaultConfig.paymentAccountName ?? 'Guldar Shah'}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12.5,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                _CopyablePaymentRow(
-                  label: 'EasyPaisa Account',
-                  value:
-                      OwnerConfig.defaultConfig.easyPaisaNumber ?? '03452652908',
-                ),
-                const SizedBox(height: 4),
-                _CopyablePaymentRow(
-                  label: 'Raast ID',
-                  value: OwnerConfig.defaultConfig.raastId ?? '03082652908',
-                ),
-                if (adminWhatsapp.trim().isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  _CopyablePaymentRow(
-                    label: 'WhatsApp',
-                    value: adminWhatsapp.trim(),
-                    onValueTap: onOpenWhatsApp ??
-                        () => AppScope.of(context)
-                            .contactService
-                            .openWhatsApp(adminWhatsapp.trim()),
-                  ),
-                ],
-              ],
+            child: Builder(
+              builder: (context) {
+                final cfg = AppScope.of(context).ownerConfig;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Account Name: ${cfg.paymentAccountName ?? OwnerConfig.defaultConfig.paymentAccountName ?? 'Guldar Shah'}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    _CopyablePaymentRow(
+                      label: 'EasyPaisa Account',
+                      value: cfg.easyPaisaNumber ??
+                          OwnerConfig.defaultConfig.easyPaisaNumber ??
+                          '03452652908',
+                    ),
+                    const SizedBox(height: 4),
+                    _CopyablePaymentRow(
+                      label: 'Raast ID',
+                      value: cfg.raastId ??
+                          OwnerConfig.defaultConfig.raastId ??
+                          '03082652908',
+                    ),
+                    if (adminWhatsapp.trim().isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      _CopyablePaymentRow(
+                        label: 'WhatsApp',
+                        value: adminWhatsapp.trim(),
+                        onValueTap: onOpenWhatsApp ??
+                            () => AppScope.of(context)
+                                .contactService
+                                .openWhatsApp(adminWhatsapp.trim()),
+                      ),
+                    ],
+                  ],
+                );
+              },
             ),
           ),
           Text(

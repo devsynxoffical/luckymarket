@@ -10,10 +10,13 @@ import {
   ShopSubscriptionStatus,
   ShopVerificationStatus,
 } from '@prisma/client';
+import { FirebaseMessagingProvider } from '../../config/firebase';
 import { AppError } from '../../middleware/error_handler';
 import {
   assertNoDuplicateReceipt,
   computeReceiptHash,
+  getMonetizationConfig,
+  hasPaidActiveShopSubscription,
   isShopSubscriptionActive,
   SHOP_SUBSCRIPTION_DURATION_DAYS,
   SHOP_SUBSCRIPTION_FEE_PKR,
@@ -38,8 +41,11 @@ const uuidRegex =
 export class ShopService {
   private readonly notifications: NotificationService;
 
-  constructor(private readonly prisma: PrismaClient) {
-    this.notifications = new NotificationService(prisma);
+  constructor(
+    private readonly prisma: PrismaClient,
+    firebaseMessaging?: FirebaseMessagingProvider,
+  ) {
+    this.notifications = new NotificationService(prisma, firebaseMessaging);
   }
 
   async listPublicShops(query: SearchShopsQuery) {
@@ -144,7 +150,14 @@ export class ShopService {
       await assertNoDuplicateReceipt(this.prisma, input.referenceCode, receiptHash);
     }
 
+    const config = await getMonetizationConfig(this.prisma);
     const hasReceipt = Boolean(input.referenceCode && input.proofUrl);
+    if (config.requireShopPaymentOnApply && !hasReceipt) {
+      throw new AppError(
+        400,
+        `Payment receipt (PKR ${config.shopSubscriptionFeePkr}) is required to apply for a shop.`,
+      );
+    }
     const result = await this.prisma.$transaction(async (tx) => {
       const shop = await tx.shop.create({
         data: {
@@ -177,9 +190,9 @@ export class ShopService {
           data: {
             shopId: shop.id,
             userId: ownerId,
-            amount: new Prisma.Decimal(SHOP_SUBSCRIPTION_FEE_PKR),
+            amount: new Prisma.Decimal(config.shopSubscriptionFeePkr),
             currency: 'PKR',
-            durationDays: SHOP_SUBSCRIPTION_DURATION_DAYS,
+            durationDays: config.shopSubscriptionDurationDays,
             status: ShopSubscriptionStatus.PENDING,
             isRenewal: false,
           },
@@ -190,7 +203,7 @@ export class ShopService {
             shopId: shop.id,
             shopSubscriptionId: subscription.id,
             purpose: PaymentPurpose.SHOP_APPLICATION,
-            amount: new Prisma.Decimal(SHOP_SUBSCRIPTION_FEE_PKR),
+            amount: new Prisma.Decimal(config.shopSubscriptionFeePkr),
             currency: 'PKR',
             status: PaymentStatus.PENDING,
             referenceCode: input.referenceCode.trim(),
@@ -208,7 +221,7 @@ export class ShopService {
         userId: ownerId,
         type: NotificationType.PAYMENT_SUBMITTED,
         title: 'Shop Application Submitted',
-        body: `Your Rs. ${SHOP_SUBSCRIPTION_FEE_PKR} payment receipt (${result.payment.referenceCode}) for "${result.shop.name}" is pending admin verification.`,
+        body: `Your Rs. ${config.shopSubscriptionFeePkr} payment receipt (${result.payment.referenceCode}) for "${result.shop.name}" is pending admin verification.`,
         data: { shopId: result.shop.id, paymentId: result.payment.id },
       });
     }
@@ -229,7 +242,9 @@ export class ShopService {
     });
 
     const now = new Date();
+    const config = await getMonetizationConfig(this.prisma);
     const active = isShopSubscriptionActive(shop, now);
+    const hasPaidActive = hasPaidActiveShopSubscription(shop, now);
     const daysRemaining =
       shop.subscriptionExpiresAt && shop.subscriptionExpiresAt.getTime() > now.getTime()
         ? Math.ceil(
@@ -243,9 +258,9 @@ export class ShopService {
       latestSubscription,
       isSubscriptionActive: active,
       daysRemaining,
-      feePkr: SHOP_SUBSCRIPTION_FEE_PKR,
-      durationDays: SHOP_SUBSCRIPTION_DURATION_DAYS,
-      unlimitedAds: active,
+      feePkr: config.shopSubscriptionFeePkr,
+      durationDays: config.shopSubscriptionDurationDays,
+      unlimitedAds: hasPaidActive,
     };
   }
 
@@ -286,6 +301,7 @@ export class ShopService {
       );
     }
 
+    const config = await getMonetizationConfig(this.prisma);
     const receiptHash = computeReceiptHash(input.proofUrl, input.receiptHash);
     await assertNoDuplicateReceipt(this.prisma, input.referenceCode, receiptHash);
 
@@ -294,9 +310,9 @@ export class ShopService {
         data: {
           shopId: shop.id,
           userId: ownerId,
-          amount: new Prisma.Decimal(SHOP_SUBSCRIPTION_FEE_PKR),
+          amount: new Prisma.Decimal(config.shopSubscriptionFeePkr),
           currency: 'PKR',
-          durationDays: SHOP_SUBSCRIPTION_DURATION_DAYS,
+          durationDays: config.shopSubscriptionDurationDays,
           status: ShopSubscriptionStatus.PENDING,
           isRenewal: true,
         },
@@ -307,7 +323,7 @@ export class ShopService {
           shopId: shop.id,
           shopSubscriptionId: subscription.id,
           purpose: PaymentPurpose.SHOP_RENEWAL,
-          amount: new Prisma.Decimal(SHOP_SUBSCRIPTION_FEE_PKR),
+          amount: new Prisma.Decimal(config.shopSubscriptionFeePkr),
           currency: 'PKR',
           status: PaymentStatus.PENDING,
           referenceCode: input.referenceCode.trim(),
@@ -322,7 +338,7 @@ export class ShopService {
       userId: ownerId,
       type: NotificationType.PAYMENT_SUBMITTED,
       title: 'Shop Renewal Submitted',
-      body: `Your Rs. ${SHOP_SUBSCRIPTION_FEE_PKR} renewal receipt (${result.payment.referenceCode}) is pending admin approval.`,
+      body: `Your Rs. ${config.shopSubscriptionFeePkr} renewal receipt (${result.payment.referenceCode}) is pending admin approval.`,
       data: {
         shopId: shop.id,
         subscriptionId: result.subscription.id,
@@ -409,10 +425,11 @@ export class ShopService {
     if (shop.ownerId !== ownerId) {
       throw new AppError(403, 'Only the shop owner can add shop products');
     }
+    const config = await getMonetizationConfig(this.prisma);
     if (!isShopSubscriptionActive(shop)) {
       throw new AppError(
         403,
-        'An active approved shop subscription (PKR 300 / 30 days) is required to publish shop products',
+        `An active approved shop subscription (PKR ${config.shopSubscriptionFeePkr} / ${config.shopSubscriptionDurationDays} days) is required to publish shop products`,
       );
     }
 
@@ -427,10 +444,10 @@ export class ShopService {
           createdAt: { gte: since },
         },
       });
-      if (todayShopPosts >= 10) {
+      if (todayShopPosts >= config.shopDailyPostLimit) {
         throw new AppError(
           429,
-          'Daily shop posting limit (10 products/day) reached. Try again tomorrow.',
+          `Daily shop posting limit (${config.shopDailyPostLimit} products/day) reached. Try again tomorrow.`,
         );
       }
     }
@@ -443,7 +460,7 @@ export class ShopService {
           deletedAt: null,
         },
       });
-      if (existingCount >= 5) {
+      if (existingCount >= config.freeShopProductsLimit) {
         await this.prisma.shop.update({
           where: { id: shop.id },
           data: { subscriptionStatus: ShopSubscriptionStatus.EXPIRED },
@@ -452,12 +469,12 @@ export class ShopService {
           userId: ownerId,
           type: NotificationType.PAYMENT_REQUIRED,
           title: 'Shop Subscription Required',
-          body: `Free 5-listing limit reached for "${shop.name}". Pay PKR 300/month to reactivate your shop. All your shop and product data is safe.`,
+          body: `Free ${config.freeShopProductsLimit}-listing limit reached for "${shop.name}". Pay PKR ${config.shopSubscriptionFeePkr}/month to reactivate your shop. All your shop and product data is safe.`,
           data: { shopId: shop.id },
         });
         throw new AppError(
           403,
-          'Free 5-listing limit reached. Pay PKR 300/month subscription to reactivate your shop.',
+          `Free ${config.freeShopProductsLimit}-listing limit reached. Pay PKR ${config.shopSubscriptionFeePkr}/month subscription to reactivate your shop.`,
         );
       }
     }
@@ -513,6 +530,16 @@ export class ShopService {
       throw new AppError(403, 'Only the shop owner can edit this product');
     }
 
+    if (input.categoryId !== undefined) {
+      const category = await this.prisma.category.findFirst({
+        where: { id: input.categoryId, isActive: true },
+        select: { id: true },
+      });
+      if (!category) {
+        throw new AppError(404, 'Selected category does not exist or is inactive');
+      }
+    }
+
     return this.prisma.listing.update({
       where: { id: productId },
       data: {
@@ -555,16 +582,21 @@ export class ShopService {
     return { deleted: true };
   }
 
-  async reviewShop(shopId: string, input: AdminReviewShopInput) {
+  async reviewShop(
+    shopId: string,
+    input: AdminReviewShopInput,
+    adminId?: string,
+  ) {
     if (!uuidRegex.test(shopId)) throw new AppError(400, 'Invalid shop ID');
     const shop = await this.prisma.shop.findUnique({ where: { id: shopId } });
     if (!shop) throw new AppError(404, 'Shop not found');
 
+    const config = await getMonetizationConfig(this.prisma);
     const now = new Date();
     const isApproved = input.approvalStatus === ShopApprovalStatus.APPROVED;
     const isRejected = input.approvalStatus === ShopApprovalStatus.REJECTED;
     const expiresAt = new Date(
-      now.getTime() + SHOP_SUBSCRIPTION_DURATION_DAYS * 24 * 60 * 60 * 1000,
+      now.getTime() + config.shopSubscriptionDurationDays * 24 * 60 * 60 * 1000,
     );
 
     const updated = await this.prisma.shop.update({
@@ -590,6 +622,23 @@ export class ShopService {
       },
     });
 
+    if (adminId && typeof this.prisma.adminLog?.create === 'function') {
+      await this.prisma.adminLog.create({
+        data: {
+          adminId,
+          action: 'SHOP_REVIEWED',
+          targetType: 'SHOP',
+          targetId: shopId,
+          metadata: {
+            previousStatus: shop.approvalStatus,
+            newStatus: input.approvalStatus,
+            isVerified: updated.isVerified,
+            rejectionReason: input.rejectionReason ?? null,
+          } as Prisma.InputJsonValue,
+        },
+      });
+    }
+
     if (isApproved || isRejected) {
       await this.notifications.createAndDispatch({
         userId: shop.ownerId,
@@ -598,7 +647,7 @@ export class ShopService {
           : NotificationType.SHOP_REJECTED,
         title: isApproved ? 'Shop Approved' : 'Shop Rejected',
         body: isApproved
-          ? `Your shop "${shop.name}" is now active for ${SHOP_SUBSCRIPTION_DURATION_DAYS} days!`
+          ? `Your shop "${shop.name}" is now active for ${config.shopSubscriptionDurationDays} days!`
           : `Your shop "${shop.name}" was rejected.${input.rejectionReason ? ` Reason: ${input.rejectionReason}` : ''}`,
         data: { shopId: shop.id },
       });
@@ -785,7 +834,7 @@ export class ShopService {
           },
         });
       }
-      return tx.shop.update({
+      const updatedShop = await tx.shop.update({
         where: { id: shopId },
         data: {
           verificationStatus: nextStatus,
@@ -793,6 +842,21 @@ export class ShopService {
           verificationRejectionReason: rejectionReason,
         },
       });
+      if (typeof tx.adminLog?.create === 'function') {
+        await tx.adminLog.create({
+          data: {
+            adminId,
+            action: 'SHOP_VERIFICATION_REVIEWED',
+            targetType: 'SHOP',
+            targetId: shopId,
+            metadata: {
+              status: nextStatus,
+              rejectionReason,
+            } as Prisma.InputJsonValue,
+          },
+        });
+      }
+      return updatedShop;
     });
 
     await this.notifications.createAndDispatch({
@@ -1005,15 +1069,30 @@ export class ShopService {
           where: { referredUserId: userId, status: 'PENDING' },
         });
         if (pendingRef) {
+          const config = await getMonetizationConfig(this.prisma);
           await tx.referral.update({
             where: { id: pendingRef.id },
             data: { status: 'REWARDED', rewardGrantedAt: now },
           });
           await tx.user.update({
             where: { id: pendingRef.inviterId },
-            data: { freeAdsBonus: { increment: 1 } },
+            data: { freeAdsBonus: { increment: config.referralBonusAds } },
           });
         }
+      }
+      if (typeof tx.adminLog?.create === 'function') {
+        await tx.adminLog.create({
+          data: {
+            adminId,
+            action: 'USER_VERIFICATION_REVIEWED',
+            targetType: 'USER',
+            targetId: userId,
+            metadata: {
+              status: nextStatus,
+              rejectionReason,
+            } as Prisma.InputJsonValue,
+          },
+        });
       }
       return updatedUser;
     });

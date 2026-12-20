@@ -71,9 +71,65 @@ class _MyAppState extends State<MyApp> {
                 child: child ?? const SizedBox.shrink(),
               );
             },
-            home: SplashScreen(autoNavigate: widget.autoNavigateSplash),
+            home: _appState.maintenanceMode
+                ? _MaintenanceLockScreen(
+                    message: _appState.maintenanceMessage,
+                    onRetry: () => _appState.syncRemoteConfigAndData(),
+                  )
+                : SplashScreen(autoNavigate: widget.autoNavigateSplash),
           );
         },
+      ),
+    );
+  }
+}
+
+class _MaintenanceLockScreen extends StatelessWidget {
+  const _MaintenanceLockScreen({
+    required this.message,
+    required this.onRetry,
+  });
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.construction_rounded,
+                  size: 64,
+                  color: Color(0xFF176B45),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Scheduled Maintenance',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 14, color: Colors.black54),
+                ),
+                const SizedBox(height: 22),
+                FilledButton.icon(
+                  onPressed: onRetry,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Check Again'),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

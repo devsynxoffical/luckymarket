@@ -304,12 +304,86 @@ async function main() {
       value: {
         whatsappNumber: '+92 345 2652908',
         callNumber: '+92 345 2652908',
+        supportEmail: 'support@lakkimarket.pk',
+        shareBaseUrl: 'https://lakkimarket.pk',
         facebookUrl: 'https://www.facebook.com/share/1Gce5XorGq/',
         whatsappChannelUrl: 'https://whatsapp.com/channel/0029VbDnz4k8vd1VWu5CCU0R',
         youtubeUrl: 'https://youtube.com/@lakkimarket?si=Xwnsn5otNVBjmU7H',
         tiktokUrl: 'https://www.tiktok.com/@lakkimarket?_r=1&_t=ZS-93Fn0eTCaQ',
       },
       description: 'Official owner support and social links',
+    },
+  });
+
+  await prisma.appSetting.upsert({
+    where: { key: 'payment_config' },
+    update: {},
+    create: {
+      key: 'payment_config',
+      value: {
+        adminWhatsapp: '+92 345 2652908',
+        easyPaisaNumber: '03452652908',
+        raastId: '03452652908',
+        accountHolderName: 'Guldar Shah',
+        instructionsEn: 'Transfer the fee via EasyPaisa/Raast and upload your Transaction ID or screenshot.',
+        instructionsUr: 'ایزی پیسہ یا راست کے ذریعے فیس منتقل کریں اور ٹرانزیکشن آئی ڈی یا اسکرین شاٹ اپ لوڈ کریں۔',
+      },
+      description: 'Manual payment accounts and instructions shown in app',
+    },
+  });
+
+  await prisma.appSetting.upsert({
+    where: { key: 'monetization_config' },
+    update: {},
+    create: {
+      key: 'monetization_config',
+      value: {
+        freeAdsQuota: 5,
+        paidAdFeePkr: 50,
+        shopSubscriptionFeePkr: 300,
+        shopSubscriptionDurationDays: 30,
+        freeShopProductsLimit: 5,
+        shopDailyPostLimit: 10,
+        referralBonusAds: 1,
+        referralEnabled: true,
+        requireShopPaymentOnApply: false,
+      },
+      description: 'Dynamic pricing, quotas, shop limits, and referral rewards',
+    },
+  });
+
+  await prisma.appSetting.upsert({
+    where: { key: 'media_config' },
+    update: {},
+    create: {
+      key: 'media_config',
+      value: {
+        maxImagesPerPost: 15,
+        maxVideoDurationSeconds: 120,
+        maxImageSizeMb: 5,
+        maxVideoSizeMb: 50,
+        watermarkEnabled: true,
+        watermarkOpacity: 0.1,
+      },
+      description: 'Media upload limits and watermark configuration',
+    },
+  });
+
+  await prisma.appSetting.upsert({
+    where: { key: 'app_control' },
+    update: {},
+    create: {
+      key: 'app_control',
+      value: {
+        maintenanceMode: false,
+        maintenanceMessage: 'Lakki Market is undergoing scheduled maintenance. Please check back shortly.',
+        minAppVersion: '1.0.0',
+        guestBrowsingEnabled: true,
+        videoUploadsEnabled: true,
+        announcementsEnabled: true,
+        translationEnabled: true,
+      },
+      description: 'App-wide maintenance mode, force update, and feature flags',
     },
   });
 

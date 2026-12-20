@@ -1,4 +1,10 @@
-import { PaymentPurpose, PaymentStatus, PrismaClient, PromotionStatus } from '@prisma/client';
+import {
+  ListingStatus,
+  PaymentPurpose,
+  PaymentStatus,
+  PrismaClient,
+  PromotionStatus,
+} from '@prisma/client';
 import { NextFunction, Response, Router } from 'express';
 import { z } from 'zod';
 import { FirebaseAuthProvider } from '../../config/firebase';
@@ -18,7 +24,16 @@ const applyPromotionSchema = z
     listingId: z.string().uuid(),
     packageId: z.string().uuid(),
     referenceCode: z.string().trim().max(80).optional().default(''),
-    proofUrl: z.string().trim().max(500).optional().default(''),
+    proofUrl: z
+      .string()
+      .trim()
+      .max(500)
+      .refine(
+        (v) => v === '' || /^https?:\/\//i.test(v) || v.startsWith('private/'),
+        'proofUrl must be an http(s) URL or private storage key',
+      )
+      .optional()
+      .default(''),
   })
   .strict()
   .refine(
@@ -88,6 +103,23 @@ export function createPromotionRouter(
         if (listing.sellerId !== userId) {
           throw new AppError(403, 'You can only promote your own listing');
         }
+        if (listing.status !== ListingStatus.APPROVED) {
+          throw new AppError(
+            409,
+            'Only active approved listings can be promoted',
+          );
+        }
+
+        const existingPending = await prisma.listingPromotion.findFirst({
+          where: { listingId: listing.id, status: PromotionStatus.PENDING },
+          select: { id: true },
+        });
+        if (existingPending) {
+          throw new AppError(
+            409,
+            'A promotion request for this listing is already pending verification',
+          );
+        }
 
         const pkg = await prisma.package.findFirst({
           where: { id: input.packageId, isActive: true, isFeatured: true },
@@ -107,8 +139,8 @@ export function createPromotionRouter(
               amount: pkg.price,
               currency: 'PKR',
               status: PaymentStatus.PENDING,
-              referenceCode: input.referenceCode,
-              proofUrl: input.proofUrl,
+              referenceCode: input.referenceCode || null,
+              proofUrl: input.proofUrl || null,
               receiptHash,
             },
           });

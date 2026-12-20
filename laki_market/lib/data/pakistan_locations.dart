@@ -55,7 +55,9 @@ class SelectedLocation {
     final allPk = json['isAllPakistan'] as bool? ?? false;
     if (allPk) return const SelectedLocation.allPakistan();
     return SelectedLocation(
-      province: json['province'] as String? ?? 'KPK',
+      province: PakistanLocations.normalizeProvince(
+        json['province'] as String? ?? 'KPK',
+      ),
       district: json['district'] as String? ?? 'Lakki Marwat',
       area: json['area'] as String? ?? 'All Areas',
       isAllPakistan: false,
@@ -1035,21 +1037,23 @@ abstract final class PakistanLocations {
   }
 
   static List<String> districtsFor(String province) {
-    if (province == 'All Pakistan') {
+    final normalized = normalizeProvince(province);
+    if (normalized == 'All Pakistan') {
       return allDistricts;
     }
-    return hierarchy[province]?.keys.toList() ?? const [];
+    return hierarchy[normalized]?.keys.toList() ?? const [];
   }
 
   static List<String> areasFor(String province, String district) {
+    final normalized = normalizeProvince(province);
     if (district == 'All Districts') {
-      if (province == 'All Pakistan') return const ['All Areas'];
-      final map = hierarchy[province];
+      if (normalized == 'All Pakistan') return const ['All Areas'];
+      final map = hierarchy[normalized];
       if (map == null) return const ['All Areas'];
       return ['All Areas', ...map.values.expand((a) => a.map((e) => e.name))];
     }
-    if (province != 'All Pakistan') {
-      final areas = hierarchy[province]?[district];
+    if (normalized != 'All Pakistan') {
+      final areas = hierarchy[normalized]?[district];
       if (areas != null) {
         return ['All Areas', ...areas.map((e) => e.name)];
       }
@@ -1060,6 +1064,98 @@ abstract final class PakistanLocations {
       }
     }
     return const ['All Areas'];
+  }
+
+  static String normalizeProvince(String raw) {
+    final lower = raw.trim().toLowerCase();
+    if (lower.isEmpty || lower == 'all pakistan') return 'All Pakistan';
+    if (lower.contains('khyber') ||
+        lower.contains('pakhtunkhwa') ||
+        lower == 'kpk' ||
+        lower == 'kp') {
+      return 'KPK';
+    }
+    if (lower.contains('punjab')) return 'Punjab';
+    if (lower.contains('sindh')) return 'Sindh';
+    if (lower.contains('baloch')) return 'Balochistan';
+    if (lower.contains('islamabad') || lower == 'ict') return 'Islamabad';
+    if (lower.contains('gilgit') || lower == 'gb') return 'Gilgit-Baltistan';
+    if (lower.contains('kashmir') || lower.contains('azad') || lower == 'ajk') {
+      return 'AJK';
+    }
+    return raw.trim();
+  }
+
+  /// Merges dynamic locations managed in the Admin Portal (`GET /api/v1/locations/provinces`)
+  /// into the in-memory Pakistan hierarchy so new areas/districts appear immediately.
+  static void mergeRemoteLocations(List<dynamic> provincesTree) {
+    for (final pNode in provincesTree.whereType<Map<String, dynamic>>()) {
+      final province = normalizeProvince((pNode['province'] as String?) ?? '');
+      if (province.isEmpty || province == 'All Pakistan') continue;
+      final pMap = hierarchy.putIfAbsent(province, () => {});
+      final districts = pNode['districts'] as List<dynamic>? ?? const [];
+      for (final dNode in districts.whereType<Map<String, dynamic>>()) {
+        final district = ((dNode['district'] as String?) ?? '').trim();
+        if (district.isEmpty) continue;
+        final existing = pMap[district] ?? const <PakistanArea>[];
+        final merged = List<PakistanArea>.from(existing);
+        final areas = dNode['areas'] as List<dynamic>? ?? const [];
+        for (final aNode in areas.whereType<Map<String, dynamic>>()) {
+          final areaName = ((aNode['area'] as String?) ?? '').trim();
+          if (areaName.isEmpty) continue;
+          final lat = (aNode['latitude'] as num?)?.toDouble() ?? 32.6079;
+          final lng = (aNode['longitude'] as num?)?.toDouble() ?? 70.9114;
+          final idx = merged.indexWhere(
+            (e) => e.name.toLowerCase() == areaName.toLowerCase(),
+          );
+          final entry = PakistanArea(
+            name: areaName,
+            district: district,
+            province: province,
+            latitude: lat,
+            longitude: lng,
+          );
+          if (idx >= 0) {
+            merged[idx] = entry;
+          } else {
+            merged.add(entry);
+          }
+        }
+        pMap[district] = merged;
+      }
+    }
+  }
+
+  static bool isInsidePakistan(double latitude, double longitude) {
+    return latitude >= 23.5 &&
+        latitude <= 37.2 &&
+        longitude >= 60.8 &&
+        longitude <= 77.9;
+  }
+
+  static PakistanArea? nearestAreaWithin(
+    double latitude,
+    double longitude, {
+    double maxKm = 35.0,
+  }) {
+    if (!isInsidePakistan(latitude, longitude)) return null;
+    final areas = allAreas;
+    PakistanArea? best;
+    double bestDist = double.infinity;
+    for (final area in areas) {
+      final d = _haversineKm(
+        latitude,
+        longitude,
+        area.latitude,
+        area.longitude,
+      );
+      if (d < bestDist) {
+        bestDist = d;
+        best = area;
+      }
+    }
+    if (best != null && bestDist <= maxKm) return best;
+    return null;
   }
 
   /// Finds the nearest Pakistani local area for given GPS coordinates.

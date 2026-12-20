@@ -6,11 +6,12 @@ import {
   Prisma,
   PrismaClient,
 } from '@prisma/client';
+import { FirebaseMessagingProvider } from '../../config/firebase';
 import { AppError } from '../../middleware/error_handler';
 import {
   assertNoDuplicateReceipt,
   computeReceiptHash,
-  PAID_AD_FEE_PKR,
+  getMonetizationConfig,
 } from '../../utils/payment_receipt';
 import { NotificationService } from '../notifications/notification.service';
 import {
@@ -25,8 +26,11 @@ const uuidRegex =
 export class PaymentService {
   private readonly notifications: NotificationService;
 
-  constructor(private readonly prisma: PrismaClient) {
-    this.notifications = new NotificationService(prisma);
+  constructor(
+    private readonly prisma: PrismaClient,
+    firebaseMessaging?: FirebaseMessagingProvider,
+  ) {
+    this.notifications = new NotificationService(prisma, firebaseMessaging);
   }
 
   async submitAdPaymentReceipt(
@@ -66,6 +70,9 @@ export class PaymentService {
       );
     }
 
+    const config = await getMonetizationConfig(this.prisma);
+    const paidAdFeePkr = config.paidAdFeePkr;
+
     const rawProofUrl = (input.proofUrl ?? '').trim();
     const rawRef = (input.referenceCode ?? '').trim();
     const receiptHash = rawProofUrl
@@ -78,7 +85,7 @@ export class PaymentService {
         userId,
         listingId: listing.id,
         purpose: PaymentPurpose.PAID_AD,
-        amount: new Prisma.Decimal(PAID_AD_FEE_PKR),
+        amount: new Prisma.Decimal(paidAdFeePkr),
         currency: 'PKR',
         status: PaymentStatus.PENDING,
         referenceCode: rawRef || `RECEIPT-${Date.now()}`,
@@ -91,7 +98,7 @@ export class PaymentService {
       userId,
       type: NotificationType.PAYMENT_SUBMITTED,
       title: 'Ad Payment Receipt Submitted',
-      body: `Your Rs. ${PAID_AD_FEE_PKR} payment receipt (${payment.referenceCode}) for "${listing.title}" is pending admin verification.`,
+      body: `Your Rs. ${paidAdFeePkr} payment receipt (${payment.referenceCode}) for "${listing.title}" is pending admin verification.`,
       data: { listingId: listing.id, paymentId: payment.id },
     });
 
@@ -125,17 +132,26 @@ export class PaymentService {
       }
     }
 
+    const receiptHash = computeReceiptHash(input.proofUrl, null);
+    await assertNoDuplicateReceipt(
+      this.prisma,
+      input.referenceCode,
+      receiptHash,
+    );
+
     // Never trust client-supplied amount or auto-verify without admin/gateway verification.
     const created = await this.prisma.payment.create({
       data: {
         userId,
         packageId: pkg.id,
         listingId: input.listingId ?? null,
+        purpose: PaymentPurpose.PACKAGE,
         amount: new Prisma.Decimal(pkg.price),
         currency: 'PKR',
         status: PaymentStatus.PENDING,
-        referenceCode: input.referenceCode,
+        referenceCode: input.referenceCode.trim(),
         proofUrl: input.proofUrl ?? null,
+        receiptHash,
       },
       include: {
         package: { select: { id: true, name: true, durationDays: true, isFeatured: true } },

@@ -235,7 +235,10 @@ class PakistanLocationSearchService {
         'accept-language': 'en,ur',
       });
       final req = await client.getUrl(uri);
-      req.headers.set('User-Agent', 'LakkiMarketApp/1.0');
+      req.headers.set(
+        'User-Agent',
+        'LakkiMarketApp/1.0 (https://lakkimarket.pk; support@lakkimarket.pk)',
+      );
       final resp = await req.close();
       if (resp.statusCode < 200 || resp.statusCode >= 300) return const [];
       final raw = await resp.transform(utf8.decoder).join();
@@ -285,6 +288,99 @@ class PakistanLocationSearchService {
     double latitude,
     double longitude,
   ) async {
+    if (!PakistanLocations.isInsidePakistan(latitude, longitude)) {
+      return null;
+    }
+
+    // 1. Prefer Google Geocoding API if an API key is configured.
+    if (googlePlacesApiKey.isNotEmpty) {
+      final googleArea = await _reverseGeocodeGoogle(latitude, longitude);
+      if (googleArea != null) return googleArea;
+    }
+
+    // 2. Primary free reverse geocoder: OpenStreetMap Nominatim.
+    final osmArea = await _reverseGeocodeNominatim(latitude, longitude);
+    if (osmArea != null) return osmArea;
+
+    // 3. Fast secondary free fallback: BigDataCloud (no rate-limit block).
+    return _reverseGeocodeBigDataCloud(latitude, longitude);
+  }
+
+  static Future<PakistanArea?> _reverseGeocodeGoogle(
+    double latitude,
+    double longitude,
+  ) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+    try {
+      final uri = Uri.https('maps.googleapis.com', '/maps/api/geocode/json', {
+        'latlng': '$latitude,$longitude',
+        'key': googlePlacesApiKey,
+        'language': 'en',
+      });
+      final req = await client.getUrl(uri);
+      final resp = await req.close().timeout(const Duration(seconds: 8));
+      if (resp.statusCode < 200 || resp.statusCode >= 300) return null;
+      final raw = await resp.transform(utf8.decoder).join();
+      final json = jsonDecode(raw) as Map<String, dynamic>;
+      final results = json['results'] as List<dynamic>? ?? const [];
+      if (results.isEmpty) return null;
+      final first = results.first as Map<String, dynamic>;
+      final comps = first['address_components'] as List<dynamic>? ?? const [];
+
+      String neighborhood = '';
+      String sublocality = '';
+      String locality = '';
+      String district = '';
+      String province = '';
+
+      for (final c in comps.whereType<Map<String, dynamic>>()) {
+        final types = (c['types'] as List<dynamic>? ?? const []).cast<String>();
+        final text = ((c['long_name'] as String?) ?? '').trim();
+        if (text.isEmpty) continue;
+        if (types.contains('neighborhood') && neighborhood.isEmpty) {
+          neighborhood = text;
+        } else if ((types.contains('sublocality_level_1') ||
+                types.contains('sublocality')) &&
+            sublocality.isEmpty) {
+          sublocality = text;
+        } else if (types.contains('locality') && locality.isEmpty) {
+          locality = text;
+        } else if (types.contains('administrative_area_level_2') &&
+            district.isEmpty) {
+          district = text;
+        } else if (types.contains('administrative_area_level_1') &&
+            province.isEmpty) {
+          province = _normalizeProvince(text);
+        }
+      }
+
+      final resolvedDistrict = _normalizeDistrict(
+        district.isNotEmpty ? district : locality,
+      );
+      final resolvedArea = neighborhood.isNotEmpty
+          ? neighborhood
+          : (sublocality.isNotEmpty
+              ? sublocality
+              : (locality.isNotEmpty ? locality : resolvedDistrict));
+      if (resolvedArea.isEmpty && resolvedDistrict.isEmpty) return null;
+      return PakistanArea(
+        name: resolvedArea.isNotEmpty ? resolvedArea : resolvedDistrict,
+        district: resolvedDistrict.isNotEmpty ? resolvedDistrict : resolvedArea,
+        province: province.isNotEmpty ? province : 'KPK',
+        latitude: latitude,
+        longitude: longitude,
+      );
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  static Future<PakistanArea?> _reverseGeocodeNominatim(
+    double latitude,
+    double longitude,
+  ) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
     try {
       final uri = Uri.https('nominatim.openstreetmap.org', '/reverse', {
@@ -296,46 +392,53 @@ class PakistanLocationSearchService {
         'accept-language': 'en',
       });
       final req = await client.getUrl(uri);
-      req.headers.set('User-Agent', 'LakkiMarketApp/1.0');
+      req.headers.set(
+        'User-Agent',
+        'LakkiMarketApp/1.0 (https://lakkimarket.pk; support@lakkimarket.pk)',
+      );
       final resp = await req.close().timeout(const Duration(seconds: 8));
       if (resp.statusCode < 200 || resp.statusCode >= 300) return null;
       final raw = await resp.transform(utf8.decoder).join();
       final json = jsonDecode(raw) as Map<String, dynamic>;
       final addr = json['address'] as Map<String, dynamic>? ?? const {};
-      final suburb = ((addr['neighbourhood'] as String?) ??
-              (addr['quarter'] as String?) ??
-              (addr['suburb'] as String?) ??
-              (addr['city_district'] as String?) ??
-              (addr['residential'] as String?) ??
-              (addr['hamlet'] as String?) ??
-              (addr['locality'] as String?) ??
-              (addr['village'] as String?) ??
-              (addr['road'] as String?) ??
-              '')
-          .trim();
-      final town = ((addr['town'] as String?) ??
-              (addr['municipality'] as String?) ??
-              '')
-          .trim();
+
+      // Prefer true local area/neighborhood/village names; avoid Tehsil/Division strings and unnamed roads.
+      String pickClean(List<String> keys) {
+        for (final k in keys) {
+          final v = ((addr[k] as String?) ?? '').trim();
+          if (v.isEmpty) continue;
+          if (v.toLowerCase().contains('unnamed')) continue;
+          return v;
+        }
+        return '';
+      }
+
+      final localArea = pickClean(const [
+        'neighbourhood',
+        'suburb',
+        'quarter',
+        'village',
+        'hamlet',
+        'locality',
+        'residential',
+      ]);
+      final town = pickClean(const ['town', 'city', 'municipality']);
       final district = _resolveDistrictFromAddress(
         addr,
-        fallback: town.isNotEmpty ? town : suburb,
+        fallback: town.isNotEmpty ? town : localArea,
       );
       final cleanTown = town
           .replaceAll(
-            RegExp(r'\b(Cantonment|Tehsil)\b', caseSensitive: false),
+            RegExp(r'\b(Cantonment|Tehsil|District|Division)\b',
+                caseSensitive: false),
             '',
           )
           .replaceAll(RegExp(r'\s+'), ' ')
           .trim();
-      final areaName = (suburb.isNotEmpty &&
-              cleanTown.isNotEmpty &&
-              cleanTown.toLowerCase() != district.toLowerCase() &&
-              !suburb.toLowerCase().contains(cleanTown.toLowerCase()))
-          ? '$suburb, $cleanTown'
-          : (suburb.isNotEmpty
-              ? suburb
-              : (cleanTown.isNotEmpty ? cleanTown : district));
+
+      final areaName = localArea.isNotEmpty
+          ? localArea
+          : (cleanTown.isNotEmpty ? cleanTown : district);
       final province = _normalizeProvince(
         (addr['state'] as String?) ?? 'Pakistan',
       );
@@ -354,15 +457,75 @@ class PakistanLocationSearchService {
     }
   }
 
+  static Future<PakistanArea?> _reverseGeocodeBigDataCloud(
+    double latitude,
+    double longitude,
+  ) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+    try {
+      final uri = Uri.https(
+        'api.bigdatacloud.net',
+        '/data/reverse-geocode-client',
+        {
+          'latitude': latitude.toString(),
+          'longitude': longitude.toString(),
+          'localityLanguage': 'en',
+        },
+      );
+      final req = await client.getUrl(uri);
+      final resp = await req.close().timeout(const Duration(seconds: 8));
+      if (resp.statusCode < 200 || resp.statusCode >= 300) return null;
+      final raw = await resp.transform(utf8.decoder).join();
+      final json = jsonDecode(raw) as Map<String, dynamic>;
+      final locality = ((json['locality'] as String?) ?? '').trim();
+      final city = ((json['city'] as String?) ?? '').trim();
+      final province = _normalizeProvince(
+        (json['principalSubdivision'] as String?) ?? 'Pakistan',
+      );
+
+      // Extract District from administrative hierarchy if available.
+      String district = '';
+      final info = json['localityInfo'] as Map<String, dynamic>?;
+      final adminList = info?['administrative'] as List<dynamic>? ?? const [];
+      for (final a in adminList.whereType<Map<String, dynamic>>()) {
+        final name = ((a['name'] as String?) ?? '').trim();
+        final desc = ((a['description'] as String?) ?? '').toLowerCase();
+        if (name.isNotEmpty && desc.contains('district')) {
+          district = _normalizeDistrict(name);
+          break;
+        }
+      }
+      if (district.isEmpty) {
+        district = _normalizeDistrict(city.isNotEmpty ? city : locality);
+      }
+      final areaName = locality.isNotEmpty ? locality : district;
+      if (areaName.isEmpty && district.isEmpty) return null;
+      return PakistanArea(
+        name: areaName,
+        district: district.isNotEmpty ? district : areaName,
+        province: province,
+        latitude: latitude,
+        longitude: longitude,
+      );
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   static String _resolveDistrictFromAddress(
     Map<String, dynamic> addr, {
     String fallback = '',
   }) {
+    // CRITICAL FOR PAKISTAN OSM:
+    // `county` = actual District (e.g. "Lakki Marwat District")
+    // `state_district` = administrative Division (e.g. "Bannu Division") -> MUST be checked LAST!
     final candidates = <String>[
-      if (addr['state_district'] is String) addr['state_district'] as String,
       if (addr['county'] is String) addr['county'] as String,
       if (addr['city'] is String) addr['city'] as String,
       if (addr['town'] is String) addr['town'] as String,
+      if (addr['state_district'] is String) addr['state_district'] as String,
       if (fallback.isNotEmpty) fallback,
     ];
     for (final raw in candidates) {
@@ -395,7 +558,13 @@ class PakistanLocationSearchService {
 
   static String _normalizeDistrict(String raw) {
     var cleaned = raw
-        .replaceAll(RegExp(r'\b(District|Division|Tehsil|Metropolitan Corporation|Cantonment)\b', caseSensitive: false), '')
+        .replaceAll(
+          RegExp(
+            r'\b(District|Division|Tehsil|Metropolitan Corporation|Cantonment)\b',
+            caseSensitive: false,
+          ),
+          '',
+        )
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
     if (cleaned.isEmpty) return raw.trim();
@@ -411,18 +580,6 @@ class PakistanLocationSearchService {
   }
 
   static String _normalizeProvince(String raw) {
-    final lower = raw.trim().toLowerCase();
-    if (lower.contains('khyber') || lower.contains('kpk')) {
-      return 'Khyber Pakhtunkhwa';
-    }
-    if (lower.contains('punjab')) return 'Punjab';
-    if (lower.contains('sindh')) return 'Sindh';
-    if (lower.contains('baloch')) return 'Balochistan';
-    if (lower.contains('islamabad')) return 'Islamabad Capital Territory';
-    if (lower.contains('gilgit')) return 'Gilgit-Baltistan';
-    if (lower.contains('kashmir') || lower.contains('azad')) {
-      return 'Azad Jammu & Kashmir';
-    }
-    return raw.trim().isNotEmpty ? raw.trim() : 'Pakistan';
+    return PakistanLocations.normalizeProvince(raw);
   }
 }

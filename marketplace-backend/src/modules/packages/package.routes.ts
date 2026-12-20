@@ -1,7 +1,8 @@
-import { PrismaClient, RoleName } from '@prisma/client';
+import { Prisma, PrismaClient, RoleName } from '@prisma/client';
 import { NextFunction, Request, Response, Router } from 'express';
 import { FirebaseAuthProvider } from '../../config/firebase';
 import {
+  AuthenticatedRequest,
   createAuthMiddleware,
   requireRole,
 } from '../../middleware/auth.middleware';
@@ -20,6 +21,24 @@ export function createPackageRouter(
   const { requireAuth } = createAuthMiddleware({ prisma, firebaseAuth });
   const service = new PackageService(prisma);
 
+  const logAdmin = async (
+    adminId: string | undefined,
+    action: string,
+    targetId: string,
+    metadata?: Record<string, unknown>,
+  ) => {
+    if (!adminId || typeof prisma.adminLog?.create !== 'function') return;
+    await prisma.adminLog.create({
+      data: {
+        adminId,
+        action,
+        targetType: 'PACKAGE',
+        targetId,
+        metadata: metadata as Prisma.InputJsonValue | undefined,
+      },
+    });
+  };
+
   router.get('/', async (_req: Request, res: Response, next: NextFunction) => {
     try {
       const items = await service.listPackages(false);
@@ -28,6 +47,34 @@ export function createPackageRouter(
       return next(err);
     }
   });
+
+  router.get(
+    '/admin',
+    requireAuth,
+    requireRole(RoleName.ADMIN, RoleName.SUPER_ADMIN),
+    async (_req: Request, res: Response, next: NextFunction) => {
+      try {
+        const items = await service.listPackages(true);
+        return sendSuccess(res, items, 'All packages fetched');
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.get(
+    '/admin',
+    requireAuth,
+    requireRole(RoleName.ADMIN, RoleName.SUPER_ADMIN),
+    async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const items = await service.listPackages(true);
+        return sendSuccess(res, items, 'All packages fetched');
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
 
   router.get(
     '/:id',
@@ -45,10 +92,14 @@ export function createPackageRouter(
     '/',
     requireAuth,
     requireRole(RoleName.ADMIN, RoleName.SUPER_ADMIN),
-    async (req: Request, res: Response, next: NextFunction) => {
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         const payload = createPackageSchema.parse(req.body ?? {});
         const created = await service.createPackage(payload);
+        await logAdmin(req.authUser?.id, 'PACKAGE_CREATED', created.id, {
+          name: created.name,
+          price: created.price,
+        });
         return sendSuccess(res, created, 'Package created', 201);
       } catch (err) {
         return next(err);
@@ -60,13 +111,14 @@ export function createPackageRouter(
     '/:id',
     requireAuth,
     requireRole(RoleName.ADMIN, RoleName.SUPER_ADMIN),
-    async (req: Request, res: Response, next: NextFunction) => {
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         const payload = updatePackageSchema.parse(req.body ?? {});
         const updated = await service.updatePackage(
           String(req.params.id),
           payload,
         );
+        await logAdmin(req.authUser?.id, 'PACKAGE_UPDATED', updated.id, payload);
         return sendSuccess(res, updated, 'Package updated');
       } catch (err) {
         return next(err);
@@ -78,9 +130,10 @@ export function createPackageRouter(
     '/:id',
     requireAuth,
     requireRole(RoleName.ADMIN, RoleName.SUPER_ADMIN),
-    async (req: Request, res: Response, next: NextFunction) => {
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         const updated = await service.deactivatePackage(String(req.params.id));
+        await logAdmin(req.authUser?.id, 'PACKAGE_DEACTIVATED', updated.id);
         return sendSuccess(res, updated, 'Package deactivated');
       } catch (err) {
         return next(err);

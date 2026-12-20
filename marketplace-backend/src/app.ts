@@ -88,10 +88,10 @@ export function createApp(deps: AppDependencies = {}) {
 
   app.use('/api/v1/auth', createAuthRouter(prisma, firebaseAuth));
   app.use('/', createShareRouter(prisma));
-  app.use('/api/v1/banners', createBannerRouter(prisma, firebaseAuth));
+  app.use('/api/v1/banners', createBannerRouter(prisma, firebaseAuth, cloudinary));
   app.use('/api/v1/users', createUserRouter(prisma, firebaseAuth, cloudinary));
   app.use('/api/v1/categories', createCategoryRouter(prisma, firebaseAuth));
-  app.use('/api/v1/locations', createLocationRouter(prisma));
+  app.use('/api/v1/locations', createLocationRouter(prisma, firebaseAuth));
   app.use('/api/v1/listings', createListingRouter(prisma, firebaseAuth));
   app.use(
     '/api/v1/listings',
@@ -108,13 +108,22 @@ export function createApp(deps: AppDependencies = {}) {
   );
   app.use('/api/v1/reports', createReportRouter(prisma, firebaseAuth));
   app.use('/api/v1/packages', createPackageRouter(prisma, firebaseAuth));
-  app.use('/api/v1/payments', createPaymentRouter(prisma, firebaseAuth));
+  app.use(
+    '/api/v1/payments',
+    createPaymentRouter(prisma, firebaseAuth, firebaseMessaging),
+  );
   app.use('/api/v1/reviews', createReviewRouter(prisma, firebaseAuth));
   app.use('/api/v1/settings', createSettingRouter(prisma, firebaseAuth));
-  app.use('/api/v1/shops', createShopRouter(prisma, firebaseAuth));
+  app.use(
+    '/api/v1/shops',
+    createShopRouter(prisma, firebaseAuth, firebaseMessaging),
+  );
   app.use('/api/v1/referrals', createReferralRouter(prisma, firebaseAuth));
   app.use('/api/v1/promotions', createPromotionRouter(prisma, firebaseAuth));
-  app.use('/api/v1/admin', createAdminRouter(prisma, firebaseAuth));
+  app.use(
+    '/api/v1/admin',
+    createAdminRouter(prisma, firebaseAuth, firebaseMessaging, cloudinary),
+  );
 
   app.use(notFoundHandler);
   app.use(errorHandler);

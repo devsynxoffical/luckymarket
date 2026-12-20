@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+import { ListingStatus, ListingVisibility, PrismaClient } from '@prisma/client';
 import { NextFunction, Request, Response, Router } from 'express';
 
 // 1x1 Laki Market green PNG fallback so /assets/promo-default.png is always a valid HTTPS PNG.
@@ -59,7 +59,12 @@ export function createShareRouter(prisma: PrismaClient): Router {
 
       const listing = id
         ? await prisma.listing.findFirst({
-            where: { id, deletedAt: null },
+            where: {
+              id,
+              deletedAt: null,
+              visibility: ListingVisibility.MARKETPLACE,
+              status: { in: [ListingStatus.APPROVED, ListingStatus.SOLD] },
+            },
             include: {
               images: {
                 orderBy: [{ isMain: 'desc' }, { sortOrder: 'asc' }],
