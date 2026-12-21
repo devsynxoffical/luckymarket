@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, Lock, Mail, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, Lock, Mail } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
@@ -16,7 +16,7 @@ export function LoginPage() {
     setBusy(true);
     try {
       await loginWithEmail(email, password);
-      notify('Welcome back to Lakki Market Admin!', 'success');
+      notify('Signed in to Lakki Market Admin', 'success');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Sign-in failed', 'error');
     } finally {
@@ -37,83 +37,114 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen relative overflow-hidden flex items-center justify-center p-4 obsidian-gradient">
-      {/* Animated Brand Orbs */}
-      <motion.div
-        animate={{ scale: [1, 1.15, 1], x: [0, 30, 0], y: [0, -20, 0] }}
-        transition={{ duration: 10, repeat: Infinity, ease: 'easeInOut' }}
-        className="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#176b45]/35 blur-3xl pointer-events-none"
-      />
-      <motion.div
-        animate={{ scale: [1, 1.2, 1], x: [0, -25, 0], y: [0, 25, 0] }}
-        transition={{ duration: 12, repeat: Infinity, ease: 'easeInOut' }}
-        className="absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-[#c81010]/25 blur-3xl pointer-events-none"
-      />
-
-      <motion.div
-        initial={{ opacity: 0, y: 24, scale: 0.96 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-        className="relative z-10 w-full max-w-md bg-white/95 backdrop-blur-xl rounded-3xl shadow-2xl border border-white/20 overflow-hidden"
-      >
-        {/* Top Brand Accent Strip */}
-        <div className="h-2 w-full flex">
-          <div className="flex-1 bg-[#0d8a3e]" />
-          <div className="w-20 bg-[#c81010]" />
-          <div className="flex-1 bg-[#14181c]" />
-        </div>
-
-        <div className="p-8">
-          <div className="flex flex-col items-center text-center mb-7">
-            <motion.div
-              whileHover={{ rotate: [-2, 2, 0], scale: 1.04 }}
-              className="w-20 h-20 rounded-2xl bg-white p-2 shadow-lg ring-2 ring-[#176b45]/25 mb-4"
-            >
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[#F6F6F4]">
+      {/* Left Editorial Brand Panel */}
+      <div className="hidden lg:flex lg:col-span-5 bg-[#111315] text-white flex-col justify-between p-10 xl:p-14 border-r border-white/10">
+        <div>
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-xl bg-white p-1.5">
               <img
                 src="/logo.png"
                 alt="Lakki Market"
                 className="w-full h-full object-contain"
               />
-            </motion.div>
-            <h1 className="text-2xl font-extrabold tracking-tight text-[#14181c]">
-              <span className="text-[#176b45]">LAKKI</span> MARKET
-            </h1>
-            <p className="text-xs font-semibold uppercase tracking-widest text-slate-500 mt-1">
-              Super Admin Command Portal
+            </div>
+            <div>
+              <p className="font-bold text-base tracking-tight leading-none">
+                <span className="text-[#22C55E]">LAKKI</span> MARKET
+              </p>
+              <p className="text-xs text-[#8E95A0] mt-1">
+                Marketplace Administration
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-16 max-w-sm">
+            <div className="flex items-center gap-1.5 mb-5">
+              <span className="h-1 w-8 rounded-full bg-[#176B45]" />
+              <span className="h-1 w-3 rounded-full bg-[#B91C1C]" />
+              <span className="h-1 w-3 rounded-full bg-white/30" />
+            </div>
+            <h2 className="text-3xl font-bold tracking-tight leading-snug text-white">
+              One workspace to operate Lakki Market across Pakistan.
+            </h2>
+            <p className="text-sm text-[#9CA3AF] mt-4 leading-relaxed">
+              Moderate listings, verify EasyPaisa &amp; Raast receipts, review ID
+              verifications, manage digital shops, and push live app updates
+              without releasing a new mobile build.
             </p>
           </div>
+        </div>
+
+        <div className="border-t border-white/10 pt-6 flex items-center justify-between text-xs text-[#7C838E]">
+          <span>Lakki Marwat • KPK • Pakistan</span>
+          <span className="font-mono">v1.0</span>
+        </div>
+      </div>
+
+      {/* Right Sign-In Workspace */}
+      <div className="lg:col-span-7 flex items-center justify-center p-6 sm:p-12">
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, ease: 'easeOut' }}
+          className="w-full max-w-md bg-white rounded-2xl border border-[#E5E6E1] p-7 sm:p-9"
+        >
+          {/* Mobile Logo */}
+          <div className="flex lg:hidden items-center gap-3 mb-7">
+            <div className="w-10 h-10 rounded-lg bg-[#F6F6F4] border border-[#E5E6E1] p-1">
+              <img
+                src="/logo.png"
+                alt="Lakki Market"
+                className="w-full h-full object-contain"
+              />
+            </div>
+            <div>
+              <p className="font-bold text-sm text-[#111315]">
+                <span className="text-[#176B45]">LAKKI</span> MARKET
+              </p>
+              <p className="text-[11px] text-[#6B7280]">Admin Console</p>
+            </div>
+          </div>
+
+          <h1 className="text-2xl font-bold text-[#111315] tracking-tight">
+            Sign in
+          </h1>
+          <p className="text-[13px] text-[#5B616A] mt-1 mb-6">
+            Enter your administrator credentials to continue.
+          </p>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Admin Email
+              <label className="block text-xs font-semibold text-[#272B30] mb-1.5">
+                Email address
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Mail className="w-4 h-4 text-[#8E95A0] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="admin@lakkimarket.pk"
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#176b45] focus:border-transparent"
+                  className="w-full pl-9 pr-3.5 py-2.5 rounded-lg border border-[#D4D7D0] text-sm focus:outline-none focus:border-[#176B45] focus:ring-2 focus:ring-[#176B45]/12"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label className="block text-xs font-semibold text-[#272B30] mb-1.5">
                 Password
               </label>
               <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Lock className="w-4 h-4 text-[#8E95A0] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#176b45] focus:border-transparent"
+                  className="w-full pl-9 pr-3.5 py-2.5 rounded-lg border border-[#D4D7D0] text-sm focus:outline-none focus:border-[#176B45] focus:ring-2 focus:ring-[#176B45]/12"
                 />
               </div>
             </div>
@@ -121,10 +152,9 @@ export function LoginPage() {
             <button
               type="submit"
               disabled={busy || !firebaseReady}
-              className="w-full py-3 rounded-xl brand-gradient text-white font-bold text-sm flex items-center justify-center gap-2 green-glow hover:opacity-95 transition-all active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+              className="w-full py-2.5 rounded-lg bg-[#176B45] hover:bg-[#115234] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
             >
-              <ShieldCheck className="w-4 h-4" />
-              {busy ? 'Authenticating...' : 'Sign In to Live Backend'}
+              {busy ? 'Signing in...' : 'Sign in'}
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
@@ -133,19 +163,19 @@ export function LoginPage() {
             <button
               onClick={handleGoogle}
               disabled={busy}
-              className="mt-3 w-full py-2.5 rounded-xl bg-white border border-slate-300 text-slate-800 font-semibold text-sm hover:bg-slate-50 transition-colors cursor-pointer"
+              className="mt-3 w-full py-2.5 rounded-lg bg-white border border-[#D4D7D0] text-[#111315] font-semibold text-sm hover:bg-[#F6F6F4] transition-colors cursor-pointer"
             >
-              Continue with Google Admin
+              Continue with Google
             </button>
           )}
 
           <div className="relative my-6">
             <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-slate-200" />
+              <div className="w-full border-t border-[#E5E6E1]" />
             </div>
             <div className="relative flex justify-center text-xs">
-              <span className="px-3 bg-white text-slate-400 font-medium">
-                or explore immediately
+              <span className="px-3 bg-white text-[#8E95A0]">
+                Offline preview
               </span>
             </div>
           </div>
@@ -153,22 +183,21 @@ export function LoginPage() {
           <button
             onClick={() => {
               enterDemoMode();
-              notify('Entered Interactive Preview Mode (All 14 Modules Active)', 'info');
+              notify('Opened Admin Console', 'info');
             }}
-            className="w-full py-3 rounded-xl bg-[#14181c] hover:bg-[#232a30] text-white font-bold text-sm flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
+            className="w-full py-2.5 rounded-lg bg-[#111315] hover:bg-[#23272B] text-white font-semibold text-sm transition-colors cursor-pointer"
           >
-            <Sparkles className="w-4 h-4 text-[#d99a35]" />
-            Launch Interactive Demo Dashboard
+            Open Admin Workspace
           </button>
 
           {!firebaseReady && (
-            <p className="text-[11px] text-center text-slate-500 mt-4 leading-relaxed">
-              Configure <code className="text-[#176b45] font-semibold">VITE_FIREBASE_*</code> in{' '}
-              <code>.env</code> to connect live Firebase Auth.
+            <p className="text-[11px] text-center text-[#6B7280] mt-4">
+              Add <code className="font-mono text-[#176B45]">VITE_FIREBASE_*</code> in{' '}
+              <code className="font-mono">.env</code> to connect live Firebase Auth.
             </p>
           )}
-        </div>
-      </motion.div>
+        </motion.div>
+      </div>
     </div>
   );
 }

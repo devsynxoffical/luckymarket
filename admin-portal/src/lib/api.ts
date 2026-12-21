@@ -42,6 +42,12 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
   return headers;
 }
 
+function emitCountsChanged() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('admin:counts-changed'));
+  }
+}
+
 async function request<T>(
   method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   path: string,
@@ -56,6 +62,9 @@ async function request<T>(
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(json?.message || `Request failed (${res.status})`);
+  }
+  if (method !== 'GET') {
+    emitCountsChanged();
   }
   return json.data as T;
 }
@@ -179,6 +188,7 @@ export const adminApi = {
     if (demoMode) {
       const item = demoStore.listings.find((l) => l.id === id);
       if (item) item.status = payload.status as AdminListing['status'];
+      emitCountsChanged();
       return item;
     }
     return request('PATCH', `/api/v1/admin/listings/${id}/moderate`, payload);
@@ -190,6 +200,7 @@ export const adminApi = {
         const item = demoStore.listings.find((l) => l.id === id);
         if (item) item.status = payload.status as AdminListing['status'];
       }
+      emitCountsChanged();
       return { processed: payload.listingIds.length, succeeded: payload.listingIds.length, failed: 0 };
     }
     return request('POST', '/api/v1/admin/listings/bulk-moderate', payload);
@@ -287,6 +298,7 @@ export const adminApi = {
           s.subscriptionExpiresAt = new Date(Date.now() + 30 * 86400000).toISOString();
         }
       }
+      emitCountsChanged();
       return s;
     }
     return request('PATCH', `/api/v1/shops/${id}/review`, payload);
@@ -339,6 +351,7 @@ export const adminApi = {
     if (demoMode) {
       const v = demoStore.shopVerifications.find((x) => x.shopId === shopId);
       if (v) v.status = payload.status;
+      emitCountsChanged();
       return v;
     }
     return request('PATCH', `/api/v1/admin/shops/${shopId}/verification`, payload);
@@ -348,6 +361,7 @@ export const adminApi = {
     if (demoMode) {
       const v = demoStore.userVerifications.find((x) => x.userId === userId);
       if (v) v.status = payload.status;
+      emitCountsChanged();
       return v;
     }
     return request('PATCH', `/api/v1/admin/users/${userId}/verification`, payload);
@@ -376,6 +390,7 @@ export const adminApi = {
         p.rejectionReason = payload.status === 'REJECTED' ? (payload.note || null) : null;
         p.verifiedAt = new Date().toISOString();
       }
+      emitCountsChanged();
       return p;
     }
     return request('PATCH', `/api/v1/admin/payments/${id}`, payload);
@@ -581,6 +596,7 @@ export const adminApi = {
         r.status = payload.status as AdminReport['status'];
         r.resolutionNote = payload.resolutionNote;
       }
+      emitCountsChanged();
       return r;
     }
     return request('PATCH', `/api/v1/admin/reports/${type}/${id}`, payload);

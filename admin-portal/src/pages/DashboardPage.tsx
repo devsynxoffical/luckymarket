@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import {
   Area,
   AreaChart,
@@ -13,21 +12,20 @@ import {
   YAxis,
 } from 'recharts';
 import {
-  ArrowUpRight,
+  ArrowRight,
   BadgeCheck,
   Clock,
   CreditCard,
   Flag,
   RefreshCw,
   ShoppingBag,
-  Sparkles,
   Store,
   Users,
 } from 'lucide-react';
 import { adminApi } from '../lib/api';
 import { useToast } from '../context/ToastContext';
 import type { DashboardStats } from '../types/admin';
-import { Button, Card, PageShell, StatCard } from '../components/ui';
+import { AnimatedNumber, Button, Card, PageShell } from '../components/ui';
 
 const revenueTrend = [
   { day: 'Mon', revenue: 1450, ads: 34 },
@@ -51,7 +49,7 @@ export function DashboardPage() {
       const data = await adminApi.getDashboard();
       setStats(data);
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to load dashboard', 'error');
+      notify(err instanceof Error ? err.message : 'Failed to load overview', 'error');
     } finally {
       setLoading(false);
     }
@@ -66,7 +64,7 @@ export function DashboardPage() {
     try {
       const res = await adminApi.runExpiryChecks();
       notify(
-        `Expiry job done: ${res.expiredCount ?? 0} shops, ${res.expiredListingsCount ?? 0} listings, ${res.expiredPromotionsCount ?? 0} promotions expired.`,
+        `Expiry check completed: ${res.expiredCount ?? 0} shops, ${res.expiredListingsCount ?? 0} listings, ${res.expiredPromotionsCount ?? 0} promotions.`,
         'success',
       );
       void load();
@@ -87,211 +85,242 @@ export function DashboardPage() {
       ]
     : [];
 
+  const queues = [
+    {
+      to: '/listings',
+      label: 'Ads awaiting review',
+      count: (stats?.listings.pending ?? 0) + (stats?.listings.pendingPayment ?? 0),
+      icon: ShoppingBag,
+      urgent: (stats?.listings.pending ?? 0) > 0,
+    },
+    {
+      to: '/payments',
+      label: 'Receipts to verify',
+      count: stats?.payments.pending ?? 0,
+      icon: CreditCard,
+      urgent: (stats?.payments.pending ?? 0) > 0,
+    },
+    {
+      to: '/verifications',
+      label: 'ID verifications',
+      count: stats?.verifications.totalPending ?? 0,
+      icon: BadgeCheck,
+      urgent: (stats?.verifications.totalPending ?? 0) > 0,
+    },
+    {
+      to: '/reports',
+      label: 'Open abuse reports',
+      count:
+        (stats?.reports.openListingReports ?? 0) +
+        (stats?.reports.openUserReports ?? 0) +
+        (stats?.reports.openShopReports ?? 0),
+      icon: Flag,
+      urgent:
+        (stats?.reports.openListingReports ?? 0) +
+          (stats?.reports.openUserReports ?? 0) +
+          (stats?.reports.openShopReports ?? 0) >
+        0,
+    },
+  ];
+
   return (
     <PageShell
-      title="Executive Command Center"
-      subtitle="Real-time overview of Lakki Market users, listings, shops, KYC, and PKR revenue."
+      title="Overview"
+      subtitle="Marketplace activity, pending verifications, and PKR billing summary."
       actions={
         <>
           <Button variant="outline" onClick={() => void load()} disabled={loading}>
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </Button>
           <Button variant="dark" onClick={handleRunExpiry} disabled={runningJob}>
-            <Clock className="w-4 h-4 text-[#d99a35]" />
-            {runningJob ? 'Running Checks...' : 'Run Expiry Scheduler'}
+            <Clock className="w-3.5 h-3.5" />
+            {runningJob ? 'Running...' : 'Run Expiry Check'}
           </Button>
         </>
       }
     >
-      {/* Top KPI Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatCard
-          label="Total Verified Revenue"
-          value={stats?.payments.totalVerifiedRevenuePkr ?? 0}
-          prefix="PKR "
-          subtext={`${stats?.payments.verified ?? 0} verified • ${stats?.payments.pending ?? 0} pending receipts`}
-          icon={CreditCard}
-          accent="green"
-          delay={0.02}
-        />
-        <StatCard
-          label="Total Users"
-          value={stats?.users.total ?? 0}
-          subtext={`${stats?.users.verified ?? 0} verified • ${stats?.users.suspended ?? 0} suspended`}
-          icon={Users}
-          accent="obsidian"
-          delay={0.07}
-        />
-        <StatCard
-          label="Total Listings"
-          value={stats?.listings.total ?? 0}
-          subtext={`${stats?.listings.approved ?? 0} live • ${stats?.listings.pending ?? 0} pending moderation`}
-          icon={ShoppingBag}
-          accent="amber"
-          delay={0.12}
-        />
-        <StatCard
-          label="Active Digital Shops"
-          value={stats?.shops.active ?? 0}
-          subtext={`${stats?.shops.pending ?? 0} pending approval • ${stats?.shops.expiringSoon ?? 0} expiring soon`}
-          icon={Store}
-          accent="crimson"
-          delay={0.17}
-        />
-      </div>
-
-      {/* Action Queues Banner */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {[
-          {
-            to: '/listings',
-            label: 'Pending Ads Moderation',
-            count: (stats?.listings.pending ?? 0) + (stats?.listings.pendingPayment ?? 0),
-            icon: ShoppingBag,
-            urgent: (stats?.listings.pending ?? 0) > 0,
-          },
-          {
-            to: '/payments',
-            label: 'Pending Payment Receipts',
-            count: stats?.payments.pending ?? 0,
-            icon: CreditCard,
-            urgent: (stats?.payments.pending ?? 0) > 0,
-          },
-          {
-            to: '/verifications',
-            label: 'Pending KYC Reviews',
-            count: stats?.verifications.totalPending ?? 0,
-            icon: BadgeCheck,
-            urgent: (stats?.verifications.totalPending ?? 0) > 0,
-          },
-          {
-            to: '/reports',
-            label: 'Open Abuse Reports',
-            count:
-              (stats?.reports.openListingReports ?? 0) +
-              (stats?.reports.openUserReports ?? 0) +
-              (stats?.reports.openShopReports ?? 0),
-            icon: Flag,
-            urgent:
-              (stats?.reports.openListingReports ?? 0) +
-                (stats?.reports.openUserReports ?? 0) +
-                (stats?.reports.openShopReports ?? 0) >
-              0,
-          },
-        ].map((q, idx) => {
-          const Icon = q.icon;
-          return (
-            <motion.div
-              key={q.to}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.2 + idx * 0.05 }}
-            >
-              <Link
-                to={q.to}
-                className="group flex items-center justify-between p-4 rounded-2xl bg-white border border-slate-200/80 hover:border-[#176b45] shadow-sm hover:shadow-md transition-all"
-              >
-                <div className="flex items-center gap-3">
-                  <div
-                    className={`p-2.5 rounded-xl ${
-                      q.urgent
-                        ? 'bg-[#c81010]/10 text-[#c81010]'
-                        : 'bg-[#176b45]/10 text-[#176b45]'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold text-slate-500">
-                      {q.label}
-                    </p>
-                    <p className="text-xl font-extrabold text-[#14181c]">
-                      {q.count}
-                    </p>
-                  </div>
+      {/* Unified Financial-Ledger KPI Strip */}
+      <Card className="overflow-hidden">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E5E6E1]">
+          {[
+            {
+              label: 'Verified Revenue',
+              value: stats?.payments.totalVerifiedRevenuePkr ?? 0,
+              prefix: 'PKR ',
+              meta: `${stats?.payments.verified ?? 0} verified • ${stats?.payments.pending ?? 0} pending`,
+              icon: CreditCard,
+            },
+            {
+              label: 'Registered Users',
+              value: stats?.users.total ?? 0,
+              meta: `${stats?.users.verified ?? 0} verified • ${stats?.users.suspended ?? 0} suspended`,
+              icon: Users,
+            },
+            {
+              label: 'Marketplace Listings',
+              value: stats?.listings.total ?? 0,
+              meta: `${stats?.listings.approved ?? 0} live • ${stats?.listings.featured ?? 0} featured`,
+              icon: ShoppingBag,
+            },
+            {
+              label: 'Active Digital Shops',
+              value: stats?.shops.active ?? 0,
+              meta: `${stats?.shops.pending ?? 0} pending • ${stats?.shops.expiringSoon ?? 0} expiring in 7d`,
+              icon: Store,
+            },
+          ].map((metric) => {
+            const Icon = metric.icon;
+            return (
+              <div key={metric.label} className="p-5">
+                <div className="flex items-center justify-between text-xs font-medium text-[#5B616A]">
+                  <span>{metric.label}</span>
+                  <Icon className="w-4 h-4 text-[#8E95A0]" />
                 </div>
-                <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-[#176b45] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-              </Link>
-            </motion.div>
-          );
-        })}
-      </div>
+                <p className="text-2xl font-bold text-[#111315] mt-2 tracking-tight tabular-nums">
+                  <AnimatedNumber value={metric.value} prefix={metric.prefix} />
+                </p>
+                <p className="text-[12px] text-[#6B7280] mt-1">{metric.meta}</p>
+              </div>
+            );
+          })}
+        </div>
+      </Card>
 
-      {/* Charts Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="lg:col-span-2 p-6">
-          <div className="flex items-center justify-between mb-5">
+      {/* Workbench: Revenue Chart (Left) + Needs Attention Queue (Right) */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <Card className="lg:col-span-2 p-5">
+          <div className="flex items-center justify-between mb-4">
             <div>
-              <h2 className="text-base font-bold text-[#14181c]">
-                Weekly Revenue & Ad Velocity
+              <h2 className="text-sm font-bold text-[#111315]">
+                Weekly Revenue (PKR)
               </h2>
-              <p className="text-xs text-slate-500">
-                PKR collections across paid ads, featured boosts & shop subscriptions
+              <p className="text-xs text-[#6B7280]">
+                Paid ads, featured boosts &amp; monthly shop renewals
               </p>
             </div>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#176b45]/10 text-[#176b45]">
-              <Sparkles className="w-3.5 h-3.5" />
-              {stats?.promotions.active ?? 0} Active Boosts
+            <span className="text-xs font-mono font-medium text-[#176B45] bg-[#EDF5F0] px-2.5 py-1 rounded-md">
+              {stats?.promotions.active ?? 0} active boosts
             </span>
           </div>
-          <div className="h-72 w-full">
+          <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={revenueTrend}>
                 <defs>
-                  <linearGradient id="brandGreenFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#176b45" stopOpacity={0.35} />
-                    <stop offset="95%" stopColor="#176b45" stopOpacity={0.02} />
+                  <linearGradient id="emeraldMuted" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#176B45" stopOpacity={0.18} />
+                    <stop offset="95%" stopColor="#176B45" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="day" stroke="#64748b" fontSize={12} />
-                <YAxis stroke="#64748b" fontSize={12} />
+                <CartesianGrid strokeDasharray="2 4" stroke="#ECEEE9" vertical={false} />
+                <XAxis dataKey="day" stroke="#8E95A0" fontSize={11} tickLine={false} axisLine={false} />
+                <YAxis stroke="#8E95A0" fontSize={11} tickLine={false} axisLine={false} />
                 <Tooltip
                   contentStyle={{
-                    borderRadius: 14,
-                    border: '1px solid #e2e8f0',
-                    boxShadow: '0 10px 25px -5px rgba(0,0,0,0.1)',
+                    borderRadius: 10,
+                    border: '1px solid #E5E6E1',
+                    boxShadow: '0 4px 16px rgba(0,0,0,0.06)',
+                    fontSize: 12,
                   }}
                 />
                 <Area
                   type="monotone"
                   dataKey="revenue"
                   name="Revenue (PKR)"
-                  stroke="#176b45"
-                  strokeWidth={3}
-                  fill="url(#brandGreenFill)"
+                  stroke="#176B45"
+                  strokeWidth={2}
+                  fill="url(#emeraldMuted)"
                 />
               </AreaChart>
             </ResponsiveContainer>
           </div>
         </Card>
 
-        <Card className="p-6">
-          <h2 className="text-base font-bold text-[#14181c]">
-            Listings Status Distribution
-          </h2>
-          <p className="text-xs text-slate-500 mb-5">
-            Live breakdown of marketplace inventory
-          </p>
-          <div className="h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={listingBreakdown} layout="vertical">
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis type="number" stroke="#64748b" fontSize={12} />
-                <YAxis dataKey="name" type="category" stroke="#14181c" fontSize={12} width={76} />
-                <Tooltip
-                  contentStyle={{
-                    borderRadius: 12,
-                    border: '1px solid #e2e8f0',
-                  }}
-                />
-                <Bar dataKey="count" fill="#176b45" radius={[0, 8, 8, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+        {/* Needs Attention Action List */}
+        <Card className="p-5 flex flex-col justify-between">
+          <div>
+            <h2 className="text-sm font-bold text-[#111315]">Needs Attention</h2>
+            <p className="text-xs text-[#6B7280] mb-4">
+              Pending items waiting for admin review
+            </p>
+            <div className="divide-y divide-[#ECEEE9]">
+              {queues.map((q) => {
+                const Icon = q.icon;
+                return (
+                  <Link
+                    key={q.to}
+                    to={q.to}
+                    className="group py-3 flex items-center justify-between gap-3 hover:bg-[#FAFAF8] -mx-2 px-2 rounded-lg transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Icon className="w-4 h-4 text-[#5B616A] shrink-0" />
+                      <span className="text-[13px] font-medium text-[#111315] truncate">
+                        {q.label}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        className={`font-mono text-xs font-semibold px-2 py-0.5 rounded-md tabular-nums ${
+                          q.urgent
+                            ? 'bg-[#FEF2F2] text-[#B91C1C]'
+                            : 'bg-[#F4F5F2] text-[#5B616A]'
+                        }`}
+                      >
+                        {q.count}
+                      </span>
+                      <ArrowRight className="w-3.5 h-3.5 text-[#9CA3AF] group-hover:text-[#111315] group-hover:translate-x-0.5 transition-all" />
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="pt-4 mt-4 border-t border-[#ECEEE9] flex items-center justify-between text-xs text-[#6B7280]">
+            <span>All queues synced with backend</span>
+            <Link to="/audit-logs" className="font-semibold text-[#176B45] hover:underline">
+              Audit Logs
+            </Link>
           </div>
         </Card>
       </div>
+
+      {/* Inventory Breakdown */}
+      <Card className="p-5">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h2 className="text-sm font-bold text-[#111315]">
+              Inventory by Status
+            </h2>
+            <p className="text-xs text-[#6B7280]">
+              Current distribution of marketplace &amp; shop listings
+            </p>
+          </div>
+          <Link
+            to="/listings"
+            className="text-xs font-semibold text-[#176B45] hover:underline"
+          >
+            Manage Listings →
+          </Link>
+        </div>
+        <div className="h-52 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={listingBreakdown}>
+              <CartesianGrid strokeDasharray="2 4" stroke="#ECEEE9" vertical={false} />
+              <XAxis dataKey="name" stroke="#5B616A" fontSize={12} tickLine={false} axisLine={false} />
+              <YAxis stroke="#8E95A0" fontSize={11} tickLine={false} axisLine={false} />
+              <Tooltip
+                contentStyle={{
+                  borderRadius: 10,
+                  border: '1px solid #E5E6E1',
+                  fontSize: 12,
+                }}
+              />
+              <Bar dataKey="count" fill="#176B45" radius={[6, 6, 0, 0]} maxBarSize={48} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </Card>
     </PageShell>
   );
 }

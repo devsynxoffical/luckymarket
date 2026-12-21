@@ -445,6 +445,44 @@ class AppState extends ChangeNotifier {
         PakistanLocations.mergeRemoteLocations(locRes.data as List<dynamic>);
       }
 
+      if (_isLoggedIn) {
+        final notifRes = await _api.get('/api/v1/notifications');
+        if (notifRes.ok && notifRes.data is Map<String, dynamic>) {
+          final items =
+              (notifRes.data as Map<String, dynamic>)['items'] as List<dynamic>? ??
+                  const [];
+          if (items.isNotEmpty) {
+            final remoteNotifs = items.whereType<Map<String, dynamic>>().map((n) {
+              final typeStr = ((n['type'] as String?) ?? '').toUpperCase();
+              final kind = typeStr.contains('PAYMENT')
+                  ? NotificationKind.payment
+                  : typeStr.contains('APPROVED')
+                      ? NotificationKind.approved
+                      : typeStr.contains('REJECTED')
+                          ? NotificationKind.rejected
+                          : typeStr.contains('MESSAGE')
+                              ? NotificationKind.message
+                              : NotificationKind.account;
+              return AppNotification(
+                id: (n['id'] as String?) ?? 'n_rem_${DateTime.now().millisecondsSinceEpoch}',
+                title: (n['title'] as String?) ?? 'Notification',
+                body: (n['body'] as String?) ?? '',
+                time: ((n['createdAt'] as String?) ?? '').length >= 10
+                    ? (n['createdAt'] as String).substring(0, 10)
+                    : 'Recent',
+                kind: kind,
+                isUnread: n['isRead'] != true,
+              );
+            }).toList();
+            final remoteIds = remoteNotifs.map((e) => e.id).toSet();
+            _notifications = [
+              ...remoteNotifs,
+              ..._notifications.where((e) => !remoteIds.contains(e.id)),
+            ];
+          }
+        }
+      }
+
       notifyListeners();
     } catch (_) {
       // Keep local fallback seamlessly if offline.
@@ -962,6 +1000,26 @@ class AppState extends ChangeNotifier {
           userEmail: _userEmail,
         ),
       );
+      if (BackendConfig.isApiEnabled) {
+        unawaited(
+          _api.patch(
+            '/api/v1/users/me',
+            body: {
+              'name': _userName,
+              if (_userPhone.isNotEmpty) 'phone': _userPhone,
+              'settings': {
+                'language': _isUrdu ? 'ur' : 'en',
+                'themeMode': _themeMode == ThemeMode.dark
+                    ? 'dark'
+                    : _themeMode == ThemeMode.system
+                        ? 'system'
+                        : 'light',
+                'notificationsEnabled': _notificationsEnabled,
+              },
+            },
+          ),
+        );
+      }
     }
     notifyListeners();
   }
@@ -1473,8 +1531,31 @@ class AppState extends ChangeNotifier {
       status: PaymentVerificationStatus.pending,
       createdAtMs: nowMs,
     );
+    if (BackendConfig.isApiEnabled) {
+      unawaited(
+        _api.post(
+          '/api/v1/payments/ad-receipt',
+          body: {
+            'listingId': listingId,
+            if (hasRef) 'referenceCode': referenceCode.trim(),
+            if (hasReceipt) 'proofUrl': receiptPath.trim(),
+          },
+        ),
+      );
+    }
     _payments = [tx, ..._payments];
     unawaited(_backend.savePayments(_payments));
+    if (BackendConfig.isApiEnabled) {
+      unawaited(
+        _api.post(
+          '/api/v1/shops/me/renew',
+          body: {
+            'referenceCode': referenceCode.trim(),
+            'proofUrl': receiptPath.trim(),
+          },
+        ),
+      );
+    }
     _notifications = [
       AppNotification(
         id: 'n_rec_$nowMs',
@@ -2381,6 +2462,23 @@ class AppState extends ChangeNotifier {
     );
     _shops = [shop, ..._shops];
     unawaited(_backend.saveShops(_shops));
+    if (BackendConfig.isApiEnabled) {
+      unawaited(
+        _api.post(
+          '/api/v1/shops',
+          body: {
+            'name': shop.name,
+            'category': shop.category,
+            'city': shop.city,
+            if (shop.address != null) 'address': shop.address,
+            'description': shop.description,
+            'contactPhone': shop.contactNumber,
+            if (hasReceipt) 'referenceCode': paymentReferenceCode.trim(),
+            if (hasReceipt) 'proofUrl': paymentReceiptPath.trim(),
+          },
+        ),
+      );
+    }
 
     if (hasReceipt) {
       final tx = PaymentTransactionRecord(
@@ -2495,6 +2593,17 @@ class AppState extends ChangeNotifier {
     );
     _payments = [tx, ..._payments];
     unawaited(_backend.savePayments(_payments));
+    if (BackendConfig.isApiEnabled) {
+      unawaited(
+        _api.post(
+          '/api/v1/shops/me/renew',
+          body: {
+            'referenceCode': referenceCode.trim(),
+            'proofUrl': receiptPath.trim(),
+          },
+        ),
+      );
+    }
     _notifications = [
       AppNotification(
         id: 'n_ren_$nowMs',
@@ -2664,6 +2773,14 @@ class AppState extends ChangeNotifier {
       'cnicBackKey': 'private/kyc/$shopId/cnic-back/${paths[1]}',
       'selfieKey': 'private/kyc/$shopId/selfie/${paths[2]}',
     };
+    if (BackendConfig.isApiEnabled) {
+      unawaited(
+        _api.post(
+          '/api/v1/shops/me/verification',
+          body: _privateShopVerificationDocs[shopId]!,
+        ),
+      );
+    }
 
     _shops[index] = shop.copyWith(
       verificationStatus: ShopVerificationStatus.pending,
@@ -2756,6 +2873,14 @@ class AppState extends ChangeNotifier {
       'cnicBackKey': 'private/kyc/users/$_userId/cnic-back/${paths[1]}',
       'selfieKey': 'private/kyc/users/$_userId/selfie/${paths[2]}',
     };
+    if (BackendConfig.isApiEnabled) {
+      unawaited(
+        _api.post(
+          '/api/v1/users/me/verification',
+          body: _privateUserVerificationDocs[_userId]!,
+        ),
+      );
+    }
     _userVerificationStatus = ShopVerificationStatus.pending;
     _userVerificationRejectionReason = null;
 

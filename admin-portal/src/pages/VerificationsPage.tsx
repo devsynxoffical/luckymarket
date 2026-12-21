@@ -23,7 +23,7 @@ export function VerificationsPage() {
           : await adminApi.listUserVerifications({ status: status || undefined });
       setItems(res.items);
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to load KYC queue', 'error');
+      notify(err instanceof Error ? err.message : 'Failed to load verification queue', 'error');
     } finally {
       setLoading(false);
     }
@@ -50,16 +50,16 @@ export function VerificationsPage() {
           rejectionReason,
         });
       }
-      notify(`KYC marked ${nextStatus}`, 'success');
+      notify(`ID Verification marked ${nextStatus}`, 'success');
       void load();
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'KYC review failed', 'error');
+      notify(err instanceof Error ? err.message : 'Verification review failed', 'error');
     }
   };
 
   return (
     <PageShell
-      title="KYC Identity Verification Queue"
+      title="ID Verification Queue"
       subtitle="Inspect private CNIC Front, CNIC Back & Selfie submissions to grant blue verification ticks."
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -103,7 +103,7 @@ export function VerificationsPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {loading ? (
           <Card className="p-8 text-center text-slate-500 lg:col-span-2">
-            Loading KYC submissions...
+            Loading verification submissions...
           </Card>
         ) : items.length === 0 ? (
           <Card className="p-8 text-center text-slate-500 lg:col-span-2">
@@ -174,7 +174,7 @@ export function VerificationsPage() {
       <Modal
         open={Boolean(rejectItem)}
         onClose={() => setRejectItem(null)}
-        title="Reject KYC Verification"
+        title="Reject ID Verification"
       >
         <div className="flex items-center gap-2 text-xs text-amber-800 bg-amber-50 p-3 rounded-xl mb-3">
           <ShieldAlert className="w-4 h-4 shrink-0" />
