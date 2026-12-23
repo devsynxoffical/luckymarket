@@ -9,6 +9,30 @@ abstract final class AppTheme {
   static const String logoAsset = 'assets/images/logo.png';
   static const String onboardingBikeAsset = 'assets/images/onboarding_bike.jpg';
 
+  /// Theme-aware system bar style matching normal screen headers and scaffolds.
+  static SystemUiOverlayStyle systemUiOverlayStyleFor(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final navBg = theme.scaffoldBackgroundColor;
+    return isDark
+        ? SystemUiOverlayStyle(
+            statusBarColor: AppColors.black,
+            statusBarIconBrightness: Brightness.light,
+            statusBarBrightness: Brightness.dark,
+            systemNavigationBarColor: navBg,
+            systemNavigationBarDividerColor: navBg,
+            systemNavigationBarIconBrightness: Brightness.light,
+          )
+        : SystemUiOverlayStyle(
+            statusBarColor: AppColors.warmWhite,
+            statusBarIconBrightness: Brightness.dark,
+            statusBarBrightness: Brightness.light,
+            systemNavigationBarColor: navBg,
+            systemNavigationBarDividerColor: navBg,
+            systemNavigationBarIconBrightness: Brightness.dark,
+          );
+  }
+
   static const ColorScheme colorScheme = ColorScheme(
     brightness: Brightness.light,
     primary: AppColors.primaryGreen,
@@ -96,6 +120,9 @@ abstract final class AppTheme {
           statusBarColor: AppColors.warmWhite,
           statusBarIconBrightness: Brightness.dark,
           statusBarBrightness: Brightness.light,
+          systemNavigationBarColor: AppColors.warmWhite,
+          systemNavigationBarDividerColor: AppColors.warmWhite,
+          systemNavigationBarIconBrightness: Brightness.dark,
         ),
         iconTheme: IconThemeData(color: AppColors.charcoal),
         titleTextStyle: TextStyle(
@@ -233,6 +260,9 @@ abstract final class AppTheme {
           statusBarColor: AppColors.black,
           statusBarIconBrightness: Brightness.light,
           statusBarBrightness: Brightness.dark,
+          systemNavigationBarColor: AppColors.black,
+          systemNavigationBarDividerColor: AppColors.black,
+          systemNavigationBarIconBrightness: Brightness.light,
         ),
         iconTheme: IconThemeData(color: AppColors.white),
         titleTextStyle: TextStyle(

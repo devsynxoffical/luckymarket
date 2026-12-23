@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../widgets/brand_widgets.dart';
 import 'create_account_screen.dart';
 import 'main_shell_screen.dart';
@@ -89,8 +91,10 @@ class _SignInScreenState extends State<SignInScreen> {
     final onSurface = Theme.of(context).colorScheme.onSurface;
     final onSurfaceVariant = Theme.of(context).colorScheme.onSurfaceVariant;
 
-    return Scaffold(
-      body: Stack(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.systemUiOverlayStyleFor(context),
+      child: Scaffold(
+        body: Stack(
         children: [
           Positioned(
             top: -105,
@@ -130,17 +134,17 @@ class _SignInScreenState extends State<SignInScreen> {
                     autovalidateMode: AutovalidateMode.onUserInteraction,
                     child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Center(
                       child: Column(
                         children: [
                           Image.asset(
                             'assets/images/logo.png',
-                            height: 116,
+                            height: 140,
                             fit: BoxFit.contain,
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 4),
                           Text(
                             'Buy and sell with confidence',
                             textAlign: TextAlign.center,
@@ -152,6 +156,7 @@ class _SignInScreenState extends State<SignInScreen> {
                         ],
                       ),
                     ),
+                    const SizedBox(height: 16),
                     Column(
                       children: [
                         Text(
@@ -172,6 +177,7 @@ class _SignInScreenState extends State<SignInScreen> {
                             color: onSurfaceVariant,
                           ),
                         ),
+                        const SizedBox(height: 14),
                       ],
                     ),
                     Column(
@@ -437,6 +443,7 @@ class _SignInScreenState extends State<SignInScreen> {
         ),
       ),
     ],
+  ),
   ),
 );
   }

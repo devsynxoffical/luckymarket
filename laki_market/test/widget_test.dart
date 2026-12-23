@@ -2166,6 +2166,91 @@ void main() {
         isTrue,
       );
     });
+
+    testWidgets(
+        'Audit gaps: Chat auto-scroll, Post Details translation/dividers & Shop View Posts removal',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final state = AppState();
+      await state.initialize();
+      await state.signIn(name: 'Tester Khan');
+
+      // 1. Chat Details auto-scrolls and attaches ScrollController
+      if (state.chats.isNotEmpty) {
+        final thread = state.chats.first;
+        await tester.pumpWidget(
+          wrap(state, ChatDetailsScreen(threadId: thread.id)),
+        );
+        await tester.pumpAndSettle();
+
+        final listView = tester.widget<ListView>(find.byType(ListView).first);
+        expect(listView.controller, isNotNull);
+
+        await tester.enterText(
+          find.byType(TextField).last,
+          'Audit test latest message',
+        );
+        await tester.tap(find.byIcon(Icons.send_rounded));
+        await tester.pumpAndSettle();
+        expect(find.text('Audit test latest message'), findsOneWidget);
+      }
+
+      // 2. Post Details: Show Translation in Price row + dividers + View Posts on normal post
+      final normalListing = state.activeListings.firstWhere(
+        (e) => !e.isShopOnly && e.category != 'Announcement',
+      );
+      await tester.pumpWidget(
+        wrap(state, ListingDetailsScreen(listing: normalListing)),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Show Translation'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Show Translation'), findsOneWidget);
+      expect(find.byType(Divider), findsAtLeastNWidgets(2));
+      await tester.scrollUntilVisible(
+        find.text('View Posts'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('View Posts'), findsOneWidget);
+
+      // 3. Shop listing hides View Posts and keeps View Shop
+      final shopId =
+          state.publicShops.isNotEmpty ? state.publicShops.first.id : 'shop_demo_1';
+      final shopListing = ListingItem(
+        id: 'shop_prod_audit_1',
+        title: 'Shop Product Audit',
+        pricePkr: 5000,
+        category: 'Mobiles',
+        subcategory: 'Mobile Phones',
+        province: 'KPK',
+        district: 'Lakki Marwat',
+        area: 'Lakki City',
+        timeAgo: 'Just now',
+        postedLabel: 'Just now',
+        sellerName: 'Test Shop',
+        sellerPhone: '03001234567',
+        sellerSince: '2025',
+        description: 'Shop product description.',
+        images: const ['assets/images/products/iphone_14.jpg'],
+        visibility: ListingVisibility.shopOnly,
+        shopId: shopId,
+      );
+      await tester.pumpWidget(
+        wrap(state, ListingDetailsScreen(listing: shopListing)),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('View Shop'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('View Posts'), findsNothing);
+      expect(find.text('View Shop'), findsOneWidget);
+    });
   });
 }
 

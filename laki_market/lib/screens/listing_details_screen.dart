@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../config/backend_config.dart';
 import '../l10n/app_localizations.dart';
@@ -11,6 +12,7 @@ import '../services/api_client.dart';
 import '../services/share_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../widgets/banner_slider.dart';
 import '../widgets/brand_widgets.dart';
 import '../widgets/main_widgets.dart';
@@ -334,8 +336,10 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
     final onSurface = Theme.of(context).colorScheme.onSurface;
     final onSurfaceVariant = Theme.of(context).colorScheme.onSurfaceVariant;
 
-    return Scaffold(
-      body: SafeArea(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.systemUiOverlayStyleFor(context),
+      child: Scaffold(
+        body: SafeArea(
         child: Column(
           children: [
             Padding(
@@ -560,9 +564,59 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                                 ),
                               ),
                             ),
+                            const SizedBox(width: 8),
+                            InkWell(
+                              onTap: _translating
+                                  ? null
+                                  : () => _toggleTranslation(item),
+                              borderRadius: BorderRadius.circular(6),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 2,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (_translating)
+                                      const SizedBox(
+                                        width: 12,
+                                        height: 12,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 1.8,
+                                        ),
+                                      )
+                                    else
+                                      const Icon(
+                                        Icons.translate,
+                                        size: 14,
+                                        color: AppColors.primaryGreen,
+                                      ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      _showTranslated
+                                          ? 'Show Original Text'
+                                          : 'Show Translation',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.primaryGreen,
+                                        decoration: TextDecoration.underline,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ],
                         ),
-                        const SizedBox(height: 8),
+                        Divider(
+                          height: 18,
+                          thickness: 0.6,
+                          color: Theme.of(context)
+                              .dividerColor
+                              .withValues(alpha: 0.45),
+                        ),
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -609,49 +663,6 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                               icon: Icons.visibility_outlined,
                               label:
                                   '${state.viewsFor(item.id) > 0 ? state.viewsFor(item.id) : 1} views',
-                            ),
-                            InkWell(
-                              onTap: _translating
-                                  ? null
-                                  : () => _toggleTranslation(item),
-                              borderRadius: BorderRadius.circular(6),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 2,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (_translating)
-                                      const SizedBox(
-                                        width: 12,
-                                        height: 12,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 1.8,
-                                        ),
-                                      )
-                                    else
-                                      const Icon(
-                                        Icons.translate,
-                                        size: 14,
-                                        color: AppColors.primaryGreen,
-                                      ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      _showTranslated
-                                          ? 'Show Original Text'
-                                          : 'Show Translation',
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.primaryGreen,
-                                        decoration: TextDecoration.underline,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
                             ),
                           ],
                         ),
@@ -704,7 +715,13 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                                 .toList(),
                           ),
                         ],
-                        const SizedBox(height: 16),
+                        Divider(
+                          height: 20,
+                          thickness: 0.6,
+                          color: Theme.of(context)
+                              .dividerColor
+                              .withValues(alpha: 0.45),
+                        ),
                         Text(
                           l10n.t('description'),
                           style: TextStyle(
@@ -762,12 +779,20 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                                   onTap: () {
                                     Navigator.of(context).push(
                                       MaterialPageRoute<void>(
-                                        builder: (_) => SellerProfileScreen(
-                                          sellerId: item.effectiveOwnerId,
-                                          sellerName: item.sellerName,
-                                          sellerSince: item.sellerSince,
-                                          shopId: item.shopId,
-                                        ),
+                                        builder: (_) =>
+                                            (item.isShopOnly &&
+                                                    item.shopId != null)
+                                                ? ShopProfileScreen(
+                                                    shopId: item.shopId!,
+                                                  )
+                                                : SellerProfileScreen(
+                                                    sellerId:
+                                                        item.effectiveOwnerId,
+                                                    sellerName: item.sellerName,
+                                                    sellerSince:
+                                                        item.sellerSince,
+                                                    shopId: item.shopId,
+                                                  ),
                                       ),
                                     );
                                   },
@@ -794,30 +819,31 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                                   ),
                                 ),
                               ),
-                              OutlinedButton(
-                                onPressed: () {
-                                  Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => SellerProfileScreen(
-                                        sellerId: item.effectiveOwnerId,
-                                        sellerName: item.sellerName,
-                                        sellerSince: item.sellerSince,
-                                        shopId: item.shopId,
+                              if (!item.isShopOnly)
+                                OutlinedButton(
+                                  onPressed: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => SellerProfileScreen(
+                                          sellerId: item.effectiveOwnerId,
+                                          sellerName: item.sellerName,
+                                          sellerSince: item.sellerSince,
+                                          shopId: item.shopId,
+                                        ),
                                       ),
+                                    );
+                                  },
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(0, 38),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
                                     ),
-                                  );
-                                },
-                                style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size(0, 38),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
+                                  ),
+                                  child: const Text(
+                                    'View Posts',
+                                    style: TextStyle(fontSize: 12.5),
                                   ),
                                 ),
-                                child: const Text(
-                                  'View Posts',
-                                  style: TextStyle(fontSize: 12.5),
-                                ),
-                              ),
                             ],
                           ),
                         ),
@@ -1299,6 +1325,7 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

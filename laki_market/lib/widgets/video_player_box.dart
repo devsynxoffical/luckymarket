@@ -341,6 +341,12 @@ class _FullScreenVideoScreenState extends State<FullScreenVideoScreen> {
   @override
   void initState() {
     super.initState();
+    // Hide only the top Android status bar during full-screen video while
+    // keeping the bottom system navigation bar intact.
+    SystemChrome.setEnabledSystemUIMode(
+      SystemUiMode.manual,
+      overlays: const [SystemUiOverlay.bottom],
+    );
     _init();
   }
 
@@ -409,6 +415,10 @@ class _FullScreenVideoScreenState extends State<FullScreenVideoScreen> {
     if (widget.allowRotation) {
       SystemChrome.setPreferredOrientations(DeviceOrientation.values);
     }
+    SystemChrome.setEnabledSystemUIMode(
+      SystemUiMode.manual,
+      overlays: SystemUiOverlay.values,
+    );
     _controller?.dispose();
     super.dispose();
   }
@@ -423,8 +433,17 @@ class _FullScreenVideoScreenState extends State<FullScreenVideoScreen> {
         ? c.value.size.height
         : 9.0;
 
-    return Scaffold(
-      backgroundColor: Colors.black,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.black,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+        systemNavigationBarColor: Colors.black,
+        systemNavigationBarDividerColor: Colors.black,
+        systemNavigationBarIconBrightness: Brightness.light,
+      ),
+      child: Scaffold(
+        backgroundColor: Colors.black,
       extendBodyBehindAppBar: true,
       appBar: _showControls
           ? AppBar(
@@ -588,6 +607,7 @@ class _FullScreenVideoScreenState extends State<FullScreenVideoScreen> {
                       ],
                     ),
         ),
+      ),
       ),
     );
   }

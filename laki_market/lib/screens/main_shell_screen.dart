@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../widgets/auth_widgets.dart';
 import 'chats_screen.dart';
 import 'create_post_screen.dart';
@@ -33,6 +34,14 @@ class _MainShellScreenState extends State<MainShellScreen> {
     if (_currentIndex != 0 || _lastBackPressedAt == null) return false;
     return DateTime.now().difference(_lastBackPressedAt!) <
         const Duration(seconds: 2);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    SystemChrome.setSystemUIOverlayStyle(
+      AppTheme.systemUiOverlayStyleFor(context),
+    );
   }
 
   @override
@@ -92,7 +101,11 @@ class _MainShellScreenState extends State<MainShellScreen> {
       const ProfileScreen(),
     ];
 
-    return PopScope(
+    final overlayStyle = AppTheme.systemUiOverlayStyleFor(context);
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlayStyle,
+      child: PopScope(
       canPop: _canExitOnBack,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) {
@@ -141,6 +154,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

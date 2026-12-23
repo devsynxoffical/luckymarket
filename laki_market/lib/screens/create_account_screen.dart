@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../widgets/brand_widgets.dart';
 import 'main_shell_screen.dart';
 
@@ -97,8 +99,10 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
       );
     }
 
-    return Scaffold(
-      body: Stack(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.systemUiOverlayStyleFor(context),
+      child: Scaffold(
+        body: Stack(
         children: [
           Positioned(
             top: -105,
@@ -145,10 +149,10 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                             children: [
                               Image.asset(
                                 'assets/images/logo.png',
-                                height: 116,
+                                height: 138,
                                 fit: BoxFit.contain,
                               ),
-                              const SizedBox(height: 5),
+                              const SizedBox(height: 4),
                               Text(
                                 'Join Pakistan\'s Trusted Marketplace',
                                 textAlign: TextAlign.center,
@@ -393,6 +397,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
               ),
             ),
         ],
+      ),
       ),
     );
   }

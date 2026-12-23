@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import 'main_shell_screen.dart';
 
 /// Initial splash screen matching the Lakki Market brand palette.
@@ -39,6 +40,23 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor = isDark ? AppColors.black : AppColors.primaryGreen;
+    SystemChrome.setSystemUIOverlayStyle(
+      SystemUiOverlayStyle(
+        statusBarColor: bgColor,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+        systemNavigationBarColor: bgColor,
+        systemNavigationBarDividerColor: bgColor,
+        systemNavigationBarIconBrightness: Brightness.light,
+      ),
+    );
+  }
+
+  @override
   void dispose() {
     _timer?.cancel();
     _fadeCtrl.dispose();
@@ -57,6 +75,9 @@ class _SplashScreenState extends State<SplashScreen>
 
   void _navigateNext() {
     if (!mounted) return;
+    SystemChrome.setSystemUIOverlayStyle(
+      AppTheme.systemUiOverlayStyleFor(context),
+    );
     Navigator.of(context).pushReplacement(
       PageRouteBuilder<void>(
         transitionDuration: const Duration(milliseconds: 280),
@@ -78,6 +99,9 @@ class _SplashScreenState extends State<SplashScreen>
         statusBarColor: bgColor,
         statusBarIconBrightness: Brightness.light,
         statusBarBrightness: Brightness.dark,
+        systemNavigationBarColor: bgColor,
+        systemNavigationBarDividerColor: bgColor,
+        systemNavigationBarIconBrightness: Brightness.light,
       ),
       child: Scaffold(
         backgroundColor: bgColor,

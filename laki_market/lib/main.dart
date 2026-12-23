@@ -20,6 +20,9 @@ Future<void> main() async {
       statusBarColor: AppColors.primaryGreen,
       statusBarIconBrightness: Brightness.light,
       statusBarBrightness: Brightness.dark,
+      systemNavigationBarColor: AppColors.primaryGreen,
+      systemNavigationBarDividerColor: AppColors.primaryGreen,
+      systemNavigationBarIconBrightness: Brightness.light,
     ),
   );
   try {
@@ -73,25 +76,10 @@ class _MyAppState extends State<MyApp> {
               GlobalCupertinoLocalizations.delegate,
             ],
             builder: (context, child) {
-              final isDark = Theme.of(context).brightness == Brightness.dark;
-              final overlayStyle = isDark
-                  ? const SystemUiOverlayStyle(
-                      statusBarColor: AppColors.black,
-                      statusBarIconBrightness: Brightness.light,
-                      statusBarBrightness: Brightness.dark,
-                    )
-                  : const SystemUiOverlayStyle(
-                      statusBarColor: AppColors.warmWhite,
-                      statusBarIconBrightness: Brightness.dark,
-                      statusBarBrightness: Brightness.light,
-                    );
-              return AnnotatedRegion<SystemUiOverlayStyle>(
-                value: overlayStyle,
-                child: Directionality(
-                  textDirection:
-                      _appState.isUrdu ? TextDirection.rtl : TextDirection.ltr,
-                  child: child ?? const SizedBox.shrink(),
-                ),
+              return Directionality(
+                textDirection:
+                    _appState.isUrdu ? TextDirection.rtl : TextDirection.ltr,
+                child: child ?? const SizedBox.shrink(),
               );
             },
             home: _appState.maintenanceMode

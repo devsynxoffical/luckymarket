@@ -18,11 +18,68 @@ class ChatDetailsScreen extends StatefulWidget {
   State<ChatDetailsScreen> createState() => _ChatDetailsScreenState();
 }
 
-class _ChatDetailsScreenState extends State<ChatDetailsScreen> {
+class _ChatDetailsScreenState extends State<ChatDetailsScreen>
+    with WidgetsBindingObserver {
   final _messageController = TextEditingController();
+  final _scrollController = ScrollController();
+  final _inputFocusNode = FocusNode();
+  int _lastMessageCount = -1;
+  double _lastBottomInset = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _inputFocusNode.addListener(_onInputFocusChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollToBottom(animate: false);
+    });
+  }
+
+  void _onInputFocusChanged() {
+    if (_inputFocusNode.hasFocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _scrollToBottom(animate: true);
+      });
+    }
+  }
+
+  @override
+  void didChangeMetrics() {
+    super.didChangeMetrics();
+    if (!mounted) return;
+    final view = View.maybeOf(context);
+    final bottomInset = view?.viewInsets.bottom ?? 0.0;
+    if (bottomInset != _lastBottomInset) {
+      _lastBottomInset = bottomInset;
+      if (bottomInset > 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _scrollToBottom(animate: true);
+        });
+      }
+    }
+  }
+
+  void _scrollToBottom({bool animate = true}) {
+    if (!mounted || !_scrollController.hasClients) return;
+    final target = _scrollController.position.maxScrollExtent;
+    if (animate) {
+      _scrollController.animateTo(
+        target,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    } else {
+      _scrollController.jumpTo(target);
+    }
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _inputFocusNode.removeListener(_onInputFocusChanged);
+    _inputFocusNode.dispose();
+    _scrollController.dispose();
     _messageController.dispose();
     super.dispose();
   }
@@ -42,6 +99,9 @@ class _ChatDetailsScreenState extends State<ChatDetailsScreen> {
       return;
     }
     _messageController.clear();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollToBottom(animate: true);
+    });
   }
 
   Future<void> _confirmBlock(ChatThread thread) async {
@@ -378,9 +438,20 @@ class _ChatDetailsScreenState extends State<ChatDetailsScreen> {
               ),
             ),
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-                children: [
+              child: Builder(
+                builder: (context) {
+                  if (_lastMessageCount != thread.messages.length) {
+                    final shouldAnimate = _lastMessageCount >= 0 &&
+                        thread.messages.length > _lastMessageCount;
+                    _lastMessageCount = thread.messages.length;
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      _scrollToBottom(animate: shouldAnimate);
+                    });
+                  }
+                  return ListView(
+                    controller: _scrollController,
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                    children: [
                   Container(
                     margin: const EdgeInsets.only(bottom: 12),
                     padding: const EdgeInsets.symmetric(
@@ -491,6 +562,8 @@ class _ChatDetailsScreenState extends State<ChatDetailsScreen> {
                     );
                   }),
                 ],
+              );
+                },
               ),
             ),
             Container(
@@ -506,6 +579,7 @@ class _ChatDetailsScreenState extends State<ChatDetailsScreen> {
                   Expanded(
                     child: TextField(
                       controller: _messageController,
+                      focusNode: _inputFocusNode,
                       onSubmitted: (_) => _send(),
                       decoration: InputDecoration(
                         hintText: 'Type a message...',

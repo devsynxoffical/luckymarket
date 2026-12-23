@@ -2569,6 +2569,32 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                     ),
                   ],
                   const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => showPaymentHelpGuideDialog(context),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 4,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: const Icon(
+                        Icons.play_circle_outline_rounded,
+                        size: 18,
+                      ),
+                      label: const Text(
+                        'Help Video & Payment Guide',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   ElevatedButton(
                     onPressed: _publishBuySell,
                     style: ElevatedButton.styleFrom(

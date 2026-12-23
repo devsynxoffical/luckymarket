@@ -7,6 +7,7 @@ import '../config/owner_config.dart';
 import '../models/shop_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
+import '../widgets/video_player_box.dart';
 
 String _formatDateMs(int? ms) {
   if (ms == null || ms <= 0) return '—';
@@ -1011,6 +1012,9 @@ class _PaymentHelpGuideCard extends StatefulWidget {
 class _PaymentHelpGuideCardState extends State<_PaymentHelpGuideCard> {
   bool _expanded = false;
 
+  /// Optional genuine Help Video URL or local asset path.
+  static const String? helpVideoSource = null;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -1036,7 +1040,7 @@ class _PaymentHelpGuideCardState extends State<_PaymentHelpGuideCard> {
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
             ),
             subtitle: const Text(
-              'How to send payment, enter Transaction ID, or upload screenshot',
+              'How to create a post, enter Transaction ID, upload screenshot & verify payment',
               style: TextStyle(fontSize: 11.5),
             ),
             trailing: Icon(
@@ -1049,20 +1053,57 @@ class _PaymentHelpGuideCardState extends State<_PaymentHelpGuideCard> {
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
-                  Divider(height: 12),
-                  Text(
-                    '1. Send PKR 50 via EasyPaisa (03452652908) or Raast ID (03082652908) — Account Name: Guldar Shah.',
+                children: [
+                  const Divider(height: 12),
+                  if (helpVideoSource != null && helpVideoSource!.isNotEmpty) ...[
+                    LakkiVideoPlayerBox(
+                      path: helpVideoSource!,
+                      aspectRatio: 16 / 9,
+                    ),
+                    const SizedBox(height: 10),
+                  ] else ...[
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryGreen.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(
+                            Icons.videocam_outlined,
+                            color: AppColors.primaryGreen,
+                            size: 20,
+                          ),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Video walkthrough will appear here once the official Help Video is uploaded.',
+                              style: TextStyle(fontSize: 11.5, height: 1.35),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  const Text(
+                    '1. Create your post with photos/video, category, location, price & description.',
                     style: TextStyle(fontSize: 12, height: 1.4),
                   ),
-                  SizedBox(height: 6),
-                  Text(
-                    '2. Copy your Transaction / Reference ID from the SMS or app receipt and paste it into Transaction ID (Optional).',
+                  const SizedBox(height: 6),
+                  const Text(
+                    '2. Send PKR 50 via EasyPaisa (03452652908) or Raast ID (03082652908) — Account Name: Guldar Shah.',
                     style: TextStyle(fontSize: 12, height: 1.4),
                   ),
-                  SizedBox(height: 6),
-                  Text(
-                    '3. Or tap Upload Payment Screenshot (Optional) to attach your receipt image. At least one of the two is required.',
+                  const SizedBox(height: 6),
+                  const Text(
+                    '3. Enter your Transaction ID (Optional) from the SMS/receipt or tap Upload Payment Screenshot (Optional).',
+                    style: TextStyle(fontSize: 12, height: 1.4),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    '4. Submit payment details — your post moves to Funding / Payment Verification until approved.',
                     style: TextStyle(fontSize: 12, height: 1.4),
                   ),
                 ],
@@ -1072,4 +1113,25 @@ class _PaymentHelpGuideCardState extends State<_PaymentHelpGuideCard> {
       ),
     );
   }
+}
+
+void showPaymentHelpGuideDialog(BuildContext context) {
+  showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text(
+        'Help Video & Payment Guide',
+        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+      ),
+      content: const SingleChildScrollView(
+        child: _PaymentHelpGuideCard(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
 }
