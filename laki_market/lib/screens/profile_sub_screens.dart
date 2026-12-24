@@ -9,6 +9,7 @@ import '../data/pakistan_locations.dart';
 import '../models/marketplace_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../widgets/auth_widgets.dart';
 import '../widgets/main_widgets.dart';
 import 'create_post_screen.dart';
@@ -1919,6 +1920,7 @@ class _ThemeSelectionScreenState extends State<ThemeSelectionScreen> {
       _selectedMode = AppScope.of(context).themeMode;
       _initialized = true;
     }
+    AppTheme.applyNativeSystemBars(AppTheme.systemUiOverlayStyleFor(context));
   }
 
   @override

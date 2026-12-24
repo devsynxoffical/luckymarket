@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 
 /// Playable inline video player for local picked files and remote video URLs.
 class LakkiVideoPlayerBox extends StatefulWidget {
@@ -337,6 +338,7 @@ class _FullScreenVideoScreenState extends State<FullScreenVideoScreen> {
   bool _isLandscape = false;
   bool _isMuted = false;
   bool _showControls = true;
+  SystemUiOverlayStyle? _restoreStyle;
 
   @override
   void initState() {
@@ -348,6 +350,22 @@ class _FullScreenVideoScreenState extends State<FullScreenVideoScreen> {
       overlays: const [SystemUiOverlay.bottom],
     );
     _init();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _restoreStyle = AppTheme.systemUiOverlayStyleFor(context);
+    AppTheme.applyNativeSystemBars(
+      const SystemUiOverlayStyle(
+        statusBarColor: Colors.black,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+        systemNavigationBarColor: Colors.black,
+        systemNavigationBarDividerColor: Colors.black,
+        systemNavigationBarIconBrightness: Brightness.light,
+      ),
+    );
   }
 
   Future<void> _init() async {
@@ -419,6 +437,9 @@ class _FullScreenVideoScreenState extends State<FullScreenVideoScreen> {
       SystemUiMode.manual,
       overlays: SystemUiOverlay.values,
     );
+    if (_restoreStyle != null) {
+      AppTheme.applyNativeSystemBars(_restoreStyle!);
+    }
     _controller?.dispose();
     super.dispose();
   }

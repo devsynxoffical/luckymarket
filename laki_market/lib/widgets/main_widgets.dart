@@ -104,6 +104,14 @@ class LakkiTabHeader extends StatelessWidget {
     final unread = state.unreadNotificationCount;
     final onSurface = Theme.of(context).colorScheme.onSurface;
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final logoImage = Image.asset(
+      AppTheme.logoAsset,
+      width: logoSize,
+      height: logoSize,
+      fit: BoxFit.contain,
+    );
+
     return Container(
       decoration: BoxDecoration(
         color: Theme.of(context).scaffoldBackgroundColor,
@@ -119,12 +127,17 @@ class LakkiTabHeader extends StatelessWidget {
         children: [
           Row(
             children: [
-              Image.asset(
-                AppTheme.logoAsset,
-                width: logoSize,
-                height: logoSize,
-                fit: BoxFit.contain,
-              ),
+              if (isDark)
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: AppColors.white,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: logoImage,
+                )
+              else
+                logoImage,
               const SizedBox(width: 10),
               Expanded(
                 child: Align(

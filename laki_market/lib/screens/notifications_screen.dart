@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/marketplace_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 
 /// Notifications screen matching the Lakki Market layout and logo palette.
 class NotificationsScreen extends StatelessWidget {
@@ -13,8 +15,10 @@ class NotificationsScreen extends StatelessWidget {
     final state = AppScope.of(context);
     final items = state.notifications;
 
-    return Scaffold(
-      body: SafeArea(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.systemUiOverlayStyleFor(context),
+      child: Scaffold(
+        body: SafeArea(
         child: Column(
           children: [
             Padding(
@@ -166,6 +170,7 @@ class NotificationsScreen extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }

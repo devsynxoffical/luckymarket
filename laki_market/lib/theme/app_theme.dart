@@ -9,6 +9,27 @@ abstract final class AppTheme {
   static const String logoAsset = 'assets/images/logo.png';
   static const String onboardingBikeAsset = 'assets/images/onboarding_bike.jpg';
 
+  static const MethodChannel _systemBarsChannel = MethodChannel(
+    'com.lakkimarket.app/system_bars',
+  );
+
+  /// Applies [style] via both Flutter's [SystemChrome] and our native Android
+  /// [MethodChannel] so Android 15 (API 35) always updates bar background colors.
+  static void applyNativeSystemBars(SystemUiOverlayStyle style) {
+    SystemChrome.setSystemUIOverlayStyle(style);
+    try {
+      _systemBarsChannel.invokeMethod<void>('setSystemBars', <String, dynamic>{
+        'statusBarColor': style.statusBarColor?.toARGB32(),
+        'navBarColor': style.systemNavigationBarColor?.toARGB32(),
+        'lightStatusIcons': style.statusBarIconBrightness == Brightness.light,
+        'lightNavIcons':
+            style.systemNavigationBarIconBrightness == Brightness.light,
+      });
+    } catch (_) {
+      // Ignore on non-Android platforms or unit test bindings.
+    }
+  }
+
   /// Theme-aware system bar style matching normal screen headers and scaffolds.
   static SystemUiOverlayStyle systemUiOverlayStyleFor(BuildContext context) {
     final theme = Theme.of(context);
@@ -257,7 +278,7 @@ abstract final class AppTheme {
         elevation: 0,
         centerTitle: false,
         systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: AppColors.black,
+          statusBarColor: AppColors.darkCard,
           statusBarIconBrightness: Brightness.light,
           statusBarBrightness: Brightness.dark,
           systemNavigationBarColor: AppColors.black,

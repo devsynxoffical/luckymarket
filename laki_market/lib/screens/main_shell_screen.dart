@@ -29,6 +29,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
   late int _currentIndex = widget.initialIndex;
   DateTime? _lastBackPressedAt;
   Timer? _exitResetTimer;
+  Brightness? _lastBrightness;
 
   bool get _canExitOnBack {
     if (_currentIndex != 0 || _lastBackPressedAt == null) return false;
@@ -39,7 +40,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    SystemChrome.setSystemUIOverlayStyle(
+    AppTheme.applyNativeSystemBars(
       AppTheme.systemUiOverlayStyleFor(context),
     );
   }
@@ -102,6 +103,17 @@ class _MainShellScreenState extends State<MainShellScreen> {
     ];
 
     final overlayStyle = AppTheme.systemUiOverlayStyleFor(context);
+    final brightness = Theme.of(context).brightness;
+    if (_lastBrightness != brightness) {
+      _lastBrightness = brightness;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          AppTheme.applyNativeSystemBars(
+            AppTheme.systemUiOverlayStyleFor(context),
+          );
+        }
+      });
+    }
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlayStyle,

@@ -34,18 +34,26 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void initState() {
     super.initState();
-    if (widget.autoNavigate) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _applySplashSystemBars();
+      if (widget.autoNavigate) {
+        _bootstrap();
+      }
+    });
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? AppColors.black : AppColors.primaryGreen;
-    SystemChrome.setSystemUIOverlayStyle(
-      SystemUiOverlayStyle(
+    _applySplashSystemBars();
+  }
+
+  void _applySplashSystemBars() {
+    if (!mounted) return;
+    const bgColor = AppColors.primaryGreen;
+    AppTheme.applyNativeSystemBars(
+      const SystemUiOverlayStyle(
         statusBarColor: bgColor,
         statusBarIconBrightness: Brightness.light,
         statusBarBrightness: Brightness.dark,
@@ -68,6 +76,7 @@ class _SplashScreenState extends State<SplashScreen>
     final state = AppScope.of(context);
     final started = DateTime.now();
     await state.initialize();
+    _applySplashSystemBars();
     final elapsed = DateTime.now().difference(started).inMilliseconds;
     final remaining = (900 - elapsed).clamp(0, 900);
     _timer = Timer(Duration(milliseconds: remaining), _navigateNext);
@@ -75,7 +84,7 @@ class _SplashScreenState extends State<SplashScreen>
 
   void _navigateNext() {
     if (!mounted) return;
-    SystemChrome.setSystemUIOverlayStyle(
+    AppTheme.applyNativeSystemBars(
       AppTheme.systemUiOverlayStyleFor(context),
     );
     Navigator.of(context).pushReplacement(
@@ -91,11 +100,10 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? AppColors.black : AppColors.primaryGreen;
+    const bgColor = AppColors.primaryGreen;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle(
+      value: const SystemUiOverlayStyle(
         statusBarColor: bgColor,
         statusBarIconBrightness: Brightness.light,
         statusBarBrightness: Brightness.dark,
@@ -152,8 +160,8 @@ class _SplashScreenState extends State<SplashScreen>
                       height: 28,
                       child: CircularProgressIndicator(
                         strokeWidth: 2.5,
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          isDark ? AppColors.primaryGreen : AppColors.white,
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                          AppColors.white,
                         ),
                         backgroundColor:
                             AppColors.white.withValues(alpha: 0.24),

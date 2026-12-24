@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../widgets/main_widgets.dart';
 
 /// Full-screen swipeable image gallery opened from Listing Details.
@@ -25,9 +27,29 @@ class _ImageGalleryScreenState extends State<ImageGalleryScreen> {
     initialPage: widget.initialIndex,
   );
   late int _index = widget.initialIndex;
+  SystemUiOverlayStyle? _restoreStyle;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _restoreStyle = AppTheme.systemUiOverlayStyleFor(context);
+    AppTheme.applyNativeSystemBars(
+      const SystemUiOverlayStyle(
+        statusBarColor: AppColors.black,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+        systemNavigationBarColor: AppColors.black,
+        systemNavigationBarDividerColor: AppColors.black,
+        systemNavigationBarIconBrightness: Brightness.light,
+      ),
+    );
+  }
 
   @override
   void dispose() {
+    if (_restoreStyle != null) {
+      AppTheme.applyNativeSystemBars(_restoreStyle!);
+    }
     _controller.dispose();
     super.dispose();
   }
@@ -43,8 +65,17 @@ class _ImageGalleryScreenState extends State<ImageGalleryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.black,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: AppColors.black,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+        systemNavigationBarColor: AppColors.black,
+        systemNavigationBarDividerColor: AppColors.black,
+        systemNavigationBarIconBrightness: Brightness.light,
+      ),
+      child: Scaffold(
+        backgroundColor: AppColors.black,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -159,6 +190,7 @@ class _ImageGalleryScreenState extends State<ImageGalleryScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }
