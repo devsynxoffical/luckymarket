@@ -778,7 +778,7 @@ void main() {
 
       expect(find.textContaining('free posts remaining'), findsNothing);
 
-      final checkboxFinder = find.text('Use my current location');
+      final checkboxFinder = find.text('Auto Location');
       await tester.scrollUntilVisible(
         checkboxFinder,
         200,
@@ -791,6 +791,8 @@ void main() {
 
       expect(find.textContaining('Punjab'), findsWidgets);
       expect(find.text('Lahore, Punjab'), findsWidgets);
+      expect(find.textContaining('GPS Pin Attached (31.4697, 74.2728)'),
+          findsOneWidget);
     });
 
     testWidgets(

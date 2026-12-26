@@ -72,6 +72,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   bool _sameWhatsApp = false;
   bool _useCurrentLocation = false;
   bool _detectingLocation = false;
+  String? _gpsAddress;
+  double? _gpsAccuracy;
   bool _showAreaSuggestions = false;
   bool _showAddMore = false;
   double? _latitude;
@@ -238,11 +240,17 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         _areaController.text = area.name;
         _latitude = area.latitude;
         _longitude = area.longitude;
+        _gpsAddress = area.fullAddress;
+        _gpsAccuracy = area.accuracyMeters;
       });
       return;
     }
 
-    setState(() => _useCurrentLocation = false);
+    setState(() {
+      _useCurrentLocation = false;
+      _gpsAddress = null;
+      _gpsAccuracy = null;
+    });
     if (result.status == LocationFetchStatus.gpsDisabled) {
       final shouldOpen = await showDialog<bool>(
         context: context,
@@ -271,6 +279,113 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       result.status == LocationFetchStatus.permissionDeniedForever
           ? 'Location permission denied. Please enable it in Settings.'
           : 'Unable to detect current location.',
+    );
+  }
+
+  void _clearGpsPin() {
+    setState(() {
+      _useCurrentLocation = false;
+      _gpsAddress = null;
+      _gpsAccuracy = null;
+      _latitude = null;
+      _longitude = null;
+    });
+  }
+
+  Widget _buildAutoLocationSection(Color onSurface) {
+    final accent = Theme.of(context).colorScheme.primary;
+    final hasPin =
+        _useCurrentLocation && _latitude != null && _longitude != null;
+    final address = (_gpsAddress != null && _gpsAddress!.trim().isNotEmpty)
+        ? _gpsAddress!
+        : '${_areaController.text.trim()}, $_district, $_province';
+    final accuracy = _gpsAccuracy;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        OutlinedButton.icon(
+          onPressed:
+              _detectingLocation ? null : () => _toggleUseCurrentLocation(true),
+          icon: _detectingLocation
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Icon(Icons.my_location, size: 18, color: accent),
+          label: Text(
+            _detectingLocation
+                ? 'Getting precise location...'
+                : 'Auto Location',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: onSurface,
+            ),
+          ),
+          style: OutlinedButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+        ),
+        if (hasPin) ...[
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: accent.withValues(alpha: 0.25)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(Icons.location_on, size: 18, color: accent),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        address,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'GPS Pin Attached (${_latitude!.toStringAsFixed(4)}, '
+                        '${_longitude!.toStringAsFixed(4)})'
+                        '${accuracy != null ? '  \u00B1${accuracy.round()} m' : ''}',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Remove location',
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.close, size: 18, color: accent),
+                  onPressed: _clearGpsPin,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -1538,6 +1653,9 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       _areaController.text = selected.name;
       _latitude = selected.latitude;
       _longitude = selected.longitude;
+      _useCurrentLocation = false;
+      _gpsAddress = null;
+      _gpsAccuracy = null;
     });
   }
 
@@ -2136,58 +2254,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  InkWell(
-                    onTap: _detectingLocation
-                        ? null
-                        : () => _toggleUseCurrentLocation(!_useCurrentLocation),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: Checkbox(
-                              value: _useCurrentLocation,
-                              visualDensity: VisualDensity.compact,
-                              activeColor: AppColors.primaryGreen,
-                              onChanged: _detectingLocation
-                                  ? null
-                                  : _toggleUseCurrentLocation,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Use my current location',
-                            style: TextStyle(fontSize: 12, color: onSurface),
-                          ),
-                          if (_detectingLocation) ...[
-                            const SizedBox(width: 8),
-                            const SizedBox(
-                              width: 12,
-                              height: 12,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          ],
-                          if (_useCurrentLocation && !_detectingLocation) ...[
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                '(${_areaController.text}, $_district)',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.primaryGreen,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
+                  _buildAutoLocationSection(onSurface),
                   const SizedBox(height: 6),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,

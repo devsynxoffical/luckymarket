@@ -8,6 +8,8 @@ class PakistanArea {
     required this.province,
     required this.latitude,
     required this.longitude,
+    this.fullAddress,
+    this.accuracyMeters,
   });
 
   final String name;
@@ -15,6 +17,33 @@ class PakistanArea {
   final String province;
   final double latitude;
   final double longitude;
+
+  /// Street-level address (e.g. "Q4QC+5FP, Street 2, Pano Aqil Cantonment,
+  /// Pano Aqil, Pakistan"). Only set when resolved from a real GPS fix.
+  final String? fullAddress;
+
+  /// Reported GPS accuracy radius in metres, when known.
+  final double? accuracyMeters;
+
+  PakistanArea copyWith({
+    String? name,
+    String? district,
+    String? province,
+    double? latitude,
+    double? longitude,
+    String? fullAddress,
+    double? accuracyMeters,
+  }) {
+    return PakistanArea(
+      name: name ?? this.name,
+      district: district ?? this.district,
+      province: province ?? this.province,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      fullAddress: fullAddress ?? this.fullAddress,
+      accuracyMeters: accuracyMeters ?? this.accuracyMeters,
+    );
+  }
 }
 
 /// Selected location filter for Lakki Market.

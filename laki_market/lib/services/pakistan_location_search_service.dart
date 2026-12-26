@@ -306,6 +306,52 @@ class PakistanLocationSearchService {
     return _reverseGeocodeBigDataCloud(latitude, longitude);
   }
 
+  static const String _plusCodeAlphabet = '23456789CFGHJMPQRVWX';
+
+  /// Full 10-digit Open Location Code ("plus code"), e.g. "7JVFQ4PC+WP".
+  /// Same codes Google Maps shows; computed offline, no API needed.
+  static String plusCode(double latitude, double longitude) {
+    final lat = latitude.clamp(-90.0, 89.9999999).toDouble();
+    var lng = longitude;
+    while (lng < -180) {
+      lng += 360;
+    }
+    while (lng >= 180) {
+      lng -= 360;
+    }
+    var latVal = ((lat + 90) * 8000).floor();
+    var lngVal = ((lng + 180) * 8000).floor();
+    final buf = List<String>.filled(10, '');
+    for (var i = 4; i >= 0; i--) {
+      buf[i * 2] = _plusCodeAlphabet[latVal % 20];
+      buf[i * 2 + 1] = _plusCodeAlphabet[lngVal % 20];
+      latVal ~/= 20;
+      lngVal ~/= 20;
+    }
+    final code = buf.join();
+    return '${code.substring(0, 8)}+${code.substring(8)}';
+  }
+
+  /// Short plus code ("Q4PC+WP"), valid when shown next to the town name.
+  static String shortPlusCode(double latitude, double longitude) =>
+      plusCode(latitude, longitude).substring(4);
+
+  /// Joins address parts with ", ", skipping blanks and repeated names,
+  /// and always ending with "Pakistan".
+  static String composeAddress(List<String?> parts) {
+    final out = <String>[];
+    final seen = <String>{};
+    for (final raw in parts) {
+      final p = (raw ?? '').trim();
+      if (p.isEmpty) continue;
+      final key = p.toLowerCase();
+      if (key == 'pakistan') continue;
+      if (seen.add(key)) out.add(p);
+    }
+    out.add('Pakistan');
+    return out.join(', ');
+  }
+
   static Future<PakistanArea?> _reverseGeocodeGoogle(
     double latitude,
     double longitude,
@@ -324,8 +370,25 @@ class PakistanLocationSearchService {
       final json = jsonDecode(raw) as Map<String, dynamic>;
       final results = json['results'] as List<dynamic>? ?? const [];
       if (results.isEmpty) return null;
-      final first = results.first as Map<String, dynamic>;
+      final typed = results.whereType<Map<String, dynamic>>().toList();
+      if (typed.isEmpty) return null;
+      final first = typed.firstWhere(
+        (r) => !((r['types'] as List<dynamic>? ?? const [])
+            .contains('plus_code')),
+        orElse: () => typed.first,
+      );
       final comps = first['address_components'] as List<dynamic>? ?? const [];
+      final formatted = ((first['formatted_address'] as String?) ?? '').trim();
+      final googlePlus = ((json['plus_code'] as Map<String, dynamic>?)?[
+                  'global_code'] as String?) ??
+          '';
+      final shortCode = googlePlus.length > 4
+          ? googlePlus.substring(4)
+          : shortPlusCode(latitude, longitude);
+      final fullAddress = composeAddress([
+        if (!formatted.contains('+')) shortCode,
+        ...formatted.split(','),
+      ]);
 
       String neighborhood = '';
       String sublocality = '';
@@ -369,6 +432,7 @@ class PakistanLocationSearchService {
         province: province.isNotEmpty ? province : 'KPK',
         latitude: latitude,
         longitude: longitude,
+        fullAddress: fullAddress,
       );
     } catch (_) {
       return null;
@@ -443,12 +507,25 @@ class PakistanLocationSearchService {
         (addr['state'] as String?) ?? 'Pakistan',
       );
       if (areaName.isEmpty && district.isEmpty) return null;
+      final road = pickClean(const ['road', 'pedestrian', 'footway', 'street']);
+      final house = ((addr['house_number'] as String?) ?? '').trim();
+      final building = pickClean(const ['building', 'amenity', 'shop']);
+      final street = [house, road].where((e) => e.isNotEmpty).join(' ');
+      final fullAddress = composeAddress([
+        shortPlusCode(latitude, longitude),
+        building,
+        street,
+        localArea,
+        town,
+        district,
+      ]);
       return PakistanArea(
         name: areaName.isNotEmpty ? areaName : district,
         district: district.isNotEmpty ? district : areaName,
         province: province,
         latitude: latitude,
         longitude: longitude,
+        fullAddress: fullAddress,
       );
     } catch (_) {
       return null;
@@ -506,6 +583,12 @@ class PakistanLocationSearchService {
         province: province,
         latitude: latitude,
         longitude: longitude,
+        fullAddress: composeAddress([
+          shortPlusCode(latitude, longitude),
+          locality,
+          city,
+          district,
+        ]),
       );
     } catch (_) {
       return null;

@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:geolocator/geolocator.dart';
 
 import '../data/pakistan_locations.dart';
@@ -49,35 +51,74 @@ class GeolocatorPlatformAdapter implements LocationPlatformAdapter {
   Future<LocationPermission> requestPermission() =>
       Geolocator.requestPermission();
 
+  /// Stop listening once a fix is at least this accurate (metres).
+  static const double _goodAccuracyMeters = 20;
+
+  /// Maximum time spent waiting for the GPS to converge on a precise fix.
+  static const Duration _maxWait = Duration(seconds: 15);
+
+  LocationSettings _preciseSettings() {
+    if (!kIsWeb && Platform.isAndroid) {
+      return AndroidSettings(
+        accuracy: LocationAccuracy.best,
+        distanceFilter: 0,
+        intervalDuration: const Duration(seconds: 1),
+      );
+    }
+    if (!kIsWeb && (Platform.isIOS || Platform.isMacOS)) {
+      return AppleSettings(
+        accuracy: LocationAccuracy.bestForNavigation,
+        distanceFilter: 0,
+        pauseLocationUpdatesAutomatically: false,
+      );
+    }
+    return const LocationSettings(
+      accuracy: LocationAccuracy.best,
+      distanceFilter: 0,
+    );
+  }
+
+  /// Listens to live GPS updates for up to [_maxWait] and returns the most
+  /// accurate fix seen, stopping early once it is within [_goodAccuracyMeters].
+  /// The first reading a phone reports is often a coarse wifi/cell estimate,
+  /// so taking it directly produces locations that are hundreds of metres off.
   @override
   Future<Position> getCurrentPosition() async {
+    Position? best;
+    final done = Completer<void>();
+    StreamSubscription<Position>? sub;
     try {
-      return await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 12),
-        ),
-      );
-    } catch (_) {
-      try {
-        return await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.medium,
-            timeLimit: Duration(seconds: 10),
-          ),
-        );
-      } catch (_) {
-        // Only fall back to cached position if it is fresh (< 5 minutes old).
-        final last = await Geolocator.getLastKnownPosition();
-        if (last != null) {
-          final age = DateTime.now().difference(last.timestamp);
-          if (age.inMinutes.abs() <= 5) {
-            return last;
+      sub = Geolocator.getPositionStream(locationSettings: _preciseSettings())
+          .listen(
+        (pos) {
+          if (best == null || pos.accuracy < best!.accuracy) best = pos;
+          if (pos.accuracy > 0 &&
+              pos.accuracy <= _goodAccuracyMeters &&
+              !done.isCompleted) {
+            done.complete();
           }
-        }
-        rethrow;
-      }
+        },
+        onError: (Object _) {
+          if (!done.isCompleted) done.complete();
+        },
+        cancelOnError: true,
+      );
+      await done.future.timeout(_maxWait, onTimeout: () {});
+    } catch (_) {
+      // Fall through to the one-shot request below.
+    } finally {
+      await sub?.cancel();
     }
+
+    if (best != null) return best!;
+
+    // Stream produced nothing: one more single high-accuracy request.
+    return Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        timeLimit: Duration(seconds: 10),
+      ),
+    );
   }
 
   @override
@@ -152,12 +193,35 @@ class LocationService {
         pos.latitude,
         pos.longitude,
       );
-      final resolved = geocoded ??
-          PakistanLocations.nearestAreaWithin(
-            pos.latitude,
-            pos.longitude,
-            maxKm: 35.0,
-          );
+      // Offline fallback only names the nearest known area; the pin itself
+      // must always be the user's real GPS fix, never the area's centre.
+      final nearest = geocoded == null
+          ? PakistanLocations.nearestAreaWithin(
+              pos.latitude,
+              pos.longitude,
+              maxKm: 15.0,
+            )
+          : null;
+      final baseArea = geocoded ?? nearest;
+      final resolved = baseArea == null
+          ? null
+          : PakistanArea(
+              name: baseArea.name,
+              district: baseArea.district,
+              province: baseArea.province,
+              latitude: pos.latitude,
+              longitude: pos.longitude,
+              fullAddress: baseArea.fullAddress ??
+                  PakistanLocationSearchService.composeAddress([
+                    PakistanLocationSearchService.shortPlusCode(
+                      pos.latitude,
+                      pos.longitude,
+                    ),
+                    baseArea.name,
+                    baseArea.district,
+                  ]),
+              accuracyMeters: pos.accuracy > 0 ? pos.accuracy : null,
+            );
       if (resolved == null) {
         return const LocationFetchResult(
           status: LocationFetchStatus.unavailable,
