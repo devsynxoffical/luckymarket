@@ -1,0 +1,46 @@
+# Local development: only the three data services, with the ports and passwords the code uses by default.
+#   docker compose -f docker-compose.dev.yml up -d
+# Then run the bot and the dashboard on your machine with pnpm (see README.md).
+# Never use this file on a server: the passwords are public.
+
+name: vyro-dev
+
+services:
+  odoo-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: odoo
+      POSTGRES_PASSWORD: odoo
+    volumes:
+      - odoo_db:/var/lib/postgresql/data
+
+  odoo:
+    image: odoo:18
+    depends_on:
+      - odoo-db
+    environment:
+      HOST: odoo-db
+      USER: odoo
+      PASSWORD: odoo
+    command: ["odoo", "-d", "vyro", "--db-filter=^vyro$$", "--no-database-list", "--without-demo=all"]
+    ports:
+      - "8069:8069"
+    volumes:
+      - odoo_filestore:/var/lib/odoo
+
+  app-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: vyro_app
+      POSTGRES_USER: vyro
+      POSTGRES_PASSWORD: vyro
+    ports:
+      - "5432:5432"
+    volumes:
+      - app_db:/var/lib/postgresql/data
+
+volumes:
+  odoo_db:
+  odoo_filestore:
+  app_db:

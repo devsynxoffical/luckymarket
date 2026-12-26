@@ -1,0 +1,40 @@
+# Caddy gets and renews the HTTPS certificates by itself.
+# DNS: point admin.DOMAIN, chat.DOMAIN and odoo.DOMAIN to this server before the first start.
+{
+	email {$ACME_EMAIL}
+}
+
+(common) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+# Staff dashboard
+admin.{$DOMAIN} {
+	import common
+	header X-Frame-Options DENY
+	reverse_proxy dashboard:3000
+}
+
+# Web chat test page, product photos and the live connection of the dashboard inbox
+chat.{$DOMAIN} {
+	import common
+	# The REST API is for the dashboard server only. It is never served to the internet.
+	@api path /api /api/*
+	respond @api 404
+	reverse_proxy bot:4000
+}
+
+# Odoo: shop, customer portal with the payment page, back office
+odoo.{$DOMAIN} {
+	import common
+	# The database manager stays closed.
+	@dbmanager path /web/database/*
+	respond @dbmanager 404
+	reverse_proxy odoo:8069
+}

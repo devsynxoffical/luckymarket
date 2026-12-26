@@ -1,0 +1,185 @@
+# VYRO AI Sales Assistant: everything on one server.
+#   cp .env.example .env   (fill in the values)
+#   docker compose up -d --build
+# See README.md for the first start (Odoo demo data) and DEMO_GUIDE.md for the demo.
+
+name: vyro
+
+x-app-env: &app-env
+  NODE_ENV: production
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  APP_BASE_URL: ${APP_BASE_URL:?set APP_BASE_URL in .env}
+  WEBCHAT_BASE_URL: ${WEBCHAT_BASE_URL:?set WEBCHAT_BASE_URL in .env}
+  BOT_PUBLIC_URL: ${BOT_PUBLIC_URL:?set BOT_PUBLIC_URL in .env}
+  BOT_INTERNAL_URL: http://bot:4000
+  STORE_NAME: ${STORE_NAME:-Demo Store}
+  CURRENCY: ${CURRENCY:-OMR}
+  DEFAULT_PHONE_REGION: ${DEFAULT_PHONE_REGION:-OM}
+  TIMEZONE: ${TIMEZONE:-Asia/Muscat}
+  DATABASE_URL: postgres://vyro:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}@app-db:5432/vyro_app
+  AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in .env}
+  AUTH_TRUST_HOST: "true"
+  AUTH_URL: ${APP_BASE_URL}
+
+services:
+  odoo-db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: odoo
+      POSTGRES_PASSWORD: ${ODOO_DB_PASSWORD:?set ODOO_DB_PASSWORD in .env}
+    volumes:
+      - odoo_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U odoo"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  odoo:
+    image: odoo:18
+    restart: unless-stopped
+    depends_on:
+      odoo-db:
+        condition: service_healthy
+    environment:
+      HOST: odoo-db
+      USER: odoo
+      PASSWORD: ${ODOO_DB_PASSWORD}
+    # Creates the database on the first start. The login is admin / admin until you change it (see README).
+    command: ["odoo", "-d", "${ODOO_DB:-vyro}", "--db-filter=^${ODOO_DB:-vyro}$$", "--no-database-list", "--without-demo=all", "--proxy-mode"]
+    volumes:
+      - odoo_filestore:/var/lib/odoo
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://localhost:8069/web/health', timeout=5)\""]
+      interval: 15s
+      timeout: 10s
+      retries: 40
+      start_period: 60s
+
+  app-db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: vyro_app
+      POSTGRES_USER: vyro
+      POSTGRES_PASSWORD: ${APP_DB_PASSWORD}
+    volumes:
+      - app_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vyro -d vyro_app"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  bot:
+    build:
+      context: .
+      target: bot
+    init: true
+    restart: unless-stopped
+    depends_on:
+      app-db:
+        condition: service_healthy
+      odoo:
+        condition: service_healthy
+    environment:
+      <<: *app-env
+      BOT_PORT: "4000"
+      DATA_DIR: /data
+      WHATSAPP_AUTH_DIR: /baileys_auth
+      # Inside the compose network the bot talks to Odoo directly. Customers get links with ODOO_PUBLIC_URL.
+      ODOO_URL: http://odoo:8069
+      ODOO_PUBLIC_URL: ${ODOO_PUBLIC_URL:?set ODOO_PUBLIC_URL in .env}
+      ODOO_DB: ${ODOO_DB:-vyro}
+      ODOO_USER: ${ODOO_USER:-admin}
+      ODOO_API_KEY: ${ODOO_API_KEY:?set ODOO_API_KEY in .env}
+      ORDER_MODE: ${ORDER_MODE:-quotation}
+      AI_PROVIDER: ${AI_PROVIDER:-auto}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-claude-sonnet-5-5}
+      AI_MODEL_FAST: ${AI_MODEL_FAST:-claude-haiku-5-5}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MAX_TOKENS: ${AI_MAX_TOKENS:-700}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      WHISPER_MODEL: ${WHISPER_MODEL:-whisper-large-v3}
+      WHATSAPP_ENABLED: ${WHATSAPP_ENABLED:-false}
+      STAFF_ALERT_NUMBER: ${STAFF_ALERT_NUMBER:-}
+      AUTOMATION_DAILY_LIMIT: ${AUTOMATION_DAILY_LIMIT:-50}
+      DEMO_TEST_PHONE: ${DEMO_TEST_PHONE:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@vyro.demo}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+      AGENT_EMAIL: ${AGENT_EMAIL:-agent@vyro.demo}
+      AGENT_PASSWORD: ${AGENT_PASSWORD:?set AGENT_PASSWORD in .env}
+    volumes:
+      - bot_data:/data
+      # The WhatsApp session. Losing this volume means scanning the QR code again.
+      - baileys_auth:/baileys_auth
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://localhost:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  dashboard:
+    build:
+      context: .
+      target: dashboard
+    init: true
+    restart: unless-stopped
+    depends_on:
+      bot:
+        condition: service_healthy
+    environment:
+      <<: *app-env
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - dashboard
+      - bot
+      - odoo
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  # Nightly pg_dump of both databases into ./backups, kept for 7 days.
+  backup:
+    image: postgres:16
+    restart: unless-stopped
+    depends_on:
+      app-db:
+        condition: service_healthy
+      odoo-db:
+        condition: service_healthy
+    environment:
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      ODOO_DB_PASSWORD: ${ODOO_DB_PASSWORD}
+      ODOO_DB: ${ODOO_DB:-vyro}
+      BACKUP_KEEP_DAYS: "7"
+      BACKUP_HOUR: "3"
+      TZ: ${TIMEZONE:-Asia/Muscat}
+    volumes:
+      - ./deploy/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+    entrypoint: ["/bin/bash", "/backup.sh", "loop"]
+
+volumes:
+  odoo_db:
+  odoo_filestore:
+  app_db:
+  bot_data:
+  baileys_auth:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,49 @@
+{
+  "name": "vyro-ai-assistant",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev:bot": "pnpm --filter @vyro/bot dev",
+    "dev:dashboard": "pnpm --filter @vyro/dashboard dev",
+    "start:bot": "pnpm --filter @vyro/bot start",
+    "build:dashboard": "pnpm --filter @vyro/dashboard build",
+    "start:dashboard": "pnpm --filter @vyro/dashboard start",
+    "db:generate": "pnpm --filter @vyro/db generate",
+    "db:migrate": "pnpm --filter @vyro/db migrate",
+    "db:seed": "pnpm --filter @vyro/db seed",
+    "odoo:seed": "tsx scripts/seed-odoo.ts",
+    "catalog:scrape": "tsx scripts/scrape-catalog.ts",
+    "demo:reset": "tsx scripts/demo-reset.ts",
+    "eval": "tsx scripts/eval/run.ts",
+    "lint": "eslint . && tsx scripts/check-text.ts",
+    "typecheck": "pnpm -r typecheck && tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "chat": "tsx scripts/chat.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "@next/eslint-plugin-next": "^15.5.31",
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.10.0",
+    "eslint": "^9.17.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.18.0",
+    "vitest": "^2.1.8"
+  },
+  "dependencies": {
+    "@vyro/bot": "workspace:*",
+    "@vyro/core": "workspace:*",
+    "@vyro/db": "workspace:*",
+    "@vyro/odoo": "workspace:*",
+    "drizzle-orm": "^0.38.4",
+    "sharp": "^0.33.5"
+  }
+}

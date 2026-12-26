@@ -1,0 +1,15 @@
+**/node_modules
+**/.next
+**/dist
+.git
+.env
+.env.*
+!.env.example
+data
+backups
+baileys_auth
+eval-report.html
+playwright-report
+test-results
+catalog.json
+*.log

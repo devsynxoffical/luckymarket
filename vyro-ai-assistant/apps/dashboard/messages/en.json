@@ -1,0 +1,893 @@
+{
+  "common": {
+    "close": "Close",
+    "cancel": "Cancel",
+    "retry": "Try again",
+    "edit": "Edit",
+    "delete": "Delete",
+    "actions": "Actions",
+    "saveChanges": "Save changes",
+    "english": "English",
+    "arabic": "Arabic",
+    "errors": {
+      "network": "No connection. Check your internet and try again.",
+      "unreachable": "The assistant service is not responding. Try again in a moment.",
+      "forbidden": "Your account is not allowed to do this.",
+      "notFound": "This item no longer exists.",
+      "generic": "Something went wrong. Try again.",
+      "loadTitle": "This did not load"
+    },
+    "webVisitor": "Website visitor"
+  },
+  "nav": {
+    "tagline": "AI sales assistant",
+    "label": "Main menu",
+    "needsHumanCount": "{count, plural, one {# chat needs a person} other {# chats need a person}}",
+    "groups": {
+      "today": "Today",
+      "teach": "Teach the assistant",
+      "store": "Store",
+      "grow": "Grow",
+      "admin": "Admin"
+    },
+    "items": {
+      "overview": "Overview",
+      "inbox": "Inbox",
+      "instructions": "Instructions",
+      "answers": "Answers library",
+      "products": "Products",
+      "offers": "Offers",
+      "deliveryZones": "Delivery zones",
+      "automations": "Automations",
+      "analytics": "Analytics",
+      "settings": "Settings"
+    }
+  },
+  "shell": {
+    "liveOn": "Live",
+    "liveOff": "Reconnecting",
+    "handoverToastTitle": "{name} is asking for a person",
+    "aCustomer": "A customer",
+    "openChat": "Open chat",
+    "closeMenu": "Close menu",
+    "menu": "Open menu",
+    "switchLanguage": "Switch language",
+    "account": "Account",
+    "roleAdmin": "Admin",
+    "roleAgent": "Agent",
+    "signOut": "Sign out"
+  },
+  "login": {
+    "title": "Sign in",
+    "subtitle": "Manage the {store} assistant, chats and orders.",
+    "email": "Email",
+    "password": "Password",
+    "submit": "Sign in",
+    "sessionNote": "You stay signed in for 12 hours.",
+    "pitch": "Every customer gets an answer in seconds, in Arabic or English, day and night.",
+    "demo": {
+      "customer1": "Do you have a gold necklace under 60 rials? It is for my mother.",
+      "assistant1": "Yes, three of them. The Layla pendant is 48 rials and in stock. Shall I send you a photo?",
+      "customer2": "Yes please. Can you deliver to Al Khuwair today?",
+      "assistant2": "Order before 2 pm and it arrives today. Delivery to Al Khuwair is 2 rials."
+    },
+    "errors": {
+      "invalid": "Wrong email or password.",
+      "rate_limited": "Too many attempts. Wait a few minutes, then try again.",
+      "unavailable": "The assistant service is not responding. Try again in a moment."
+    }
+  },
+  "whatsapp": {
+    "state": {
+      "disabled": "Switched off",
+      "connecting": "Connecting",
+      "qr": "Waiting for scan",
+      "connected": "Connected",
+      "logged_out": "Logged out",
+      "error": "Connection error"
+    }
+  },
+  "overview": {
+    "title": "Overview",
+    "greeting": "Hello, {name}",
+    "description": "What the assistant did today and what needs you.",
+    "openInbox": "Open inbox",
+    "band": {
+      "today": "Today",
+      "compare": "Compared with the last 7 days",
+      "week": "7 days:"
+    },
+    "metrics": {
+      "conversations": "Conversations",
+      "uniqueCustomers": "Customers",
+      "botOrders": "Orders by the assistant",
+      "botRevenue": "Revenue from the assistant",
+      "conversionRate": "Chat to order rate",
+      "handovers": "Passed to staff",
+      "avgReply": "Average reply time"
+    },
+    "activity": {
+      "title": "Conversations and orders",
+      "description": "Per day, last 7 days",
+      "conversations": "Conversations",
+      "orders": "Orders",
+      "empty": "No conversations in the last 7 days yet."
+    },
+    "handovers": {
+      "title": "Waiting for a person",
+      "description": "Chats the assistant passed to staff",
+      "emptyTitle": "Nobody is waiting",
+      "emptyText": "When a customer asks for a person or the assistant is unsure, the chat shows up here."
+    },
+    "topAsked": {
+      "title": "Most asked products",
+      "description": "Last 7 days",
+      "empty": "No product questions yet."
+    },
+    "revenue": {
+      "title": "Revenue from assistant orders",
+      "description": "Per day, last 7 days",
+      "empty": "No orders through the assistant yet."
+    },
+    "status": {
+      "whatsapp": "WhatsApp",
+      "automatedToday": "{sent} of {limit} automated messages sent today",
+      "manage": "Manage",
+      "assistant": "Assistant",
+      "assistantOn": "Answering customers",
+      "engine": "Runs on {provider}"
+    }
+  },
+  "inbox": {
+    "title": "Inbox",
+    "searchPlaceholder": "Search name, phone or message",
+    "filters": {
+      "label": "Filter chats",
+      "all": "All",
+      "needsHuman": "Needs a person",
+      "bot": "Assistant",
+      "closed": "Closed"
+    },
+    "empty": {
+      "searchTitle": "No chats match",
+      "searchText": "Try a different name, phone number or word.",
+      "all": {
+        "title": "No chats yet",
+        "text": "Chats appear here as soon as a customer writes on WhatsApp or the website."
+      },
+      "needs_human": {
+        "title": "Nobody is waiting",
+        "text": "Chats that need a staff member show up here."
+      },
+      "bot": {
+        "title": "No chats with the assistant",
+        "text": "Chats the assistant is handling right now show up here."
+      },
+      "closed": {
+        "title": "No closed chats",
+        "text": "Chats you mark as resolved are kept here."
+      }
+    },
+    "noMessages": "No messages yet",
+    "needsHuman": "Needs a person",
+    "closed": "Closed",
+    "pick": {
+      "title": "Pick a chat",
+      "text": "Choose a chat from the list to read it, take over or correct the assistant."
+    },
+    "back": "Back to chats",
+    "channels": {
+      "whatsapp": "WhatsApp",
+      "webchat": "Website chat",
+      "instagram": "Instagram"
+    },
+    "mode": {
+      "human": "Staff is answering",
+      "humanBy": "{name} is answering",
+      "bot": "Assistant is answering"
+    },
+    "actions": {
+      "returnToBot": "Return to assistant",
+      "takeOver": "Take over",
+      "reopen": "Reopen",
+      "resolve": "Mark resolved"
+    },
+    "toasts": {
+      "takeover": "You are answering this chat now",
+      "return-to-bot": "The assistant is answering again",
+      "resolve": "Chat marked as resolved",
+      "reopen": "Chat reopened"
+    },
+    "needsHumanBanner": "The customer is waiting for a person. Take over to answer.",
+    "composer": {
+      "takeoverHint": "The assistant is answering. Sending a message takes over the chat.",
+      "sendProduct": "Send a product",
+      "placeholder": "Write a message",
+      "send": "Send"
+    },
+    "sender": {
+      "bot": "Assistant",
+      "staff": "Staff"
+    },
+    "media": {
+      "image": "Photo",
+      "voiceNote": "Voice note",
+      "location": "Location",
+      "transcript": "What was said"
+    },
+    "meta": {
+      "intent": "Topic: {intent}",
+      "replyTime": "Answered in {time}"
+    },
+    "steps": {
+      "toggle": "{count, plural, one {# step taken} other {# steps taken}}",
+      "input": "Asked for",
+      "output": "Found",
+      "error": "This step failed"
+    },
+    "correction": {
+      "open": "Give a better answer",
+      "done": "Better answer saved",
+      "title": "Teach a better answer",
+      "description": "The assistant uses your answer the next time a customer asks something similar.",
+      "question": "Customer asked",
+      "original": "Assistant answered",
+      "better": "Better answer",
+      "betterPlaceholder": "Write the answer the customer should have received",
+      "hint": "Saved in the answers library, where you can edit it or add a translation.",
+      "save": "Save better answer",
+      "saved": "Better answer saved"
+    },
+    "customer": {
+      "title": "Customer",
+      "close": "Close customer details",
+      "unknownName": "Name not known yet",
+      "returning": "Returning customer",
+      "newCustomer": "New customer",
+      "phone": "Phone",
+      "email": "Email",
+      "language": "Language",
+      "langAr": "Arabic",
+      "langEn": "English",
+      "langUnknown": "Not known yet",
+      "birthday": "Birthday",
+      "notSet": "Not set",
+      "marketing": "Offers by message",
+      "optedOut": "Opted out on {date}",
+      "optedIn": "Agreed to receive offers",
+      "notOptedIn": "Has not agreed yet",
+      "odoo": "Odoo contact",
+      "odooLinked": "Linked, number {id}",
+      "odooNotLinked": "Not linked yet",
+      "orders": "Recent orders",
+      "noOrders": "No orders yet",
+      "summary": "Chat summary",
+      "handovers": "Passed to staff",
+      "handoverResolved": "Resolved",
+      "handoverOpen": "Open",
+      "resolvedBy": "Resolved by {name}",
+      "privacyTitle": "Privacy",
+      "privacyText": "Deletes this customer's messages and personal details from the assistant. Orders in Odoo are kept.",
+      "delete": "Delete customer data",
+      "deleteTitle": "Delete this customer's data?",
+      "deleteText": "All chats, messages and personal details of this customer are removed from the assistant. This cannot be undone.",
+      "deleted": "Customer data deleted",
+      "orderState": {
+        "draft": "Quotation",
+        "sent": "Waiting for payment",
+        "sale": "Confirmed",
+        "done": "Completed",
+        "cancel": "Cancelled"
+      }
+    },
+    "picker": {
+      "title": "Send a product",
+      "description": "The customer receives the photo, price and a link to order.",
+      "search": "Search products",
+      "empty": "No products match your search.",
+      "sent": "Product sent",
+      "low": "Only {count} left",
+      "inStock": "In stock",
+      "out": "Out of stock"
+    }
+  },
+  "instructions": {
+    "title": "Instructions",
+    "description": "Tell the assistant what to do in plain words. It follows active instructions in every chat.",
+    "add": "Add instruction",
+    "activeToggle": "Instruction active",
+    "status": {
+      "active": "Active",
+      "scheduled": "Scheduled",
+      "expired": "Ended",
+      "off": "Off"
+    },
+    "language": {
+      "any": "All languages",
+      "en": "English chats",
+      "ar": "Arabic chats"
+    },
+    "always": "No end date",
+    "window": "{from} to {to}",
+    "windowNow": "Now",
+    "windowOpen": "no end date",
+    "addedBy": "Added by {name}, {date}",
+    "unknownAuthor": "staff",
+    "footnote": "Instructions never override prices, stock or delivery areas. Those always come from Odoo and the delivery zones page.",
+    "empty": {
+      "title": "No instructions yet",
+      "text": "Write the first one the way you would brief a new colleague, for example a weekend promotion or how to greet customers.",
+      "example": "This weekend, mention that gift wrapping is free on all jewellery orders.",
+      "useExample": "Start with an example"
+    },
+    "form": {
+      "newTitle": "New instruction",
+      "editTitle": "Edit instruction",
+      "description": "Write it the way you would tell a colleague. One instruction per topic works best.",
+      "text": "Instruction",
+      "textPlaceholder": "For example: If a customer asks about engraving, say it takes two working days and costs 3 rials.",
+      "textHint": "You can write in English or Arabic. The assistant understands both.",
+      "language": "Applies to",
+      "startsAt": "Starts",
+      "endsAt": "Ends",
+      "datesHint": "Leave the dates empty to keep the instruction active until you switch it off.",
+      "dateError": "The end must be after the start.",
+      "active": "Active",
+      "activeHint": "Switch off to keep the instruction without using it.",
+      "testDraft": "Test before saving",
+      "create": "Save instruction"
+    },
+    "toasts": {
+      "created": "Instruction saved",
+      "updated": "Instruction updated",
+      "deleted": "Instruction deleted",
+      "on": "Instruction switched on",
+      "off": "Instruction switched off"
+    },
+    "deleteTitle": "Delete this instruction?",
+    "deleteText": "The assistant stops following it right away.",
+    "test": {
+      "open": "Test it",
+      "title": "Test it",
+      "description": "Chat with the assistant as a test customer. Nothing here reaches real customers.",
+      "start": "Start a test chat",
+      "restart": "New chat",
+      "emptyTitle": "Try the assistant yourself",
+      "emptyText": "Start a test chat to see how the assistant answers with your current instructions.",
+      "draftBanner": "Testing an unsaved instruction:",
+      "backToDraft": "Back to the draft"
+    }
+  },
+  "answers": {
+    "title": "Answers library",
+    "description": "Fixed answers the assistant uses word for word. Corrections you give in the inbox are saved here too.",
+    "add": "Add answer",
+    "search": "Search questions and answers",
+    "activeToggle": "Answer active",
+    "inactive": "Off",
+    "missing": "No translation yet. The assistant translates it when needed.",
+    "filters": {
+      "label": "Filter by source",
+      "all": "All",
+      "manual": "Written by staff",
+      "correction": "From corrections"
+    },
+    "source": {
+      "manual": "Written by staff",
+      "correction": "From a correction"
+    },
+    "empty": {
+      "title": "No saved answers yet",
+      "text": "Add answers to questions customers ask often, such as opening hours, engraving or gift wrapping.",
+      "filteredTitle": "Nothing matches",
+      "filteredText": "Try a different word or filter."
+    },
+    "form": {
+      "newTitle": "New answer",
+      "editTitle": "Edit answer",
+      "description": "The assistant uses this answer when a customer asks this question or something close to it.",
+      "question": "Question",
+      "questionPlaceholder": "For example: Do you offer gift wrapping?",
+      "answer": "Answer",
+      "answerHint": "Fill in at least one language. The assistant translates the other when it is empty.",
+      "active": "Use this answer",
+      "create": "Save answer"
+    },
+    "toasts": {
+      "created": "Answer saved",
+      "updated": "Answer updated",
+      "deleted": "Answer deleted"
+    },
+    "deleteTitle": "Delete this answer?",
+    "deleteText": "The assistant goes back to answering this question on its own."
+  },
+  "products": {
+    "title": "Products",
+    "description": "What the assistant can recommend and sell. Read from Odoo with live stock.",
+    "search": "Search products",
+    "category": "Category",
+    "allCategories": "All categories",
+    "editInOdoo": "Add or edit products in Odoo",
+    "syncNow": "Sync now",
+    "syncDone": "{count, plural, one {# product synced from Odoo} other {# products synced from Odoo}}",
+    "syncNote": "Products, prices and stock come from Odoo. Changes you make in Odoo reach the assistant within 10 minutes, or right away when you press Sync now.",
+    "count": "{count, plural, =0 {No products} one {# product} other {# products}}",
+    "lastSync": "last synced {date}",
+    "aiTranslated": "AI translation",
+    "aiTranslatedHint": "Arabic text translated by AI",
+    "giftCard": "Gift card",
+    "stock": {
+      "label": "Filter by stock",
+      "all": "All",
+      "inFilter": "In stock",
+      "outFilter": "Out of stock",
+      "in": "{count} in stock",
+      "low": "Only {count} left",
+      "out": "Out of stock"
+    },
+    "empty": {
+      "title": "No products yet",
+      "text": "Add products in Odoo, then sync to make them available to the assistant.",
+      "filteredTitle": "No products match",
+      "filteredText": "Try another word, category or stock filter."
+    },
+    "detail": {
+      "nameEn": "English name",
+      "nameAr": "Arabic name",
+      "descriptionEn": "English description",
+      "descriptionAr": "Arabic description",
+      "material": "Material",
+      "color": "Colour",
+      "size": "Size",
+      "occasions": "Occasions",
+      "variants": "Variants",
+      "variant": "Variant",
+      "price": "Price",
+      "stock": "Stock",
+      "openInStore": "Open in the online store"
+    }
+  },
+  "offers": {
+    "title": "Offers",
+    "description": "Discounts and promotions the assistant may mention to customers.",
+    "active": "Running",
+    "inactive": "Not running",
+    "endsAt": "Ends {date}",
+    "types": {
+      "promotion": "Promotion",
+      "buy_x_get_y": "Buy X, get Y",
+      "coupons": "Coupons",
+      "gift_card": "Gift card",
+      "loyalty": "Loyalty points",
+      "promo_code": "Discount code",
+      "next_order_coupons": "Next order coupon",
+      "ewallet": "eWallet"
+    },
+    "odoo": {
+      "title": "From Odoo",
+      "description": "Discount and loyalty programs set up in Odoo. Read-only here: change them in Odoo.",
+      "emptyTitle": "No programs in Odoo",
+      "emptyText": "Discount and loyalty programs you create in Odoo show up here after the next sync."
+    },
+    "staff": {
+      "title": "From staff instructions",
+      "description": "Promotions your team told the assistant about on the instructions page.",
+      "manage": "Manage instructions",
+      "emptyTitle": "No staff offers running",
+      "emptyText": "Add an instruction such as a weekend discount and it appears here while it is active."
+    }
+  },
+  "zones": {
+    "title": "Delivery zones",
+    "description": "Where flowers can be delivered, what it costs and the cut-off for same-day delivery.",
+    "add": "Add area",
+    "supported": "Delivered",
+    "restricted": "Not delivered",
+    "footnote": "The assistant checks this list before it accepts a flower order. Jewellery and gifts ship with the delivery methods set up in Odoo.",
+    "summary": {
+      "supported": "{count, plural, one {# area delivered} other {# areas delivered}}",
+      "restricted": "{count, plural, one {# area not delivered} other {# areas not delivered}}"
+    },
+    "cols": {
+      "area": "Area",
+      "fee": "Delivery fee",
+      "cutoff": "Same-day cut-off",
+      "aliases": "Also known as",
+      "flowers": "Flower delivery"
+    },
+    "empty": {
+      "title": "No delivery areas yet",
+      "text": "Add the areas you deliver flowers to, so the assistant can quote fees and same-day times."
+    },
+    "form": {
+      "newTitle": "New delivery area",
+      "editTitle": "Edit delivery area",
+      "description": "Customers can name the area in English or Arabic.",
+      "nameEn": "Name in English",
+      "nameAr": "Name in Arabic",
+      "supported": "Deliver flowers here",
+      "supportedHint": "Switch off for areas you do not deliver flowers to. The assistant tells the customer politely.",
+      "fee": "Delivery fee ({currency})",
+      "cutoff": "Same-day cut-off",
+      "aliases": "Other spellings",
+      "aliasesPlaceholder": "Khuwair, Al-Khuwair, الخوير",
+      "aliasesHint": "Separate with commas. Helps the assistant recognise how customers write the area.",
+      "create": "Save area"
+    },
+    "toasts": {
+      "created": "Area added",
+      "updated": "Area updated",
+      "deleted": "Area deleted",
+      "supported": "Flowers are delivered here now",
+      "restricted": "Flower delivery switched off for this area"
+    },
+    "deleteTitle": "Delete {name}?",
+    "deleteText": "The assistant will treat this area as unknown and ask staff to help."
+  },
+  "automations": {
+    "title": "Automations",
+    "description": "Messages the assistant sends on its own on WhatsApp, only to customers who agreed to receive them.",
+    "enabled": "Automation on",
+    "on": "On",
+    "off": "Off",
+    "template": "Message",
+    "variables": "You can use:",
+    "dailyLimit": "Daily limit",
+    "emptyConfigs": "Automations are not available right now",
+    "birthday": {
+      "title": "Birthday greeting",
+      "short": "Birthday",
+      "description": "Sends a greeting with a personal discount code on the customer's birthday.",
+      "sendTime": "Send at",
+      "timingHint": "Sent once a year per customer at this time, up to the daily limit."
+    },
+    "abandoned_cart": {
+      "title": "Abandoned cart reminder",
+      "short": "Abandoned cart",
+      "description": "Reminds customers who left products in the cart without ordering.",
+      "delay": "Wait (hours)",
+      "maxAge": "Stop after (hours)",
+      "timingHint": "One reminder per cart: sent after the waiting time and never for carts older than the stop time."
+    },
+    "toasts": {
+      "saved": "Automation saved",
+      "on": "Automation switched on",
+      "off": "Automation switched off"
+    },
+    "test": {
+      "title": "Try it now",
+      "withCustomer": "Runs for the test customer {name} ({phone}) unless you enter another number.",
+      "noCustomer": "No test customer is set up. Enter a WhatsApp number to send the test to.",
+      "phone": "Send to another number",
+      "preview": "Preview message",
+      "run": "Run now",
+      "saveFirst": "Save your changes before running.",
+      "openChat": "Open the test chat to see the message"
+    },
+    "status": {
+      "sent": "Sent",
+      "dry_run": "Preview",
+      "skipped": "Skipped",
+      "failed": "Failed"
+    },
+    "history": {
+      "title": "History",
+      "description": "The latest messages sent, previewed or skipped.",
+      "filter": "Filter history",
+      "all": "All",
+      "emptyTitle": "Nothing sent yet",
+      "emptyText": "Messages appear here after the first run. Use Run now to try one.",
+      "cols": {
+        "when": "When",
+        "automation": "Automation",
+        "customer": "Customer",
+        "status": "Result",
+        "message": "Message"
+      }
+    }
+  },
+  "analytics": {
+    "title": "Analytics",
+    "description": "How customers use the assistant and what it sells.",
+    "noData": "No data in this period.",
+    "period": {
+      "label": "Period",
+      "d7": "7 days",
+      "d14": "14 days",
+      "d30": "30 days"
+    },
+    "empty": {
+      "title": "No activity in this period",
+      "text": "Charts fill in as soon as customers start chatting with the assistant."
+    },
+    "totals": {
+      "messages": "Messages",
+      "conversations": "Conversations",
+      "orders": "Orders",
+      "paidOrders": "Paid orders",
+      "revenue": "Revenue"
+    },
+    "channels": {
+      "whatsapp": "WhatsApp",
+      "webchat": "Website chat",
+      "instagram": "Instagram"
+    },
+    "messages": {
+      "title": "Messages by channel",
+      "description": "Messages per day",
+      "total": "Total"
+    },
+    "conversations": {
+      "title": "Conversations",
+      "description": "Conversations started per day",
+      "series": "Conversations"
+    },
+    "funnel": {
+      "title": "From chat to paid order",
+      "description": "How many conversations reach each step",
+      "empty": "No conversations in this period.",
+      "ofPrevious": "{percent} of previous step",
+      "stages": {
+        "conversations": "Conversations",
+        "recommended": "Got a product recommendation",
+        "cart": "Added to cart",
+        "order": "Placed an order",
+        "paid": "Paid"
+      }
+    },
+    "products": {
+      "asked": "Most asked products",
+      "askedHint": "Products customers asked about",
+      "recommended": "Most recommended",
+      "recommendedHint": "Products the assistant suggested",
+      "outOfStock": "Asked for but out of stock",
+      "outOfStockHint": "Demand you could not serve",
+      "outOfStockEmpty": "Customers did not ask for anything out of stock."
+    },
+    "customers": {
+      "title": "New and returning customers",
+      "description": "Customers who chatted in this period",
+      "empty": "No customers in this period.",
+      "new": "New",
+      "returning": "Returning",
+      "topTitle": "Top customers",
+      "topHint": "By revenue from orders through the assistant",
+      "topEmpty": "No orders in this period.",
+      "cols": {
+        "customer": "Customer",
+        "orders": "Orders",
+        "revenue": "Revenue"
+      }
+    },
+    "obstacles": {
+      "title": "Why customers did not buy",
+      "description": "Reasons from conversations that ended without an order",
+      "confirmed": "Said by the customer",
+      "confirmedHint": "The customer stated the reason in the chat.",
+      "possible": "Possible reason",
+      "possibleHint": "The assistant's reading of the chat. Treat it as a hint, not a fact.",
+      "empty": "Nothing recorded in this period."
+    },
+    "complaints": {
+      "title": "Complaints by topic",
+      "description": "What unhappy customers wrote about",
+      "empty": "No complaints in this period."
+    },
+    "sentiment": {
+      "title": "Customer mood",
+      "description": "Conversations per day by mood",
+      "positive": "Positive",
+      "neutral": "Neutral",
+      "negative": "Negative"
+    },
+    "cost": {
+      "title": "AI usage",
+      "description": "Tokens used per day",
+      "tokensIn": "Tokens read",
+      "tokensOut": "Tokens written",
+      "tokens": "Tokens",
+      "cost": "Cost",
+      "total": "Total cost: {cost}",
+      "empty": "No AI usage recorded in this period."
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "description": "Store details, WhatsApp, team and records.",
+    "tabs": {
+      "store": "Store",
+      "whatsapp": "WhatsApp",
+      "team": "Team",
+      "words": "Search words",
+      "logs": "Records"
+    },
+    "store": {
+      "saved": "Settings saved",
+      "unsaved": "You have unsaved changes",
+      "allSaved": "All changes saved",
+      "discard": "Discard",
+      "brand": {
+        "title": "Brand",
+        "description": "Shown in this dashboard and in the website chat.",
+        "storeName": "Store name",
+        "color": "Main colour",
+        "colorHint": "Used for buttons, links and highlights.",
+        "colorError": "Enter a colour like #7B3FF2.",
+        "reset": "Reset",
+        "logo": "Logo link",
+        "logoHint": "Link to a square image. Leave empty to show the first letter of the store name."
+      },
+      "facts": {
+        "title": "Store facts",
+        "description": "The assistant answers questions about your store from these texts, in both languages.",
+        "about": "About the store",
+        "workingHours": "Opening hours",
+        "deliveryPolicy": "Delivery",
+        "returnPolicy": "Returns and exchanges",
+        "paymentMethods": "Payment methods"
+      },
+      "alerts": {
+        "title": "Alerts and languages",
+        "description": "Who gets told when a customer needs a person, and which languages the assistant speaks.",
+        "number": "Staff alert number",
+        "numberHint": "WhatsApp number that receives a message when a chat is passed to staff. Leave empty to switch alerts off."
+      },
+      "languages": {
+        "title": "Languages the assistant answers in",
+        "hint": "The assistant replies in the language the customer writes in.",
+        "error": "Choose at least one language."
+      },
+      "system": {
+        "title": "System",
+        "description": "Set by your technical team. Shown for reference.",
+        "currency": "Currency",
+        "timezone": "Time zone",
+        "aiProvider": "AI provider",
+        "aiModel": "AI model",
+        "voiceNotes": "Voice notes",
+        "on": "Understood",
+        "off": "Off",
+        "odoo": "Odoo",
+        "webchat": "Website chat"
+      }
+    },
+    "whatsapp": {
+      "title": "WhatsApp connection",
+      "description": "Link the store's WhatsApp number so the assistant can answer customers there.",
+      "connect": "Connect",
+      "refreshQr": "Get a new code",
+      "connected": "Connected",
+      "connectedAs": "Connected as {name}",
+      "lastMessage": "Last message {date}",
+      "noMessagesYet": "No messages yet",
+      "logout": "Disconnect",
+      "logoutTitle": "Disconnect WhatsApp?",
+      "logoutText": "The assistant stops answering on WhatsApp until you scan a new code. The website chat keeps working.",
+      "loggedOut": "WhatsApp disconnected",
+      "loggedOutNotice": "This number was logged out on the phone. Connect again to continue.",
+      "errorNotice": "The connection failed. {error}",
+      "qrAlt": "WhatsApp QR code to scan with the store phone",
+      "preparingQr": "Preparing the QR code",
+      "noQr": "Press Connect to show a QR code",
+      "disabled": {
+        "title": "WhatsApp is switched off for this setup",
+        "text": "The assistant is answering on the website chat only. Your technical team can switch WhatsApp on in the server settings."
+      },
+      "steps": {
+        "title": "How to link the number",
+        "one": "Open WhatsApp on the store phone.",
+        "two": "Go to Settings, then Linked devices, then Link a device.",
+        "three": "Point the phone at this QR code."
+      },
+      "pairing": {
+        "title": "Cannot scan? Use a code",
+        "text": "Enter the store's WhatsApp number to get an 8-character code, then choose Link with phone number on the phone.",
+        "phone": "WhatsApp number",
+        "get": "Get code",
+        "codeLabel": "Enter this code on the phone"
+      },
+      "safety": {
+        "title": "Sending limits",
+        "description": "Keeps the number in good standing with WhatsApp.",
+        "sent": "{sent} of {limit} automated messages today",
+        "rule1": "Automated messages go only to customers who agreed to receive them.",
+        "rule2": "Every customer can reply STOP to opt out.",
+        "rule3": "Replies to customers who write first are never limited.",
+        "note": "Change the daily limits on the automations page."
+      }
+    },
+    "team": {
+      "title": "Team",
+      "description": "People who can sign in to this dashboard.",
+      "add": "Add person",
+      "empty": "No team members yet",
+      "you": "(you)",
+      "cannotDeleteSelf": "You cannot delete your own account",
+      "cols": {
+        "person": "Person",
+        "role": "Role",
+        "added": "Added"
+      },
+      "roles": {
+        "admin": "everything, including settings, team, records and export.",
+        "agent": "inbox, instructions, answers, products, offers, delivery zones, automations and analytics."
+      },
+      "form": {
+        "newTitle": "Add a person",
+        "editTitle": "Edit person",
+        "description": "They sign in with the email and password you set here.",
+        "name": "Name",
+        "email": "Email",
+        "emailLocked": "The email cannot be changed. Add a new person instead.",
+        "role": "Role",
+        "ownRole": "You cannot change your own role.",
+        "password": "Password",
+        "passwordHint": "At least 8 characters.",
+        "newPassword": "New password",
+        "newPasswordHint": "Leave empty to keep the current password. At least 8 characters.",
+        "create": "Add person"
+      },
+      "toasts": {
+        "created": "Person added",
+        "updated": "Person updated",
+        "deleted": "Person removed"
+      },
+      "deleteTitle": "Remove {name}?",
+      "deleteText": "They can no longer sign in. Chats they answered are kept."
+    },
+    "words": {
+      "title": "Search words",
+      "description": "Words that mean the same thing. Helps the assistant find products when customers use other words or spellings.",
+      "newGroup": "Add group",
+      "placeholder": "necklace, chain, pendant, عقد, سلسلة",
+      "hint": "Separate words with commas. Use at least two.",
+      "addTerm": "Add word",
+      "removeTerm": "Remove {term}",
+      "deleteGroup": "Delete group",
+      "created": "Group added",
+      "deleted": "Group deleted",
+      "emptyTitle": "No word groups yet",
+      "emptyText": "Add a group such as necklace, chain and pendant so a search for one finds all of them."
+    },
+    "logs": {
+      "export": {
+        "title": "Export conversations",
+        "description": "All conversations and messages as a CSV file for Excel or Google Sheets.",
+        "button": "Download CSV"
+      },
+      "privacy": {
+        "title": "Customer data",
+        "description": "How to remove a customer's data on request.",
+        "text": "Open the customer's chat in the inbox, open the customer details and choose Delete customer data. Every deletion is recorded below."
+      },
+      "audit": {
+        "title": "Activity record",
+        "description": "The last 100 changes made by your team.",
+        "refresh": "Refresh",
+        "system": "System",
+        "emptyTitle": "No activity recorded yet",
+        "emptyText": "Changes to settings, instructions, answers and chats are listed here.",
+        "cols": {
+          "when": "When",
+          "who": "Who",
+          "action": "Action",
+          "details": "Details"
+        }
+      }
+    }
+  },
+  "handover": {
+    "categories": {
+      "complaint": "Complaint",
+      "damaged_or_wrong_order": "Damaged or wrong order",
+      "refund": "Refund",
+      "custom_design": "Custom design",
+      "bulk_order": "Bulk order",
+      "payment_problem": "Payment problem",
+      "asked_for_human": "Asked for a person",
+      "could_not_help": "Assistant could not help",
+      "technical": "Technical problem",
+      "other": "Other"
+    }
+  }
+}

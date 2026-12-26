@@ -1,0 +1,17 @@
+node_modules/
+.next/
+dist/
+coverage/
+.env
+.env.local
+!.env.example
+data/
+backups/
+baileys_auth/
+eval-report.html
+playwright-report/
+test-results/
+*.log
+catalog.json
+!scripts/sample-catalog.json
+*.tsbuildinfo
