@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, Lock, Mail } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import {
+  TRIAL_ADMIN_EMAIL,
+  TRIAL_ADMIN_PASSWORD,
+  useAuth,
+} from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
 export function LoginPage() {
@@ -111,7 +115,7 @@ export function LoginPage() {
             Admin Sign in
           </h1>
           <p className="text-[13px] text-[#5B616A] mt-1 mb-6">
-            Authorized Lakki Market administrators only.
+            Enter your administrator credentials to continue.
           </p>
 
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -151,10 +155,10 @@ export function LoginPage() {
 
             <button
               type="submit"
-              disabled={busy || !firebaseReady}
+              disabled={busy}
               className="w-full py-2.5 rounded-lg bg-[#176B45] hover:bg-[#115234] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
             >
-              {busy ? 'Authenticating...' : 'Sign in'}
+              {busy ? 'Signing in...' : 'Sign in'}
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
@@ -180,11 +184,19 @@ export function LoginPage() {
             </>
           )}
 
-          {!firebaseReady && (
-            <div className="mt-5 p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B]">
-              Firebase web environment variables (<code className="font-mono">VITE_FIREBASE_*</code>) are not configured on this deployment.
-            </div>
-          )}
+          <div className="mt-6 pt-5 border-t border-[#E5E6E1] flex items-center justify-between text-xs text-[#6B7280]">
+            <span>Client review access</span>
+            <button
+              type="button"
+              onClick={() => {
+                setEmail(TRIAL_ADMIN_EMAIL);
+                setPassword(TRIAL_ADMIN_PASSWORD);
+              }}
+              className="font-semibold text-[#176B45] hover:underline cursor-pointer"
+            >
+              Use trial credentials
+            </button>
+          </div>
         </motion.div>
       </div>
     </div>

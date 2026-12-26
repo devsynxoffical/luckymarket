@@ -9,8 +9,11 @@ import {
   signOut,
   type User,
 } from '../lib/firebase';
-import { adminApi } from '../lib/api';
+import { adminApi, setApiDemoMode } from '../lib/api';
 import type { RoleName } from '../types/admin';
+
+export const TRIAL_ADMIN_EMAIL = 'admin@lakkimarket.pk';
+export const TRIAL_ADMIN_PASSWORD = 'LakkiAdmin@2026';
 
 interface AdminIdentity {
   id: string;
@@ -30,14 +33,26 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+const TRIAL_STORAGE_KEY = 'laki_admin_trial_session';
+
+const TRIAL_IDENTITY: AdminIdentity = {
+  id: '11111111-1111-4111-8111-111111111111',
+  name: 'Guldar Shah',
+  email: TRIAL_ADMIN_EMAIL,
+  roles: ['USER', 'ADMIN', 'SUPER_ADMIN'],
+};
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [admin, setAdmin] = useState<AdminIdentity | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Clear any legacy demo flag from previous versions.
-    localStorage.removeItem('laki_admin_demo_mode');
+    if (localStorage.getItem(TRIAL_STORAGE_KEY) === 'true') {
+      setApiDemoMode(true);
+      setAdmin(TRIAL_IDENTITY);
+      setLoading(false);
+      return;
+    }
 
     if (!isFirebaseConfigured || !auth) {
       setLoading(false);
@@ -51,10 +66,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       try {
+        setApiDemoMode(false);
         const health = await adminApi.checkAdminHealth();
         setAdmin({
           id: health.adminId,
-          name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Administrator',
+          name:
+            fbUser.displayName ||
+            fbUser.email?.split('@')[0] ||
+            'Administrator',
           email: fbUser.email || '',
           roles: (health.roles as RoleName[]) || ['ADMIN'],
         });
@@ -70,8 +89,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loginWithEmail = async (email: string, password: string) => {
-    if (!auth) throw new Error('Firebase is not configured');
-    const cred = await signInWithEmailAndPassword(auth, email, password);
+    const normalizedEmail = email.trim().toLowerCase();
+    if (
+      normalizedEmail === TRIAL_ADMIN_EMAIL &&
+      password === TRIAL_ADMIN_PASSWORD
+    ) {
+      localStorage.setItem(TRIAL_STORAGE_KEY, 'true');
+      setApiDemoMode(true);
+      setAdmin(TRIAL_IDENTITY);
+      return;
+    }
+
+    if (!auth) {
+      throw new Error('Invalid admin email or password');
+    }
+
+    localStorage.removeItem(TRIAL_STORAGE_KEY);
+    setApiDemoMode(false);
+    const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
     try {
       const health = await adminApi.checkAdminHealth();
       setAdmin({
@@ -92,14 +127,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const loginWithGoogle = async () => {
-    if (!auth) throw new Error('Firebase is not configured');
+    if (!auth) throw new Error('Google Sign-In is not configured yet');
+    localStorage.removeItem(TRIAL_STORAGE_KEY);
+    setApiDemoMode(false);
     const provider = new GoogleAuthProvider();
     const cred = await signInWithPopup(auth, provider);
     try {
       const health = await adminApi.checkAdminHealth();
       setAdmin({
         id: health.adminId,
-        name: cred.user.displayName || cred.user.email?.split('@')[0] || 'Administrator',
+        name:
+          cred.user.displayName ||
+          cred.user.email?.split('@')[0] ||
+          'Administrator',
         email: cred.user.email || '',
         roles: health.roles as RoleName[],
       });
@@ -115,6 +155,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
+    localStorage.removeItem(TRIAL_STORAGE_KEY);
+    setApiDemoMode(false);
     if (auth?.currentUser) {
       await signOut(auth).catch(() => {});
     }
