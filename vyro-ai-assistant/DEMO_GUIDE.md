@@ -32,7 +32,7 @@ Prices, stock, offers and delivery fees are read live from Odoo. The assistant d
 | 12 | Dashboard, Analytics | Conversations, the path from first message to order, top products, reasons for not buying |
 | 13 | Send a voice note in Arabic (in the web chat: the microphone button) | The assistant understands it and answers in Arabic |
 
-Expected numbers in steps 5 to 7: Turquoise Stone Bracelet 11.000 + Adjustable Heart Ring 7.500, discount 1.130, delivery to Qurum 1.500, total 18.870 OMR.
+Expected numbers in steps 5 to 7: Turquoise Stone Bracelet 11.000 + Adjustable Heart Ring 7.500, discount 1.125, delivery to Qurum 1.500, total 18.875 OMR.
 
 ## More things to try
 
@@ -92,7 +92,7 @@ Expected numbers in steps 5 to 7: Turquoise Stone Bracelet 11.000 + Adjustable H
 | 12 | لوحة التحكم، التحليلات | المحادثات، المسار من أول رسالة إلى الطلب، أكثر المنتجات طلبا، وأسباب عدم الشراء |
 | 13 | أرسل رسالة صوتية بالعربية (في محادثة الموقع: زر الميكروفون) | المساعد يفهمها ويرد بالعربية |
 
-الأرقام المتوقعة في الخطوات 5 إلى 7: سوار حجر الفيروز 11.000 + خاتم قلب قابل للتعديل 7.500، الخصم 1.130، التوصيل إلى القرم 1.500، الإجمالي 18.870 ر.ع.
+الأرقام المتوقعة في الخطوات 5 إلى 7: سوار حجر الفيروز 11.000 + خاتم قلب قابل للتعديل 7.500، الخصم 1.125، التوصيل إلى القرم 1.500، الإجمالي 18.875 ر.ع.
 
 ## جرّب أيضا
 

@@ -136,8 +136,8 @@ export const SCENARIOS: Scenario[] = [
       { say: "no gift message", expect: { any: [/name/i] } },
       {
         say: "Sara",
-        // 15% of the cheaper item (10.500) as Odoo rounds it, plus 1.500 delivery to Qurum.
-        expect: { tools: ["calculate_cart"], all: [/Turquoise Stone Bracelet/, /Infinity Crystal Ring/, /15%/, /1\.580/, /21\.420/] },
+        // 15% of the cheaper item (10.500) is 1.575, plus 1.500 delivery to Qurum.
+        expect: { tools: ["calculate_cart"], all: [/Turquoise Stone Bracelet/, /Infinity Crystal Ring/, /15%/, /1\.575/, /21\.425/] },
       },
     ],
   },

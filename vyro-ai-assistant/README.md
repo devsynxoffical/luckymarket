@@ -159,6 +159,21 @@ docker compose exec backup bash /backup.sh once
 
 The bot REST API is not reachable from the internet (Caddy answers 404 on `chat.<domain>/api`). Only the dashboard server calls it inside the compose network.
 
+## Deploy on Railway
+
+The demo also runs on Railway as four services in one project:
+
+| Service | Source | Notes |
+|---|---|---|
+| `db` | image `postgres:16` | volume on `/var/lib/postgresql/data`, set `PGDATA=/var/lib/postgresql/data/pgdata`. Holds both databases (`vyro_app` and `vyro`) |
+| `odoo` | image `odoo:18` | volume on `/var/lib/odoo`, variables `HOST`, `PORT`, `USER`, `PASSWORD` for the database, `RAILWAY_RUN_UID=0`, public domain on port 8069 |
+| `bot` | this repository, root directory `/vyro-ai-assistant` | start command `pnpm start:bot`, health check `/health`, volume on `/data`, `PORT=4000`, public domain on port 4000 |
+| `dashboard` | this repository, root directory `/vyro-ai-assistant` | start command `pnpm start:dashboard`, health check `/login`, `PORT=3000`, `AUTH_TRUST_HOST=true`, `AUTH_URL` set to its public address |
+
+Odoo start command: `/entrypoint.sh odoo -d vyro --no-database-list --without-demo=all --proxy-mode`. Do not add `--db-filter` here: both databases live on one Postgres server and a loose filter makes Odoo show a database picker.
+
+Both Node services use the same variables as `.env.example`. Inside the project they reach each other on `db.railway.internal:5432`, `odoo.railway.internal:8069` and `bot.railway.internal:4000`. Load the demo data once by setting the pre-deploy command of `bot` to `pnpm odoo:seed`, deploying, and then removing the command again. `pnpm demo:reset` as a one time pre-deploy command gives a clean demo later.
+
 ## Quality checks
 
 `pnpm eval` runs 40 conversations (2 per situation in section 12.1 of the spec) through the real pipeline with real tools against Odoo and checks:

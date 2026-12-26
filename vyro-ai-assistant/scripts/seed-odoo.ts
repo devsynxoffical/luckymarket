@@ -96,6 +96,16 @@ async function configureCompany(client: OdooClient, cfg: Config): Promise<{ webs
     await client.write("res.company", [company.id], vals);
   }
 
+  // Installing the shop creates a default price list in the old company currency. Orders take their currency
+  // from the price list, so it has to follow the company currency or the payment page shows the wrong one.
+  const [after] = await client.searchRead<{ id: number; currency_id: unknown }>("res.company", [["id", "=", company.id]], ["currency_id"]);
+  const companyCurrency = m2oId(after.currency_id);
+  const stale = await client.search("product.pricelist", [["currency_id", "!=", companyCurrency]], { context: { active_test: false } });
+  if (stale.length) {
+    await client.write("product.pricelist", stale, { currency_id: companyCurrency });
+    log(`Price lists switched to the company currency: ${stale.length}`);
+  }
+
   const [website] = await client.searchRead<{ id: number }>("website", [], ["id"], { limit: 1, order: "id" });
   await client.write("website", [website.id], { name: cfg.STORE_NAME });
 
