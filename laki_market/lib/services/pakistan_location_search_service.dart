@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/widgets.dart' show Locale;
+import 'package:geocoding/geocoding.dart' as native_geo;
+
 import '../data/pakistan_locations.dart';
 
 class LocationSuggestion {
@@ -292,7 +295,13 @@ class PakistanLocationSearchService {
       return null;
     }
 
-    // 1. Prefer Google Geocoding API if an API key is configured.
+    // 1. Phone's own free geocoder (Android Geocoder / Apple CLGeocoder).
+    // Needs no API key or billing. On Android it returns Google's full
+    // address line, e.g. "Q4QC+5FP, Street 2, Pano Aqil Cantonment, ...".
+    final nativeArea = await _reverseGeocodeNative(latitude, longitude);
+    if (nativeArea != null) return nativeArea;
+
+    // 2. Google Geocoding API, only if a key is configured.
     if (googlePlacesApiKey.isNotEmpty) {
       final googleArea = await _reverseGeocodeGoogle(latitude, longitude);
       if (googleArea != null) return googleArea;
@@ -350,6 +359,124 @@ class PakistanLocationSearchService {
     }
     out.add('Pakistan');
     return out.join(', ');
+  }
+
+  static Future<PakistanArea?> _reverseGeocodeNative(
+    double latitude,
+    double longitude,
+  ) async {
+    try {
+      final geo = native_geo.Geocoding(locale: const Locale('en', 'PK'));
+      if (!await geo.isPresent().timeout(const Duration(seconds: 3))) {
+        return null;
+      }
+      final marks = await geo
+          .placemarkFromCoordinates(latitude, longitude)
+          .timeout(const Duration(seconds: 8));
+      if (marks.isEmpty) return null;
+      final p = marks.first;
+      String t(String? v) => (v ?? '').trim();
+
+      final country = t(p.isoCountryCode).toUpperCase();
+      if (country.isNotEmpty && country != 'PK') return null;
+
+      final subLocality = t(p.subLocality);
+      final locality = t(p.locality);
+      final subAdmin = t(p.subAdministrativeArea);
+      final admin = t(p.administrativeArea);
+      final street = t(p.street);
+      final thoroughfare = t(p.thoroughfare);
+      final number = t(p.subThoroughfare);
+
+      final district = _normalizeDistrict(
+        subAdmin.isNotEmpty ? subAdmin : locality,
+      );
+      final areaName = subLocality.isNotEmpty
+          ? subLocality
+          : (locality.isNotEmpty ? locality : district);
+      if (areaName.isEmpty && district.isEmpty) return null;
+
+      // Android puts the whole formatted address line in `street`.
+      // Apple only gives the street itself, so build the line ourselves.
+      String fullAddress;
+      if (street.split(',').length >= 3) {
+        fullAddress = composeAddress([
+          if (!street.contains('+')) shortPlusCode(latitude, longitude),
+          ...street.split(','),
+        ]);
+      } else {
+        final streetPart = street.isNotEmpty
+            ? street
+            : [number, thoroughfare].where((e) => e.isNotEmpty).join(' ');
+        fullAddress = composeAddress([
+          shortPlusCode(latitude, longitude),
+          streetPart,
+          subLocality,
+          locality,
+          district,
+        ]);
+      }
+
+      return PakistanArea(
+        name: areaName.isNotEmpty ? areaName : district,
+        district: district.isNotEmpty ? district : areaName,
+        province: _normalizeProvince(admin.isNotEmpty ? admin : 'Pakistan'),
+        latitude: latitude,
+        longitude: longitude,
+        fullAddress: fullAddress,
+      );
+    } catch (_) {
+      // No geocoder on this device (e.g. phones without Google services),
+      // no network, or running in tests: fall back to web geocoders.
+      return null;
+    }
+  }
+
+  /// Name of the closest named street within ~150 m, from OpenStreetMap
+  /// via the free Overpass API. Used when Nominatim returns no road.
+  static Future<String> _nearestStreetName(
+    double latitude,
+    double longitude,
+  ) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+    try {
+      final query = '[out:json][timeout:8];'
+          'way(around:150,$latitude,$longitude)["highway"]["name"];'
+          'out tags center 20;';
+      final uri = Uri.https('overpass-api.de', '/api/interpreter');
+      final req = await client.postUrl(uri);
+      req.headers.set('Content-Type', 'application/x-www-form-urlencoded');
+      req.headers.set('User-Agent', 'LakkiMarketApp/1.0');
+      req.write('data=${Uri.encodeQueryComponent(query)}');
+      final resp = await req.close().timeout(const Duration(seconds: 9));
+      if (resp.statusCode < 200 || resp.statusCode >= 300) return '';
+      final raw = await resp.transform(utf8.decoder).join();
+      final json = jsonDecode(raw) as Map<String, dynamic>;
+      final elements = json['elements'] as List<dynamic>? ?? const [];
+      String best = '';
+      var bestDist = double.infinity;
+      for (final e in elements.whereType<Map<String, dynamic>>()) {
+        final tags = e['tags'] as Map<String, dynamic>? ?? const {};
+        final name =
+            ((tags['name:en'] as String?) ?? (tags['name'] as String?) ?? '')
+                .trim();
+        final c = e['center'] as Map<String, dynamic>?;
+        if (name.isEmpty || c == null) continue;
+        final dLat = ((c['lat'] as num).toDouble() - latitude);
+        final dLon = ((c['lon'] as num).toDouble() - longitude) *
+            cos(latitude * pi / 180);
+        final d = dLat * dLat + dLon * dLon;
+        if (d < bestDist) {
+          bestDist = d;
+          best = name;
+        }
+      }
+      return best;
+    } catch (_) {
+      return '';
+    } finally {
+      client.close(force: true);
+    }
   }
 
   static Future<PakistanArea?> _reverseGeocodeGoogle(
@@ -507,7 +634,10 @@ class PakistanLocationSearchService {
         (addr['state'] as String?) ?? 'Pakistan',
       );
       if (areaName.isEmpty && district.isEmpty) return null;
-      final road = pickClean(const ['road', 'pedestrian', 'footway', 'street']);
+      var road = pickClean(const ['road', 'pedestrian', 'footway', 'street']);
+      if (road.isEmpty) {
+        road = await _nearestStreetName(latitude, longitude);
+      }
       final house = ((addr['house_number'] as String?) ?? '').trim();
       final building = pickClean(const ['building', 'amenity', 'shop']);
       final street = [house, road].where((e) => e.isNotEmpty).join(' ');
