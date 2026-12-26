@@ -9,7 +9,7 @@ import {
   signOut,
   type User,
 } from '../lib/firebase';
-import { adminApi, setApiDemoMode } from '../lib/api';
+import { adminApi } from '../lib/api';
 import type { RoleName } from '../types/admin';
 
 interface AdminIdentity {
@@ -17,7 +17,6 @@ interface AdminIdentity {
   name: string;
   email: string;
   roles: RoleName[];
-  isDemo: boolean;
 }
 
 interface AuthContextValue {
@@ -26,31 +25,19 @@ interface AuthContextValue {
   firebaseReady: boolean;
   loginWithEmail: (email: string, password: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
-  enterDemoMode: () => void;
   logout: () => Promise<void>;
   hasRole: (...roles: RoleName[]) => boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-const DEMO_STORAGE_KEY = 'laki_admin_demo_mode';
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [admin, setAdmin] = useState<AdminIdentity | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (localStorage.getItem(DEMO_STORAGE_KEY) === 'true') {
-      setApiDemoMode(true);
-      setAdmin({
-        id: '11111111-1111-4111-8111-111111111111',
-        name: 'Guldar Shah',
-        email: 'admin@lakkimarket.pk',
-        roles: ['USER', 'ADMIN', 'SUPER_ADMIN'],
-        isDemo: true,
-      });
-      setLoading(false);
-      return;
-    }
+    // Clear any legacy demo flag from previous versions.
+    localStorage.removeItem('laki_admin_demo_mode');
 
     if (!isFirebaseConfigured || !auth) {
       setLoading(false);
@@ -64,16 +51,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       try {
-        setApiDemoMode(false);
         const health = await adminApi.checkAdminHealth();
         setAdmin({
           id: health.adminId,
-          name: fbUser.displayName || 'Administrator',
+          name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Administrator',
           email: fbUser.email || '',
           roles: (health.roles as RoleName[]) || ['ADMIN'],
-          isDemo: false,
         });
       } catch {
+        await signOut(auth!).catch(() => {});
         setAdmin(null);
       } finally {
         setLoading(false);
@@ -84,51 +70,51 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loginWithEmail = async (email: string, password: string) => {
-    if (!auth) throw new Error('Firebase is not configured in .env');
-    setApiDemoMode(false);
-    localStorage.removeItem(DEMO_STORAGE_KEY);
+    if (!auth) throw new Error('Firebase is not configured');
     const cred = await signInWithEmailAndPassword(auth, email, password);
-    const health = await adminApi.checkAdminHealth();
-    setAdmin({
-      id: health.adminId,
-      name: cred.user.displayName || 'Administrator',
-      email: cred.user.email || email,
-      roles: health.roles as RoleName[],
-      isDemo: false,
-    });
+    try {
+      const health = await adminApi.checkAdminHealth();
+      setAdmin({
+        id: health.adminId,
+        name: cred.user.displayName || email.split('@')[0] || 'Administrator',
+        email: cred.user.email || email,
+        roles: health.roles as RoleName[],
+      });
+    } catch (err) {
+      await signOut(auth).catch(() => {});
+      setAdmin(null);
+      throw new Error(
+        err instanceof Error
+          ? err.message
+          : 'Access denied: This account does not have Admin privileges.',
+      );
+    }
   };
 
   const loginWithGoogle = async () => {
-    if (!auth) throw new Error('Firebase is not configured in .env');
-    setApiDemoMode(false);
-    localStorage.removeItem(DEMO_STORAGE_KEY);
+    if (!auth) throw new Error('Firebase is not configured');
     const provider = new GoogleAuthProvider();
     const cred = await signInWithPopup(auth, provider);
-    const health = await adminApi.checkAdminHealth();
-    setAdmin({
-      id: health.adminId,
-      name: cred.user.displayName || 'Administrator',
-      email: cred.user.email || '',
-      roles: health.roles as RoleName[],
-      isDemo: false,
-    });
-  };
-
-  const enterDemoMode = () => {
-    localStorage.setItem(DEMO_STORAGE_KEY, 'true');
-    setApiDemoMode(true);
-    setAdmin({
-      id: '11111111-1111-4111-8111-111111111111',
-      name: 'Guldar Shah',
-      email: 'admin@lakkimarket.pk',
-      roles: ['USER', 'ADMIN', 'SUPER_ADMIN'],
-      isDemo: true,
-    });
+    try {
+      const health = await adminApi.checkAdminHealth();
+      setAdmin({
+        id: health.adminId,
+        name: cred.user.displayName || cred.user.email?.split('@')[0] || 'Administrator',
+        email: cred.user.email || '',
+        roles: health.roles as RoleName[],
+      });
+    } catch (err) {
+      await signOut(auth).catch(() => {});
+      setAdmin(null);
+      throw new Error(
+        err instanceof Error
+          ? err.message
+          : 'Access denied: This account does not have Admin privileges.',
+      );
+    }
   };
 
   const logout = async () => {
-    localStorage.removeItem(DEMO_STORAGE_KEY);
-    setApiDemoMode(false);
     if (auth?.currentUser) {
       await signOut(auth).catch(() => {});
     }
@@ -148,7 +134,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         firebaseReady: isFirebaseConfigured,
         loginWithEmail,
         loginWithGoogle,
-        enterDemoMode,
         logout,
         hasRole,
       }}

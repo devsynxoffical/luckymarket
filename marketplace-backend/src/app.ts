@@ -71,6 +71,18 @@ export function createApp(deps: AppDependencies = {}) {
   app.use(express.json({ limit: '2mb' }));
   app.use(express.urlencoded({ extended: true }));
 
+  app.get('/', (_req, res) => {
+    return sendSuccess(
+      res,
+      {
+        service: 'lakki-market-backend',
+        environment: env.NODE_ENV,
+        health: '/api/v1/health',
+      },
+      'Lakki Market API is running',
+    );
+  });
+
   app.get('/api/v1/health', (_req, res) => {
     return sendSuccess(
       res,

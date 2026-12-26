@@ -17,11 +17,11 @@ class BackendConfig {
   );
   static const String apiBaseUrl = String.fromEnvironment(
     'LAKI_API_BASE_URL',
-    defaultValue: 'http://10.0.2.2:4000',
+    defaultValue: 'https://backend-production-0ef3ea89.up.railway.app',
   );
   static const String socketUrl = String.fromEnvironment(
     'LAKI_SOCKET_URL',
-    defaultValue: 'http://10.0.2.2:4000',
+    defaultValue: 'https://backend-production-0ef3ea89.up.railway.app',
   );
 
   static bool get isApiEnabled => enableBackend && apiBaseUrl.trim().isNotEmpty;

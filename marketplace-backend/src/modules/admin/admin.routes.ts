@@ -54,7 +54,7 @@ export function createAdminRouter(
   router.get(
     '/health',
     requireAuth,
-    requireRole(RoleName.ADMIN, RoleName.SUPER_ADMIN),
+    requireRole(RoleName.MODERATOR, RoleName.ADMIN, RoleName.SUPER_ADMIN),
     (req: AuthenticatedRequest, res: Response) => {
       return sendSuccess(
         res,

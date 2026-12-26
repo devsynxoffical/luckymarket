@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
 export function LoginPage() {
-  const { loginWithEmail, loginWithGoogle, enterDemoMode, firebaseReady } = useAuth();
+  const { loginWithEmail, loginWithGoogle, firebaseReady } = useAuth();
   const { notify } = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -108,10 +108,10 @@ export function LoginPage() {
           </div>
 
           <h1 className="text-2xl font-bold text-[#111315] tracking-tight">
-            Sign in
+            Admin Sign in
           </h1>
           <p className="text-[13px] text-[#5B616A] mt-1 mb-6">
-            Enter your administrator credentials to continue.
+            Authorized Lakki Market administrators only.
           </p>
 
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -154,47 +154,36 @@ export function LoginPage() {
               disabled={busy || !firebaseReady}
               className="w-full py-2.5 rounded-lg bg-[#176B45] hover:bg-[#115234] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
             >
-              {busy ? 'Signing in...' : 'Sign in'}
+              {busy ? 'Authenticating...' : 'Sign in'}
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
 
           {firebaseReady && (
-            <button
-              onClick={handleGoogle}
-              disabled={busy}
-              className="mt-3 w-full py-2.5 rounded-lg bg-white border border-[#D4D7D0] text-[#111315] font-semibold text-sm hover:bg-[#F6F6F4] transition-colors cursor-pointer"
-            >
-              Continue with Google
-            </button>
+            <>
+              <div className="relative my-5">
+                <div className="absolute inset-0 flex items-center">
+                  <div className="w-full border-t border-[#E5E6E1]" />
+                </div>
+                <div className="relative flex justify-center text-xs">
+                  <span className="px-3 bg-white text-[#8E95A0]">or</span>
+                </div>
+              </div>
+
+              <button
+                onClick={handleGoogle}
+                disabled={busy}
+                className="w-full py-2.5 rounded-lg bg-white border border-[#D4D7D0] text-[#111315] font-semibold text-sm hover:bg-[#F6F6F4] transition-colors cursor-pointer"
+              >
+                Continue with Google
+              </button>
+            </>
           )}
 
-          <div className="relative my-6">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-[#E5E6E1]" />
-            </div>
-            <div className="relative flex justify-center text-xs">
-              <span className="px-3 bg-white text-[#8E95A0]">
-                Offline preview
-              </span>
-            </div>
-          </div>
-
-          <button
-            onClick={() => {
-              enterDemoMode();
-              notify('Opened Admin Console', 'info');
-            }}
-            className="w-full py-2.5 rounded-lg bg-[#111315] hover:bg-[#23272B] text-white font-semibold text-sm transition-colors cursor-pointer"
-          >
-            Open Admin Workspace
-          </button>
-
           {!firebaseReady && (
-            <p className="text-[11px] text-center text-[#6B7280] mt-4">
-              Add <code className="font-mono text-[#176B45]">VITE_FIREBASE_*</code> in{' '}
-              <code className="font-mono">.env</code> to connect live Firebase Auth.
-            </p>
+            <div className="mt-5 p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B]">
+              Firebase web environment variables (<code className="font-mono">VITE_FIREBASE_*</code>) are not configured on this deployment.
+            </div>
           )}
         </motion.div>
       </div>
